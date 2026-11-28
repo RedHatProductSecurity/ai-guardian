@@ -4,7 +4,6 @@ from pathlib import Path
 
 import yaml
 
-
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/nightly-release-candidate.yml"
 READINESS = ROOT / ".github/workflows/release-readiness.yml"
@@ -43,12 +42,17 @@ def test_promotion_verifies_sha_and_publishes_provenance():
     workflow = _workflow(WORKFLOW)
     steps = workflow["jobs"]["promote"]["steps"]
     text = "\n".join(step.get("run", "") for step in steps)
-    release = next(step for step in steps if step.get("uses", "").startswith("softprops/"))
+    release = next(
+        step for step in steps if step.get("uses", "").startswith("softprops/")
+    )
 
     assert 'test "$(git rev-parse HEAD)" = "$SOURCE_SHA"' in text
     assert '"source_sha": source_sha' in text
     assert '"release_readiness_run_ids"' in text
-    assert release["with"]["target_commitish"] == "${{ needs.resolve-source.outputs.source_sha }}"
+    assert (
+        release["with"]["target_commitish"]
+        == "${{ needs.resolve-source.outputs.source_sha }}"
+    )
     assert "dist/rc-provenance.json" in release["with"]["files"]
 
 
@@ -76,7 +80,10 @@ def test_release_readiness_accepts_explicit_source_ref_for_every_checkout():
 
     assert checkouts
     assert len(checkouts) == 19
-    assert all(step["with"]["ref"] == "${{ inputs.source_ref || github.sha }}" for step in checkouts)
+    assert all(
+        step["with"]["ref"] == "${{ inputs.source_ref || github.sha }}"
+        for step in checkouts
+    )
 
 
 def test_main_push_wheel_build_no_longer_publishes_an_unqualified_rc():
