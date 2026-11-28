@@ -59,7 +59,7 @@ active, while MCP checks are advisory.
 | [10. Operating at scale](overview/10-operating-and-observing-ai-guardian-at-scale.md) | Daemons, logs, metrics, and traces |
 | [11. Enterprise rollout and limits](overview/11-enterprise-rollout-and-the-limits-of-ai-guardian.md) | Governance, coverage, and defense in depth |
 | [OpenShell Supervisor Middleware](OPENSHELL_MIDDLEWARE.md) | External Rust service managed by OpenShell gateway registration and policy |
-| [Bifrost Middleware Architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md) | Architecture, compatibility boundary, coverage matrix, and enforcement contracts for the optional Bifrost plugin |
+| [Bifrost Middleware Architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md) | Implemented hook reference, compatibility boundary, coverage matrix, and enforcement contracts for the optional Bifrost plugin |
 | [Shared Middleware Contract](MIDDLEWARE_CONTRACT.md) | Versioned daemon verdict, failure, payload-safety, and capability semantics shared by OpenShell and Bifrost |
 | [Bifrost Compatibility](BIFROST_COMPATIBILITY.md) | Demonstrated agent configurations, validation results, security boundaries, and unverified surfaces |
 

@@ -32,8 +32,10 @@ handshake and HTTP/WebSocket phase rules remain OpenShell-specific.
 Bifrost maps the same outcomes to hook continuation, terminal security
 short-circuits, stream resume/termination, and response handling. Hook ordering,
 provider-attempt identity, fallback suppression, and native plugin loading remain
-Bifrost-specific. Unsupported Bifrost surfaces must remain explicitly reported,
-not silently treated as protected.
+Bifrost-specific. The current Bifrost adapter treats a non-empty daemon
+`redacted` field as a terminal denial rather than applying replacement text.
+Unsupported Bifrost surfaces must remain explicitly reported, not silently
+treated as protected.
 
 Both adapters run the shared regression cases where their native seam supports
 the scenario. The fixture is intentionally data-only so each implementation can
