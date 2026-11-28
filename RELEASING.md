@@ -49,6 +49,27 @@ Only then run `scripts/release.sh --execute minor`. Complete all six Cursor even
 when prompted, and verify TestPyPI and the reviewed release notes before approving
 production.
 
+### Nightly Release Candidates
+
+The `Nightly Release Candidate` workflow runs daily at 02:23 UTC and can also be
+started manually for a selected full commit SHA. The selected revision must be a
+commit reachable from `main`; scheduled runs select `origin/main` and then retain
+that exact SHA for every job. The workflow calls Release Readiness against the
+immutable revision, including the blocking multi-architecture container gate, and
+publishes a prerelease only when the readiness workflow succeeds.
+
+Each RC includes `rc-provenance.json` with the source SHA and Release Readiness
+run ID(s). Promotion checks out and verifies that SHA immediately before building
+and passes it as the release tag target, so later commits cannot silently replace
+the tested source. Main pushes build wheels for CI artifacts only; they do not
+publish RC releases outside this gate.
+
+If readiness fails, is cancelled, or cannot complete, no RC is published. The
+workflow creates or updates one open `nightly-rc-failure` issue with the failing
+revision and run link. Investigate the linked readiness job, then use manual
+dispatch with the same SHA to re-run validation. Do not create or move the RC tag
+manually; a successful rerun performs the gated promotion.
+
 If the script exits while required CI is still running, resume only that exact
 attempt with `--resume` and the same release type, mode, branch, and source commit
 (for example, `scripts/release.sh --execute --resume patch`). The attempt record is

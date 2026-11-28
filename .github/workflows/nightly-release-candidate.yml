@@ -1,0 +1,185 @@
+name: Nightly Release Candidate
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full commit SHA on main to validate; blank selects current main
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: nightly-release-candidate
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  resolve-source:
+    name: Resolve immutable main revision
+    runs-on: ubuntu-26.04
+    outputs:
+      source_sha: ${{ steps.source.outputs.source_sha }}
+    steps:
+      - name: Checkout main history
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Select and validate source SHA
+        id: source
+        env:
+          REQUESTED_SHA: ${{ inputs.source_sha || '' }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          MAIN_SHA=$(git rev-parse origin/main)
+          SOURCE_SHA="${REQUESTED_SHA:-$MAIN_SHA}"
+          if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "source_sha must be a full 40-character commit SHA" >&2
+            exit 1
+          fi
+          git cat-file -e "${SOURCE_SHA}^{commit}"
+          git merge-base --is-ancestor "$SOURCE_SHA" "$MAIN_SHA"
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "Valid immutable main revision: $SOURCE_SHA"
+
+  readiness:
+    name: Release Readiness
+    needs: resolve-source
+    uses: ./.github/workflows/release-readiness.yml
+    with:
+      source_ref: ${{ needs.resolve-source.outputs.source_sha }}
+      release_attempt_id: nightly-${{ github.run_id }}
+    secrets: inherit
+
+  promote:
+    name: Promote validated RC
+    needs: [resolve-source, readiness]
+    if: ${{ needs.readiness.result == 'success' }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout validated revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve-source.outputs.source_sha }}
+          fetch-depth: 0
+      - name: Verify immutable promotion source
+        env:
+          SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          echo "Promotion source verified: $SOURCE_SHA"
+      - name: Build candidate wheel
+        id: build
+        env:
+          SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          BASE_VERSION=$(python - <<'PY'
+          import re
+          from pathlib import Path
+          print(re.search(r'version = "([^"]+)"', Path("pyproject.toml").read_text()).group(1))
+          PY
+          )
+          SHORT_SHA=${SOURCE_SHA:0:12}
+          VERSION_SUFFIX="+nightly.${SHORT_SHA}"
+          RC_TAG="rc-${BASE_VERSION}-nightly-${SHORT_SHA}"
+          python -c "from pathlib import Path; import re; p=Path('pyproject.toml'); s=p.read_text(); p.write_text(re.sub(r'version = \"([^\"]+)\"', r'version = \"\\1${VERSION_SUFFIX}\"', s, count=1))"
+          python -m pip install build
+          python -m build --wheel
+          printf 'base_version=%s\nrc_tag=%s\n' "$BASE_VERSION" "$RC_TAG" >> "$GITHUB_OUTPUT"
+      - name: Write RC provenance
+        env:
+          SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+          READINESS_RUN_ID: ${{ github.run_id }}
+          BASE_VERSION: ${{ steps.build.outputs.base_version }}
+          RC_TAG: ${{ steps.build.outputs.rc_tag }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          source_sha = os.environ["SOURCE_SHA"]
+          record = {
+              "source_sha": source_sha,
+              "release_readiness_run_id": os.environ["READINESS_RUN_ID"],
+              "release_readiness_run_ids": [os.environ["READINESS_RUN_ID"]],
+              "release_readiness_url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['READINESS_RUN_ID']}",
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "rc_tag": os.environ["RC_TAG"],
+              "version": os.environ["BASE_VERSION"],
+          }
+          Path("dist/rc-provenance.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Publish immutable RC release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.build.outputs.rc_tag }}
+          target_commitish: ${{ needs.resolve-source.outputs.source_sha }}
+          name: "Nightly RC: ${{ steps.build.outputs.base_version }}"
+          body: |
+            Nightly Release Candidate validated by Release Readiness.
+
+            - Source SHA: `${{ needs.resolve-source.outputs.source_sha }}`
+            - Release Readiness run: [${{ github.run_id }}](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+            - Promotion source was verified immediately before publication.
+          prerelease: true
+          files: |
+            dist/*.whl
+            dist/rc-provenance.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  report-failure:
+    name: Report nightly readiness failure
+    needs: [resolve-source, readiness]
+    if: ${{ always() && needs.resolve-source.result == 'success' && needs.readiness.result != 'success' }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Create or update deduplicated failure issue
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const title = '[Nightly RC] Release Readiness failure';
+            const sha = '${{ needs.resolve-source.outputs.source_sha }}';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = `Nightly RC validation did not pass for commit \`${sha}\`.
+
+            - Workflow run: [${context.runId}](${runUrl})
+            - Readiness result: \`${{ needs.readiness.result }}\`
+            - No RC was published.
+
+            Re-run the workflow for this SHA after investigating the failing readiness job.`;
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'nightly-rc-failure',
+              per_page: 100,
+            });
+            const existing = issues.find(issue => issue.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body,
+              });
+              core.info(`Updated issue #${existing.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                labels: ['nightly-rc-failure'],
+                body,
+              });
+              core.info(`Created issue #${created.data.number}`);
+            }

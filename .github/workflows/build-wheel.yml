@@ -81,21 +81,3 @@ jobs:
           name: ai-guardian-dev-wheel
           path: dist/*.whl
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 30 }}
-
-      - name: Create RC release
-        if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ env.RC_TAG }}
-          name: "RC: ${{ env.FULL_VERSION }}"
-          body: |
-            Development build — for testing only.
-            Stable versions: `uv tool install ai-guardian` or `pip install ai-guardian` ([PyPI](https://pypi.org/project/ai-guardian/))
-
-            ```bash
-            pip install ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ env.RC_TAG }}/$(ls dist/*.whl | xargs basename)
-            ```
-          prerelease: true
-          files: dist/*.whl
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
