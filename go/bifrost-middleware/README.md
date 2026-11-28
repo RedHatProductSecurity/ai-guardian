@@ -25,10 +25,31 @@ request bodies, context headers, passthrough headers, OAuth configuration, and
 provider response headers are excluded. The daemon remains the scanning and
 policy authority.
 
-Native passthrough, MCP transport, OAuth exchange/refresh, and realtime or
-WebSocket traffic are outside the verified content boundary. These paths are
-not given a parallel policy implementation; they require a separately verified
-Bifrost hook contract before being advertised as protected.
+## Hook behavior
+
+| Exported symbol | Trigger | AI Guardian action |
+| --- | --- | --- |
+| `Init` | Plugin load | Configures the daemon client from protected service environment variables. |
+| `GetName` | Plugin discovery | Returns `ai-guardian-bifrost`. |
+| `PreRequestHook` | Once per logical request | No-op; Bifrost treats errors from this hook as non-blocking, so enforcement occurs in `PreLLMHook`. |
+| `PreLLMHook` | Before each provider attempt | Sends bounded, credential-free request content to the daemon. Allows clean/paused results; terminally denies explicit blocks and, in fail-closed mode, daemon or protocol failures. |
+| `PostLLMHook` | After each non-streaming provider response | Scans bounded, credential-free output before delivery. Blocks findings and inspection failures; current code does not replace output with `redacted` text. |
+| `PreMCPHook` | Before a generic MCP operation | Scans bounded tool, prompt, resource, completion, list, or ping metadata/content. Unknown operations fail closed. |
+| `PostMCPHook` | Before a generic MCP result is returned | Scans the result and preserves an existing MCP error only when inspection allows it. |
+| `HTTPTransportStreamChunkHook` | On every HTTP stream chunk | Pauses and buffers the stream, scans the assembled bounded response at end of stream, then resumes only after a clean verdict; denial clears the buffer and terminates the stream. |
+| `Cleanup` | Plugin unload | Releases the active daemon client. |
+
+`HTTPTransportPreAuthHook`, `HTTPTransportPreHook`, `HTTPTransportPostHook`,
+and `HTTPTransportResponseHeadersHook` are documented Bifrost hook names but are
+not exported by this plugin. They do not provide coverage here. Native
+realtime/WebSocket frames, OAuth exchange, provider-native passthrough, and MCP
+connection setup remain outside the verified boundary.
+
+Generic MCP request/result operations are covered by `PreMCPHook` and
+`PostMCPHook`; connection setup and paths that bypass the generic pipeline are
+unsupported. Native passthrough, OAuth exchange/refresh, and realtime or
+WebSocket traffic are not given a parallel policy implementation and must not be
+advertised as protected.
 
 Release filenames include the Bifrost and Go versions, for example:
 `ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so`. Select the asset whose
@@ -71,7 +92,9 @@ Failure handling follows the global `on_scan_error` value in
 connections, and malformed verdicts, while `"allow"` permits monitoring-only
 operation. `AI_GUARDIAN_BIFROST_FAILURE_MODE=fail_open` remains an explicit
 deployment override for hosts that do not share the config directory. Neither
-setting can turn an explicit daemon security denial into an allow.
+setting can turn an explicit daemon security denial into an allow. Fail-open
+applies only after the daemon client has initialized successfully; invalid
+endpoint, token, or socket configuration still denies the hook invocation.
 Explicit daemon security denials remain blocking in both modes.
 
 After the daemon is ready:

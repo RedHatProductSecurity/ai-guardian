@@ -45,13 +45,13 @@ adapter. Bifrost governance (virtual-key model access, provider routing, and
 gateway policy) is complementary to, and does not replace, local agent
 authorization and scanning.
 
-The optional **AI Guardian Middleware for Bifrost** is a separate, planned
-gateway-layer integration. It would use native Bifrost plugin hooks and the AI
+The optional **AI Guardian Middleware for Bifrost** is a separate gateway-layer
+integration. The implemented native plugin uses Bifrost hooks and the AI
 Guardian daemon to inspect gateway traffic, including traffic from clients that
 have no local AI Guardian integration. It is not required for the compatibility
 configuration below and is not installed by the agent setup commands. See
 [Bifrost Middleware Architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md) for the
-planned boundary and enforcement contracts.
+hook-by-hook trigger and enforcement reference.
 
 ## Demonstrated Configurations
 
@@ -211,17 +211,16 @@ may happen outside that surface, including:
 
 Those operations may not produce the same prompt/tool callbacks as an
 interactive turn. Their traffic must not be assumed protected merely because
-interactive prompts and tools were protected. In particular, the investigation
-did not establish complete coverage for background inference, indexing, memory
-generation, SDK calls, OpenAI Responses API traffic, remote Bifrost MCP, OAuth
-passthrough at every hook, fallback attempts, WebSockets, or every streaming
-boundary.
+interactive prompts and tools were protected. The Bifrost plugin covers the
+gateway-visible request/response paths that reach its verified LLM, generic MCP,
+and buffered HTTP stream hooks, but does not establish coverage for SDK calls
+outside Bifrost, MCP connection setup, OAuth exchange/passthrough at every hook,
+provider-native passthrough, or native realtime/WebSocket frames.
 
-The planned middleware is intended to address gateway-visible traffic where
-native Bifrost hooks provide a verified enforcement point. Its coverage and
-failure behavior remain implementation work tracked by [#2861](https://github.com/RedHatProductSecurity/ai-guardian/issues/2861),
-following the compatibility and contract investigation in [#2862](https://github.com/RedHatProductSecurity/ai-guardian/issues/2862).
-The architecture document records the proposed hook, daemon, identity, and
+The implemented middleware addresses gateway-visible traffic where native
+Bifrost hooks provide a verified enforcement point. Its pinned runtime behavior
+is covered by the reusable runtime contract and architecture-specific build
+workflow. The architecture document records the hook, daemon, identity, and
 failure boundaries; it does not turn unverified paths into supported ones.
 
 ## Limitations and Unverified Configurations
@@ -235,7 +234,7 @@ The following were not certified by this investigation:
 - GuardedAgent against Bifrost's remote `/mcp` endpoint;
 - complete Codex or Pi agent-enforcement matrices beyond the demonstrated
   inference paths;
-- provider fallback behavior during security denials;
+- provider fallback behavior beyond the tested terminal-denial invariant;
 - all streaming, tool-calling, WebSocket, realtime, and OAuth passthrough
   variants;
 - remote HTTPS Bifrost deployments, sandbox/runtime integrations, and product
@@ -257,8 +256,8 @@ Bifrost-specific AI Guardian agent integration. Existing agent-level hooks,
 plugins, MCP setup, and policy handling remain the supported protection layer.
 
 Gateway-level protection is a separate optional capability, not a prerequisite
-for using Bifrost. Continue that work in #2861 and #2862 using the
-[middleware architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md); do not infer
+for using Bifrost. Deploy the pinned plugin only with the matching host build,
+toolchain, architecture, daemon endpoint, and authentication. Do not infer
 additional compatibility from this page.
 
 Related tracking:

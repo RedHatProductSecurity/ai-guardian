@@ -2,6 +2,10 @@
 
 This directory contains detailed documentation for AI Guardian's security detection and protection features.
 
+For a compact, versioned map of categories using only sanitized examples, see
+the [Violation Example Matrix](VIOLATION_EXAMPLES.md). The matrix is
+illustrative; feature pages remain authoritative for configuration and behavior.
+
 ## Available Documentation
 
 ### Detection & Prevention
