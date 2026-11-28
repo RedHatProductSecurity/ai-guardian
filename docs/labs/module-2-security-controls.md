@@ -152,4 +152,4 @@ Create `module-2-control-classification.md`. Add a table with four fictional eve
 
 ### Further reading
 
-[Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/) · [Secret Scanning](https://ai-guardian.readthedocs.io/en/latest/security/SECRET_SCANNING/) · [Prompt Injection](https://ai-guardian.readthedocs.io/en/latest/security/PROMPT_INJECTION/) · [Security Features](https://ai-guardian.readthedocs.io/en/latest/security/)
+[Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/) · [Violation Example Matrix](https://ai-guardian.readthedocs.io/en/latest/security/VIOLATION_EXAMPLES/) · [Secret Scanning](https://ai-guardian.readthedocs.io/en/latest/security/SECRET_SCANNING/) · [Prompt Injection](https://ai-guardian.readthedocs.io/en/latest/security/PROMPT_INJECTION/) · [Security Features](https://ai-guardian.readthedocs.io/en/latest/security/)
