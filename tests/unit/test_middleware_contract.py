@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 
-
 ROOT = Path(__file__).parents[2]
 CONTRACT = ROOT / "src/ai_guardian/middleware/contract.json"
 FIXTURES = ROOT / "tests/fixtures/middleware_contract.json"
