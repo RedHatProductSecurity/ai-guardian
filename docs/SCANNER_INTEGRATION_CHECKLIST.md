@@ -110,6 +110,7 @@ pre-execution coverage.
 ### 10. Tests
 - [ ] `tests/unit/test_<scanner>.py` — unit tests: clean input, known-bad input, config options (threshold, allowlist), suppression annotations, robustness (empty input, parse errors)
 - [ ] **CI smoke/mock coverage** — for every hook-reachable scanner, add a synthetic denied case and a clean control to `scripts/agent_cli_test.py`; configure the scanner explicitly in the smoke profile, exercise it through the local mock provider boundary, and update `tests/unit/test_agent_cli_test.py` plus the Release Readiness workflow/coverage ledger. Never use provider credentials, user files, live model calls, or external endpoints. If the scanner is not reachable through a supported CLI hook, record the reason and retain focused unit/UX coverage.
+- [ ] **Reusable workflow smoke coverage** — add an explicit scanner step to `.github/workflows/smoke-tests.yml`, not only a unit test or agent matrix case. File-content scanners belong in the `detection-scan` job; hook-reachable scanners must also cover each applicable `PreToolUse`, `PostToolUse`, and `UserPromptSubmit` path in `hook-pipeline`. Use synthetic values, assert the denied result and a clean/allowlisted control, and ensure the workflow is invoked by `.github/workflows/release-readiness.yml` through the reusable smoke-tests job.
 - [ ] If the scanner is enforced through a supported agent CLI hook, add a
   synthetic violation case and a clean control to `scripts/agent_cli_test.py`,
   update `tests/unit/test_agent_cli_test.py` and `test_agent_cli_tool_results.py`,

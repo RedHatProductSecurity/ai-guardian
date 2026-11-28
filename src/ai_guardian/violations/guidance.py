@@ -319,6 +319,25 @@ def get_resolution_instructions(violation: dict) -> Tuple[str, str]:
             snippet,
         )
 
+    if vtype == "topic_blocked":
+        topic = blocked.get("topic") or "<topic-name>"
+        pattern = blocked.get("pattern") or blocked.get("matched_text") or "<regex>"
+        snippet = json.dumps(
+            {
+                "topic_blocking": {
+                    "enabled": True,
+                    "topics": [{"name": str(topic), "patterns": [str(pattern)]}],
+                }
+            },
+            indent=2,
+        )
+        return (
+            "Review the configured denied topic. If this is an approved exception, "
+            "add a narrowly scoped regex to topic_blocking.allowlist_patterns; otherwise "
+            "keep the denied-topic rule:",
+            snippet,
+        )
+
     if vtype == "secret_in_transcript":
         secret_type = blocked.get("secret_type", "")
         if secret_type:
