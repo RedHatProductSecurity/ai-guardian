@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failures during release dry-runs without checking authentication or contacting
   NotebookLM.
 ### Changed
+- **Container validation trigger/runtime (#2899):** Keep scanner, smoke, and
+  scenario-container feedback on relevant pull requests while moving the
+  expensive normal and OpenShell multi-architecture builds behind an explicit
+  Release Readiness input. This removes roughly 24 minutes of architecture
+  work from ordinary PR runs and preserves the blocking two-architecture
+  release gate.
 - **Shared middleware contract (#2898):** Define the versioned `ai-guardian.middleware`
   v1 semantics and reusable allow, deny, pause, failure, and sensitive-field
   exclusion fixtures for OpenShell and Bifrost adapters. Document capability

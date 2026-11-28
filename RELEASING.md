@@ -35,8 +35,13 @@ version, branch, and next development version. Both the default preview
 and `--dry-run` dispatch and await Release Readiness, Tests, Lint, and Integration
 Tests on the current source ref and commit; `--execute` runs the same gates before
 making release changes. Release Readiness already includes Smoke Tests, Scenario
-Tests, and Container Build Validation, so the script does not dispatch those a
-second time. The preview requires authenticated `gh` access and starts GitHub
+Tests, and the full Container Build Validation gate, so the script does not
+dispatch those a second time. Direct pull requests run the fast container
+smoke/scenario validation, while Release Readiness explicitly enables the
+blocking normal and OpenShell `linux/amd64,linux/arm64` builds. This avoids
+duplicating the roughly 24 minutes of multi-architecture work on every pull
+request without weakening release coverage. The preview requires authenticated
+`gh` access and starts GitHub
 Actions runs; this is its intentional external side effect. It does not edit
 release files or create branches, commits, tags, pushes, or publications. A
 preview is not evidence of passing gates unless its matching run results succeed.
@@ -1315,10 +1320,13 @@ All GitHub Actions Linux release-readiness, wheel, PyPI, and container
 publishing jobs are pinned to `ubuntu-26.04`. This keeps release artifacts and
 trusted-publishing jobs independent of the moving `ubuntu-latest` image label.
 The `.github/workflows/container-build-validation.yml` workflow exercises
-scanners, smoke tests, scenario containers, Docker Buildx, QEMU, and
-multi-architecture image builds on the same runner; release readiness invokes
-it as an explicit gate. The supported Python 3.10 through 3.14 matrix runs in
-the standard test workflow on `ubuntu-26.04`.
+scanners, smoke tests, and scenario containers for direct pull requests. Its
+`full_validation` input additionally enables Docker Buildx, QEMU, and the
+normal/OpenShell multi-architecture image builds; Release Readiness sets that
+input to `true` as an explicit blocking gate. The reusable workflow defaults to
+`false`, so callers must deliberately opt into the expensive architecture
+validation. The supported Python 3.10 through 3.14 matrix runs in the standard
+test workflow on `ubuntu-26.04`.
 
 The Read the Docs build remains separately configured for `ubuntu-24.04` in
 `.readthedocs.yaml`; that setting is not a GitHub Actions runner policy.
