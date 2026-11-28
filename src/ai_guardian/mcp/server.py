@@ -48,6 +48,7 @@ _SAFE_SUGGESTIONS: Dict[str, str] = {
     "offensive_language": "Replace the term with a neutral alternative; see the 'suggestion' field for recommended replacements",
     "canary_detected": "A registered canary token was detected — investigate potential data exfiltration",
     "exfil_detection": "This command contains credential exfiltration patterns — if legitimate, add a regex to exfil_detection.allowlist_patterns",
+    "topic_blocked": "A configured sensitive topic was detected; review the organization topic policy",
 }
 
 _MCP_REASON_COMMAND_POLICY = "command_policy_denied"

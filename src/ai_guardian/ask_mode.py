@@ -432,6 +432,7 @@ _ASK_VIOLATION_LABELS = {
     ViolationType.SSRF_BLOCKED: "SSRF protection",
     ViolationType.OFFENSIVE_LANGUAGE: "Offensive language",
     ViolationType.CANARY_DETECTED: "Canary token",
+    ViolationType.TOPIC_BLOCKED: "Sensitive topic",
     ViolationType.EXFIL_DETECTION: "Exfil detection",
 }
 

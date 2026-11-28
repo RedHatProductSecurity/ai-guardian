@@ -430,6 +430,7 @@ remote image URLs receive pre-tool URL checks. See [Goose support](GOOSE.md).
 | offensive_language | Pre+Post | Enforce | Enforce | Partial | Partial | Advisory |
 | canary_detected | Pre+Post+Prompt | Enforce | Enforce | Partial | Partial | Advisory |
 | exfil_detection | Pre (Bash) | Enforce | Enforce | Partial | Enforce | Advisory |
+| topic_blocked | Pre+Post+Prompt | Enforce when opted in | Enforce when opted in | Partial | Partial | Advisory |
 
 **Legend:**
 

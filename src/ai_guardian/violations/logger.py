@@ -152,6 +152,8 @@ def _safe_violation_label(violation_type: str) -> str:
         return "canary_detected"
     if violation_type == "exfil_detection":
         return "exfil_detection"
+    if violation_type == "topic_blocked":
+        return "topic_blocked"
     if violation_type == "annotation_suppressed":
         return "annotation_suppressed"
     if violation_type == "bash_exfil":

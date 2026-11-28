@@ -198,6 +198,14 @@
     "action": "block",
     "tokens": []
   },
+  "topic_blocking": {
+    "enabled": false,
+    "action": "block",
+    "topics": [],
+    "ignore_files": [],
+    "ignore_tools": [],
+    "allowlist_patterns": []
+  },
   "_comment_exfil_detection": "Exfiltration behavior detection \u2014 detects bash commands that steal credentials: curl/wget with token vars, base64 encoding of secrets, key file theft, cloud credential exfil (NEW in v1.14.0, Issue #1393).",
   "exfil_detection": {
     "enabled": true,

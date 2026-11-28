@@ -37,6 +37,7 @@ _VIOLATION_LABELS = {
     "supply_chain": "Supply chain threat",
     "offensive_language": "Offensive language",
     "canary_detected": "Canary token",
+    "topic_blocked": "Sensitive topic",
     "code_security": "Code security issue",
     "exfil_detection": "Exfiltration pattern",
     "bash_exfil": "Credential exfiltration",

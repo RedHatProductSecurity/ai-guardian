@@ -349,6 +349,18 @@ SCANNER_HELP: Dict[str, Dict[str, Any]] = {
         ),
         "doc_url": None,
     },
+    "topic_blocking": {
+        "title": "Topic Blocking",
+        "summary": "Matches only organization-defined sensitive-topic regexes; disabled by default.",
+        "catches": ["Configured topic patterns in prompts and tool content"],
+        "does_not_catch": ["Unconfigured topics", "Semantic topics without matching regexes"],
+        "config_summary": (
+            "topic_blocking.enabled — explicit opt-in\n"
+            "topic_blocking.action — block | warn | log | ask\n"
+            "topic_blocking.topics — list of named regex topic rules"
+        ),
+        "doc_url": None,
+    },
     "global_settings": {
         "title": "Global Settings",
         "summary": (
@@ -515,6 +527,9 @@ _FIELD_HELP_SUPPLEMENT: dict = {
         "Action when a credential-stealing command is detected: block (default), "
         "ask (interactive prompt), warn, or log-only."
     ),
+    "topic_blocking.action": (
+        "Default action for configured sensitive topics: block, warn, log, or ask."
+    ),
     "scan_offensive.action": (
         "Action on offensive language detection: log (default), block, ask, "
         "warn, or log-only."
@@ -675,6 +690,13 @@ _FIELD_HELP_SUPPLEMENT: dict = {
         "register at least one token before enabling."
     ),
     "exfil_detection.enabled": ("Enable or disable exfiltration behavior detection."),
+    "topic_blocking.enabled": (
+        "Enable topic blocking only after configuring organization-specific topics. "
+        "Disabled by default."
+    ),
+    "topic_blocking.topics": (
+        "Named topic objects with regex patterns and optional per-topic action/message."
+    ),
     "scan_offensive.enabled": (
         "Enable offensive language scanning. Disabled by default — "
         "opt in after reviewing false positive rate for your use case."

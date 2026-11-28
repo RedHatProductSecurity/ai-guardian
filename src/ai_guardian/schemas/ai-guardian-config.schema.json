@@ -1742,6 +1742,31 @@
         }
       }
     },
+    "topic_blocking": {
+      "type": "object",
+      "description": "Optional user-defined sensitive-topic rules. Disabled by default and has no built-in topics.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean", "default": false},
+        "action": {"type": "string", "enum": ["block", "warn", "log", "ask"], "default": "block"},
+        "topics": {
+          "type": "array", "default": [],
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["name", "patterns"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "patterns": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+              "action": {"type": "string", "enum": ["block", "warn", "log", "ask"]},
+              "message": {"type": "string"}
+            }
+          }
+        },
+        "ignore_files": {"type": "array", "items": {"type": "string"}, "default": []},
+        "ignore_tools": {"type": "array", "items": {"type": "string"}, "default": []},
+        "allowlist_patterns": {"type": "array", "items": {"type": "string"}, "default": []}
+      }
+    },
     "config_file_scanning": {
       "type": "object",
       "description": "Config file scanning configuration (NEW in v1.5.0, Phase 3 of Hermes integration). Detects credential exfiltration commands in AI configuration files (CLAUDE.md, AGENTS.md, .cursorrules) that could cause persistent credential theft across all AI sessions. Scans for 8 core patterns: curl/wget with env vars, env|curl, printenv exfil, file exfil, base64 exfil, AWS S3, GCP Storage.",
@@ -2154,7 +2179,8 @@
               "code_security",
               "offensive_language",
               "canary_detected",
-              "exfil_detection"
+              "exfil_detection",
+              "topic_blocked"
             ]
           },
           "default": [
@@ -2180,7 +2206,8 @@
             "code_security",
             "offensive_language",
             "canary_detected",
-            "exfil_detection"
+            "exfil_detection",
+            "topic_blocked"
           ]
         }
       },
@@ -2223,6 +2250,7 @@
               "offensive_language",
               "canary_detected",
               "exfil_detection",
+              "topic_blocked",
               "sensitive_finding"
             ]
           },

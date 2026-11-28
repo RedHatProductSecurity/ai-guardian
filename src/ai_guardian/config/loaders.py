@@ -746,6 +746,23 @@ def _load_canary_detection_config():
     )
 
 
+_TOPIC_BLOCKING_DEFAULTS = {
+    "enabled": False,
+    "action": "block",
+    "topics": [],
+    "ignore_files": [],
+    "ignore_tools": [],
+    "allowlist_patterns": [],
+}
+
+
+def _load_topic_blocking_config():
+    """Load user-defined sensitive-topic rules; disabled when absent."""
+    return _load_config_section(
+        "topic_blocking", defaults=_TOPIC_BLOCKING_DEFAULTS, merge_ignore=True
+    )
+
+
 _EXFIL_DETECTION_DEFAULTS = {
     "enabled": True,
     "action": "block",
@@ -805,6 +822,7 @@ _SCANNER_MERGE_SECTIONS = (
     "secret_scanning",
     "scan_pii",
     "image_scanning",
+    "topic_blocking",
     "context_poisoning",
     "supply_chain",
     "code_scanning",

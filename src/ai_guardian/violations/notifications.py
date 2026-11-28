@@ -75,6 +75,7 @@ _CATEGORY_LABELS = {
     "offensive_language": "Offensive language",
     "canary_detected": "Canary detected",
     "exfil_detection": "Exfiltration detected",
+    "topic_blocked": "Sensitive topic detected",
     "sensitive_finding": "Sensitive finding",
 }
 NOTIFICATION_TYPE_LABELS = {
@@ -106,6 +107,7 @@ NOTIFICATION_TYPE_LABELS = {
     "offensive_language": "Offensive language",
     "canary_detected": "Canary detected",
     "exfil_detection": "Exfiltration detected",
+    "topic_blocked": "Sensitive topic detected",
     "sensitive_finding": "Sensitive finding",
 }
 VIOLATION_NOTIFICATION_TYPES = tuple(NOTIFICATION_TYPE_LABELS)

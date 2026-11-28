@@ -193,7 +193,7 @@ class TestDefaultRegistry:
 
     def test_has_all_registered_scanners(self):
         reg = get_default_registry()
-        assert len(reg) == len(ScannerName) == 16
+        assert len(reg) == len(ScannerName) == 17
         for name in ScannerName:
             assert reg.get(name) is not None, f"Missing scanner: {name}"
 
@@ -215,6 +215,7 @@ class TestDefaultRegistry:
         assert ScannerName.CONTEXT_POISONING in names
         assert ScannerName.OFFENSIVE_LANGUAGE in names
         assert ScannerName.CANARY_DETECTION in names
+        assert ScannerName.TOPIC_BLOCKING in names
         assert ScannerName.SECRET in names
         assert ScannerName.PII in names
         # Supply chain should NOT be in PROMPT
@@ -267,7 +268,7 @@ class TestDefaultRegistry:
         assert ScannerName.EXFIL_DETECTION in command_names
 
     def test_posttooluse_pipeline(self):
-        """POST_TOOL_USE should include PI, CP, OL, secret, PII."""
+        """POST_TOOL_USE should include content scanners."""
         reg = get_default_registry()
         pipeline = reg.get_pipeline(HookEvent.POST_TOOL_USE, has_content=True)
         names = {e.name for e in pipeline}
@@ -276,6 +277,7 @@ class TestDefaultRegistry:
         assert ScannerName.OFFENSIVE_LANGUAGE in names
         assert ScannerName.SECRET in names
         assert ScannerName.PII in names
+        assert ScannerName.TOPIC_BLOCKING in names
         # These should NOT be in PostToolUse
         assert ScannerName.SUPPLY_CHAIN not in names
         assert ScannerName.CANARY_DETECTION not in names
@@ -312,6 +314,7 @@ class TestDefaultRegistry:
             ScannerName.SUPPLY_CHAIN,
             ScannerName.OFFENSIVE_LANGUAGE,
             ScannerName.CANARY_DETECTION,
+            ScannerName.TOPIC_BLOCKING,
             ScannerName.CONFIG_FILE,
             ScannerName.SECRET,
             ScannerName.PASSWORD_LIKELIHOOD,

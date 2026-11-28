@@ -100,6 +100,7 @@ NAV_GROUPS = [
             ("Code Security", "/code-security"),
             ("Offensive Language", "/offensive-language"),
             ("Canary Detection", "/canary-detection"),
+            ("Topic Blocking", "/topic-blocking"),
             ("Exfil Detection", "/exfil-detection"),
             ("Annotations", "/annotations"),
         ],
