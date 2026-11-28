@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failures during release dry-runs without checking authentication or contacting
   NotebookLM.
 ### Changed
+- **Container validation trigger/runtime (#2899):** Keep scanner, smoke, and
+  scenario-container feedback on relevant pull requests while moving the
+  expensive normal and OpenShell multi-architecture builds behind an explicit
+  Release Readiness input. This removes roughly 24 minutes of architecture
+  work from ordinary PR runs and preserves the blocking two-architecture
+  release gate.
 - **Bifrost middleware compatibility CI:** Build Linux plugin artifacts from a
   shared Bifrost Go workspace, verify host/plugin loading for each architecture,
   and monitor upstream transport releases monthly for compatibility review.

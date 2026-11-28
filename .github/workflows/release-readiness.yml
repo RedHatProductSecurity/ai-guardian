@@ -807,6 +807,8 @@ jobs:
     name: Container Smoke, Scenarios & Multi-Arch Builds
     needs: fresh-install
     uses: ./.github/workflows/container-build-validation.yml
+    with:
+      full_validation: true
 
   # Each CLI/version owns its setup, prerequisites and result on an independent
   # runner. A failed image build or smoke must not skip another CLI or OpenShell.

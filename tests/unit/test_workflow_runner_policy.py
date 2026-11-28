@@ -89,6 +89,21 @@ def test_container_build_validation_covers_release_risks():
     assert "--platform linux/amd64,linux/arm64" in workflow
 
 
+def test_container_build_validation_keeps_multi_arch_builds_release_only():
+    """PR validation stays fast while release readiness opts into the image gate."""
+    workflow = (WORKFLOW_DIR / "container-build-validation.yml").read_text(
+        encoding="utf-8"
+    )
+    release_readiness = (WORKFLOW_DIR / "release-readiness.yml").read_text(
+        encoding="utf-8"
+    )
+
+    assert "full_validation:" in workflow
+    assert "default: false" in workflow
+    assert workflow.count("if: ${{ inputs.full_validation }}") == 6
+    assert "full_validation: true" in release_readiness
+
+
 def test_release_readiness_calls_container_build_validation_gate():
     """Release readiness must include the container validation gate explicitly."""
     workflow = (WORKFLOW_DIR / "release-readiness.yml").read_text(encoding="utf-8")

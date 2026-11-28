@@ -2,7 +2,19 @@ name: Container Build Validation
 
 on:
   workflow_call:
+    inputs:
+      full_validation:
+        description: Run the release-only multi-architecture image builds
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      full_validation:
+        description: Run the release-only multi-architecture image builds
+        required: false
+        type: boolean
+        default: true
   pull_request:
     branches:
       - main
@@ -80,16 +92,22 @@ jobs:
               /sandbox/run-scenarios.sh
           done
 
-      - name: Set up QEMU
+      # PR runs stop after the actionable single-architecture scenario checks.
+      # Release Readiness opts in to the expensive architecture gate below.
+      - name: Set up QEMU for full validation
+        if: ${{ inputs.full_validation }}
         uses: docker/setup-qemu-action@v4
 
-      - name: Set up Docker Buildx
+      - name: Set up Docker Buildx for full validation
+        if: ${{ inputs.full_validation }}
         uses: docker/setup-buildx-action@v4
 
       - name: Bootstrap the multi-architecture builder
+        if: ${{ inputs.full_validation }}
         run: docker buildx inspect --bootstrap
 
       - name: Build normal image for both architectures
+        if: ${{ inputs.full_validation }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -101,9 +119,11 @@ jobs:
             container/
 
       - name: Remove normal OCI artifact before OpenShell build
+        if: ${{ inputs.full_validation }}
         run: rm -f /tmp/ai-guardian.tar
 
       - name: Build OpenShell image for both architectures
+        if: ${{ inputs.full_validation }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
