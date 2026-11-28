@@ -95,6 +95,7 @@ nav:
       - Support Bundles: SUPPORT.md
   - Security Features:
       - Overview: security/README.md
+      - Violation Example Matrix: security/VIOLATION_EXAMPLES.md
       - Secret Scanning: security/SECRET_SCANNING.md
       - Password Likelihood (Experimental): security/PASSWORD_LIKELIHOOD.md
       - Command Credential Scanning: security/COMMAND_CREDENTIAL_SCANNING.md
