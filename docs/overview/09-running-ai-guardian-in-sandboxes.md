@@ -26,12 +26,17 @@ The sandbox command is the supported entry point for lifecycle management. A con
 
 ```bash
 ai-guardian sandbox create \
-  --runtime container \
-  --name guardian-project \
-  --repo /path/to/repository
+   --runtime container \
+   --name guardian-project \
+   --cli codex \
+   --repo /path/to/repository
 ```
 
-OpenShell uses the corresponding runtime selection and requires an OpenShell CLI connected to a gateway. The exact options should be taken from the current documentation for the installed version.
+OpenShell uses the corresponding runtime selection and requires an OpenShell CLI
+connected to a gateway. Select an agent with `--cli`; the currently qualified
+OpenShell image supports Codex, Claude Code, and OpenCode. The exact options
+should be taken from the current [Sandbox CLI](../Sandbox.md) documentation for
+the installed version.
 
 After creation, the normal lifecycle is:
 
@@ -57,3 +62,5 @@ These questions should be answered before a team treats a sandbox as a complete 
 The strongest deployments combine runtime isolation with AI Guardian’s policy checks and ordinary platform controls. The runtime limits the environment; AI Guardian evaluates the agent’s behavior inside it; the team reviews the resulting changes and operational evidence.
 
 Read more: [Sandbox CLI](https://ai-guardian.readthedocs.io/en/latest/Sandbox/), [Container Image](https://ai-guardian.readthedocs.io/en/latest/project/container/), and [Security Design](https://ai-guardian.readthedocs.io/en/latest/SECURITY_DESIGN/).
+
+**Next:** [Operating and Observing AI Guardian at Scale](10-operating-and-observing-ai-guardian-at-scale.md)

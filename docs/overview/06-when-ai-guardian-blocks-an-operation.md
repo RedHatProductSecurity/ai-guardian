@@ -55,3 +55,5 @@ This is also why violation history is valuable beyond incident response. A repea
 The most mature teams treat findings as feedback about both security and developer experience. They preserve important controls while improving the workflows around them.
 
 Read more: [Console Guide](https://ai-guardian.readthedocs.io/en/latest/CONSOLE/), [Violation Logging](https://ai-guardian.readthedocs.io/en/latest/VIOLATION_LOGGING/), and [Configuration Cookbook](https://ai-guardian.readthedocs.io/en/latest/COOKBOOK/).
+
+**Next:** [One Security Layer, Many Agents](07-one-security-layer-many-agents.md)

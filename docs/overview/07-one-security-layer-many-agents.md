@@ -45,3 +45,5 @@ This is why integration documentation should be read as a capability contract. B
 A common policy layer is valuable, but accurate expectations are more valuable still. Teams can make sound decisions when they know precisely where protection begins and ends.
 
 Read more: [Agent Support](https://ai-guardian.readthedocs.io/en/latest/AGENT_SUPPORT/), [Hooks](https://ai-guardian.readthedocs.io/en/latest/HOOKS/), and [IDE Integration Checklist](https://ai-guardian.readthedocs.io/en/latest/IDE_INTEGRATION_CHECKLIST/).
+
+**Next:** [Beyond IDE Hooks: The AI Guardian SDK](08-beyond-ide-hooks-ai-guardian-sdk.md)
