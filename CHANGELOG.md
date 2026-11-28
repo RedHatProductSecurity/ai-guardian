@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exposes high-privilege git and publishing operations.
 ### Documentation
 - Add a screenshot-based guide for installing AI Guardian in Claude Code on the web.
+- Publish the 11-article AI Guardian walkthrough in the MkDocs navigation and documentation index, with verified setup, sandbox, SDK, and rollout guidance.
 ### Added
 - Separate CLI integration configuration health from runtime activation status in
   Doctor, the tray setup menu, and the Console; CLI version checks do not count as

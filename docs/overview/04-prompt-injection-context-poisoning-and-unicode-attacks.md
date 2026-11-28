@@ -43,3 +43,5 @@ Together, they encourage a more careful question: “Who authored this content, 
 This framing keeps the controls understandable. The goal is not to distrust every file or make AI-assisted development impossible. The goal is to preserve the distinction between information the assistant may analyze and instructions it is authorized to follow.
 
 Read more: [Prompt Injection](https://ai-guardian.readthedocs.io/en/latest/security/PROMPT_INJECTION/), [Unicode Attacks](https://ai-guardian.readthedocs.io/en/latest/security/UNICODE_ATTACKS/), and [Security Design](https://ai-guardian.readthedocs.io/en/latest/SECURITY_DESIGN/).
+
+**Next:** [Network, Exfiltration, and Supply-Chain Protection](05-network-exfiltration-and-supply-chain-protection.md)

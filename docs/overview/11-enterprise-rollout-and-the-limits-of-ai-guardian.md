@@ -30,7 +30,14 @@ Mixed toolchains require special care. Different agents expose different lifecyc
 
 AI Guardian is not a perfect detector. Prompt-injection heuristics can miss novel or obfuscated content. Secret scanning depends on patterns and may miss custom formats. Integrations can have gaps because the host agent does not expose every lifecycle event. The system may prioritize availability through fail-open behavior when a scan cannot complete.
 
-Those limitations are reasons for defense in depth: code review, CI scanning, network controls, least privilege, secret managers, container isolation, and incident response remain important. AI Guardian should make AI-assisted development safer and more observable, not create the illusion that one tool solves the entire problem.
+By default, scanner and hook errors use the global `on_scan_error: allow`
+setting (fail-open); teams with stricter requirements can set
+`on_scan_error: block` (fail-closed). This setting governs scan/process errors,
+not whether a clean or detected result is itself allowed. Those limitations are
+reasons for defense in depth: code review, CI scanning, network controls, least
+privilege, secret managers, container isolation, and incident response remain
+important. AI Guardian should make AI-assisted development safer and more
+observable, not create the illusion that one tool solves the entire problem.
 
 ## A sustainable rollout
 

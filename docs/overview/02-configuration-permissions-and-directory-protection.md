@@ -50,3 +50,5 @@ Policy design also affects incident response. When a request is denied, investig
 The best policy is usually not the most complicated one. It is the smallest, clearest boundary that lets the assistant complete legitimate work while keeping sensitive tools and data outside the normal workflow.
 
 Read more: [Tool Policy](https://ai-guardian.readthedocs.io/en/latest/TOOL_POLICY/), [Directory Rules](https://ai-guardian.readthedocs.io/en/latest/security/DIRECTORY_RULES/), and [Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/).
+
+**Next:** [Secret and PII Protection in AI Workflows](03-secret-and-pii-protection-in-ai-workflows.md)

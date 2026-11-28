@@ -50,3 +50,5 @@ The design question is not simply “where can a check be added?” It is “whi
 By putting checks at those transitions, an application can make its security assumptions explicit. The result is easier to test, easier to observe, and easier to explain to reviewers.
 
 Read more: [SDK Guide](https://ai-guardian.readthedocs.io/en/latest/SDK/), [SDK API Reference](https://ai-guardian.readthedocs.io/en/latest/api/sdk/), and [MCP Security Advisor](https://ai-guardian.readthedocs.io/en/latest/MCP_SERVER/).
+
+**Next:** [Running AI Guardian in Sandboxes](09-running-ai-guardian-in-sandboxes.md)

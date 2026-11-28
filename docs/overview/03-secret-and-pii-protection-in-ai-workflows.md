@@ -48,3 +48,5 @@ This perspective explains why pre-tool and post-tool checks complement each othe
 Scanning also supports better engineering habits. Teams can replace real examples with placeholders, keep production data out of development repositories, and route credentials through dedicated secret-management systems. AI Guardian provides detection and evidence; the organization still owns the larger data-handling policy.
 
 Read more: [Secret Scanning](https://ai-guardian.readthedocs.io/en/latest/security/SECRET_SCANNING/), [Scanner Installation](https://ai-guardian.readthedocs.io/en/latest/SCANNER_INSTALLATION/), and [Security Features](https://ai-guardian.readthedocs.io/en/latest/security/).
+
+**Next:** [Prompt Injection, Context Poisoning, and Unicode Attacks](04-prompt-injection-context-poisoning-and-unicode-attacks.md)

@@ -34,6 +34,30 @@ To generate the static site locally on demand, run `mkdocs build`. The generated
 | [Troubleshooting](TROUBLESHOOTING.md) | Daemon, tray, container, and OpenShell issue resolution |
 | [Uninstall and orphan recovery](UNINSTALL.md) | Standalone scoped POSIX/Windows cleanup, preservation contract, and missing-runtime lifecycle matrix |
 | [Support bundles](SUPPORT.md) | Reviewed public GitHub Discussions, restricted categories, legacy export, and safe retries |
+
+## Walkthrough
+
+The [AI Guardian walkthrough](overview/01-what-is-ai-guardian-install-and-verify.md)
+is a sequential introduction for developers and platform teams, and is included
+in the generated MkDocs navigation. It moves from
+installation and policy through detection, integrations, SDK use, sandboxes,
+operations, and enterprise rollout. Each article states the relevant coverage
+limits; hooks enforce only where the supported host integration is installed and
+active, while MCP checks are advisory.
+
+| Article | Focus |
+|---------|-------|
+| [1. Install and verify](overview/01-what-is-ai-guardian-install-and-verify.md) | Install the package and verify a protected workflow |
+| [2. Configuration and permissions](overview/02-configuration-permissions-and-directory-protection.md) | Layered policy, tool permissions, and directory rules |
+| [3. Secret and PII protection](overview/03-secret-and-pii-protection-in-ai-workflows.md) | Scanning, redaction, and commit-time checks |
+| [4. Prompt injection and Unicode attacks](overview/04-prompt-injection-context-poisoning-and-unicode-attacks.md) | Content threats and layered defenses |
+| [5. Network and supply-chain protection](overview/05-network-exfiltration-and-supply-chain-protection.md) | SSRF, exfiltration, and integration boundaries |
+| [6. When an operation is blocked](overview/06-when-ai-guardian-blocks-an-operation.md) | Investigation and safe recovery |
+| [7. One security layer, many agents](overview/07-one-security-layer-many-agents.md) | Adapters and capability differences |
+| [8. AI Guardian SDK](overview/08-beyond-ide-hooks-ai-guardian-sdk.md) | Programmatic and model-client integration |
+| [9. Sandboxes](overview/09-running-ai-guardian-in-sandboxes.md) | Docker, Podman, and OpenShell |
+| [10. Operating at scale](overview/10-operating-and-observing-ai-guardian-at-scale.md) | Daemons, logs, metrics, and traces |
+| [11. Enterprise rollout and limits](overview/11-enterprise-rollout-and-the-limits-of-ai-guardian.md) | Governance, coverage, and defense in depth |
 | [OpenShell Supervisor Middleware](OPENSHELL_MIDDLEWARE.md) | External Rust service managed by OpenShell gateway registration and policy |
 | [Bifrost Middleware Architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md) | Architecture, compatibility boundary, coverage matrix, and enforcement contracts for the optional Bifrost plugin |
 | [Shared Middleware Contract](MIDDLEWARE_CONTRACT.md) | Versioned daemon verdict, failure, payload-safety, and capability semantics shared by OpenShell and Bifrost |

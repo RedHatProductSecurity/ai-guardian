@@ -52,3 +52,5 @@ The controls help turn those distinctions into observable decisions. Network che
 The result is a more complete threat model for AI-assisted development. Instead of asking only whether the model produced safe text, the organization can ask whether the surrounding tools, files, endpoints, and extensions are trustworthy for the task.
 
 Read more: [SSRF Protection](https://ai-guardian.readthedocs.io/en/latest/security/SSRF_PROTECTION/), [Credential Exfiltration](https://ai-guardian.readthedocs.io/en/latest/security/CREDENTIAL_EXFILTRATION/), and [Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/).
+
+**Next:** [When AI Guardian Blocks an Operation](06-when-ai-guardian-blocks-an-operation.md)

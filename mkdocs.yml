@@ -70,6 +70,18 @@ validation:
 
 nav:
   - Home: index.md
+  - Walkthrough:
+      - 1. Install and Verify: overview/01-what-is-ai-guardian-install-and-verify.md
+      - 2. Configuration and Permissions: overview/02-configuration-permissions-and-directory-protection.md
+      - 3. Secret and PII Protection: overview/03-secret-and-pii-protection-in-ai-workflows.md
+      - 4. Prompt Injection and Unicode Attacks: overview/04-prompt-injection-context-poisoning-and-unicode-attacks.md
+      - 5. Network and Supply-Chain Protection: overview/05-network-exfiltration-and-supply-chain-protection.md
+      - 6. When an Operation Is Blocked: overview/06-when-ai-guardian-blocks-an-operation.md
+      - 7. One Security Layer, Many Agents: overview/07-one-security-layer-many-agents.md
+      - 8. AI Guardian SDK: overview/08-beyond-ide-hooks-ai-guardian-sdk.md
+      - 9. Sandboxes: overview/09-running-ai-guardian-in-sandboxes.md
+      - 10. Operating at Scale: overview/10-operating-and-observing-ai-guardian-at-scale.md
+      - 11. Enterprise Rollout and Limits: overview/11-enterprise-rollout-and-the-limits-of-ai-guardian.md
   - Getting Started:
       - Documentation: documentation.md
       - Quick Start: index.md

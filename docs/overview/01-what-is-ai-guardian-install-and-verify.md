@@ -2,6 +2,10 @@
 
 *A practical introduction to AI Guardian, followed by the fastest path from understanding the problem to running your first protected AI coding session.*
 
+**Audience and prerequisites:** This article is for developers evaluating or
+setting up a supported AI coding integration. Install Python and the AI Guardian
+package first; the exact hook coverage depends on the host agent and runtime.
+
 AI coding assistants can read files, run commands, call external services, and modify a project in seconds. That productivity is valuable, but it also creates a new security boundary: the assistant may encounter secrets, untrusted instructions, sensitive directories, or tools that the project owner did not intend to use.
 
 AI Guardian is designed to sit at that boundary. It adds security checks around AI-assisted development, including prompt-injection detection, secret scanning, directory protection, tool permissions, SSRF protection, and audit logging. It is a defense-in-depth layer, not a replacement for code review, network controls, secret management, or secure development practices.
@@ -95,3 +99,5 @@ That visibility helps teams have better conversations about AI development. A bl
 AI Guardian also makes the boundary portable. The same concepts—tool permission, directory protection, content scanning, violation logging, and policy ownership—can apply across several supported agents, even though the host tools expose different lifecycle events.
 
 Read more: [AI Guardian home](https://ai-guardian.readthedocs.io/en/latest/), [Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/), and [Console guide](https://ai-guardian.readthedocs.io/en/latest/CONSOLE/).
+
+**Next:** [Configuration, Permissions, and Directory Protection](02-configuration-permissions-and-directory-protection.md)

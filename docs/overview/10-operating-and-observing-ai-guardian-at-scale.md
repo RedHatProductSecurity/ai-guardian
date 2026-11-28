@@ -50,3 +50,5 @@ Teams should define these interpretations in advance. Decide which findings requ
 The objective is not to collect everything forever. It is to collect enough trustworthy evidence to maintain protection, investigate changes, and improve the developer experience without creating a new uncontrolled data store.
 
 Read more: [Multi-Daemon Tray](https://ai-guardian.readthedocs.io/en/latest/MULTI_DAEMON_TRAY/), [Violation Logging](https://ai-guardian.readthedocs.io/en/latest/VIOLATION_LOGGING/), and [Observability](https://ai-guardian.readthedocs.io/en/latest/OBSERVABILITY/).
+
+**Next:** [Enterprise Rollout and the Limits of AI Guardian](11-enterprise-rollout-and-the-limits-of-ai-guardian.md)
