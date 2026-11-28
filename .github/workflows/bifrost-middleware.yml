@@ -5,11 +5,17 @@ on:
     paths:
       - "go/bifrost-middleware/**"
       - "docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md"
+      - "docs/BIFROST_COMPATIBILITY.md"
+      - "docs/MIDDLEWARE_CONTRACT.md"
+      - "go/bifrost-middleware/README.md"
       - ".github/workflows/bifrost-middleware.yml"
   push:
     paths:
       - "go/bifrost-middleware/**"
       - "docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md"
+      - "docs/BIFROST_COMPATIBILITY.md"
+      - "docs/MIDDLEWARE_CONTRACT.md"
+      - "go/bifrost-middleware/README.md"
       - ".github/workflows/bifrost-middleware.yml"
   workflow_dispatch:
 

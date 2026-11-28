@@ -5,8 +5,8 @@
 > hook, plugin, and commitment-boundary behavior.
 
 **Issue:** #2862 (architecture spike); implementation follow-up: #2861  
-**Status:** Discovery baseline for implementation planning  
-**Updated:** 2026-11-25
+**Status:** Implemented native-plugin contract and runtime validation reference
+**Updated:** 2026-11-28
 
 ## Decision Summary
 
@@ -17,11 +17,12 @@ remains the authority for scanning, policy evaluation, redaction, and security
 verdicts. The AI Guardian Broker is not on the mandatory data path and is only an
 optional transport/discovery option for a remote daemon.
 
-The initial implementation target is Bifrost OSS `v2.6.0`, represented by the
+The implemented compatibility target is Bifrost OSS `v2.6.0`, represented by the
 `transports/v2.6.0` tag (commit `172617bb045c6f43d697843c115e64f0155ed143`).
-This is a compatibility target, not yet a completed runtime qualification. The
-plugin must fail startup or enter an explicitly disabled state when its compiled
-hook contract does not match the gateway.
+The runtime contract and dynamic loader checks qualify this pinned target. The
+The plugin artifact must not be loaded into a host with a different compiled
+hook contract; the pinned revision, toolchain, and dynamic-loader checks are the
+compatibility gate.
 
 The MVP should enforce:
 
@@ -33,10 +34,11 @@ The MVP should enforce:
 - fail-closed behavior for daemon, authentication, timeout, malformed-verdict,
   and response-inspection failures.
 
-Streaming response redaction/blocking, native realtime/WebSocket frames, OAuth
-passthrough, gateway MCP traffic, and background-operation coverage remain
-conditional until Bifrost source-level and harness validation proves the exact
-hook ordering and commitment boundary.
+Native realtime/WebSocket frames, OAuth exchange/passthrough, and unsupported MCP
+connection paths remain outside the verified boundary. Buffered HTTP streaming,
+generic MCP request/result hooks, and the daemon failure policy are implemented
+and covered by the runtime contract tests described in
+[Bifrost Compatibility](BIFROST_COMPATIBILITY.md).
 
 ## Repository and Artifact Layout
 
@@ -50,8 +52,10 @@ version.
 go/bifrost-middleware/
 ├── compatibility.json       # pinned Bifrost revision/toolchain/artifacts
 ├── go.mod                   # Go 1.27.4 module boundary
-├── internal/                # daemon client, identity, policy, hook adapter
-└── tests/                   # contract and Bifrost harness tests
+├── client.go                # daemon transport and failure-mode policy
+├── plugin.go                # exported Bifrost hooks and verdict mapping
+├── websocket.go             # future realtime evaluator contract
+└── *_test.go                # adapter and runtime contract tests
 ```
 
 The first release artifacts are Linux AMD64 and ARM64 shared objects. macOS
@@ -197,7 +201,7 @@ contract. It is an external Rust service under
 | --- | --- | --- |
 | Extension boundary | External Rust gRPC service | In-process Go `.so` plugin |
 | Request gate | `EvaluateHttpRequest` at `PRE_CREDENTIALS` | `PreLLMHook` per provider attempt; HTTP pre-hook only where transport coverage is needed |
-| Response gate | Streaming RPC with explicit body mode | `PostLLMHook` for buffered responses; transport response/chunk hooks only after commitment semantics are verified |
+| Response gate | Streaming RPC with explicit body mode | `PostLLMHook` for non-streaming responses; `HTTPTransportStreamChunkHook` pauses and buffers HTTP streams until bounded end-of-stream inspection |
 | Daemon transport | Protected Unix socket by default; authenticated HTTP alternative | Reuse the same daemon contract and credential rules through a Go client |
 | Policy | Validated scanner ownership and explicit scan plan | Plugin configuration maps to daemon checks; unsupported mappings reject configuration |
 | Failure | Request and response control-plane errors deny | Deny provider attempt and prevent fallback from treating denial as ordinary provider failure |
@@ -224,7 +228,7 @@ Concrete precedent evidence:
 These properties should be retained conceptually, but their Go/Bifrost
 implementation must follow Bifrost's native types and error semantics.
 
-## Bifrost Compatibility Boundary
+## Bifrost Hook Reference
 
 Official Bifrost plugin documentation describes Go shared-object plugins loaded
 with `plugin.Open`. The plugin and gateway must match OS, architecture, and Go
@@ -258,18 +262,45 @@ The plugin must pin and verify all of the following against the selected
 - whether native realtime/WebSocket setup and frames traverse these hooks; and
 - whether OAuth passthrough and provider-native passthrough bypass core hooks.
 
-The documented plugin contract is evidence of availability, not proof of
-security effectiveness. Those questions require source inspection and focused
-runtime tests in #2861.
+The table below distinguishes hooks exported by this plugin from documented
+Bifrost hook names that are not exported by the current adapter. Bifrost invokes
+the exported hooks at the points shown; the plugin sends only bounded,
+credential-free content to the daemon and applies the daemon verdict at the
+gateway boundary.
+
+| Hook or lifecycle symbol | Trigger | AI Guardian action | Gateway result |
+| --- | --- | --- | --- |
+| `Init` | Bifrost loads the shared object | Selects the protected daemon socket or authenticated HTTPS endpoint from the service environment and fails initialization on invalid configuration | Plugin is unavailable until initialization succeeds |
+| `GetName` | Bifrost discovers the plugin | Returns the stable plugin name `ai-guardian-bifrost` | Bifrost identifies the loaded plugin |
+| `PreRequestHook` | Once for a logical Bifrost request | Records no security decision and returns immediately; this hook is not an enforcement gate because Bifrost treats its errors as non-blocking | Request continues to the per-attempt gate |
+| `PreLLMHook` | Before every provider attempt, including retries/fallback candidates | Serializes supported chat, text-completion, responses, and embedding input; removes credential fields; asks the daemon to scan injection, context poisoning, secrets, and PII | Clean or daemon-paused verdict continues; explicit denial, malformed content, unavailable daemon, or invalid verdict produces a terminal short-circuit and no fallback; configured fail-open applies only to control-plane failures |
+| `PostLLMHook` | After a non-streaming provider response and before Bifrost returns it | Serializes supported chat, text-completion, responses, and embedding output without credentials and scans it | Clean result returns; blocked, malformed, unsupported, or unavailable inspection prevents delivery; an existing provider error is preserved |
+| `PreMCPHook` | Before a generic MCP tool, prompt, resource, completion, list, or ping operation | Sends a bounded allowlisted MCP envelope containing operation metadata and content, excluding transport credentials and raw error text | Clean or paused operation continues; denial is a terminal MCP short-circuit; unknown operations fail closed |
+| `PostMCPHook` | After a generic MCP result, including a stable existing error code, before return to the caller | Scans the bounded result envelope while excluding credentials and raw error messages | Clean or paused result returns; blocked, malformed, or unavailable inspection returns a terminal security error; existing MCP errors remain preserved when inspection allows |
+| `HTTPTransportStreamChunkHook` | For each HTTP response stream chunk, with a final invocation marked by Bifrost's stream-end context | Pauses the stream, buffers chunks, and scans the bounded assembled response only at end of stream so findings spanning chunks and split UTF-8 are visible | Non-final chunks remain held; a clean final verdict resumes delivery; denial, cancellation, invalid chunks, unsupported stream context, oversized content, invalid verdict, or unavailable daemon clears the buffer and terminates the stream; explicit denial remains blocking in fail-open mode |
+| `Cleanup` | Bifrost unloads the plugin | Drops the active daemon client | Plugin resources are released |
+
+The following documented Bifrost transport hooks are not exported by the current
+plugin and must not be described as protected surfaces: `HTTPTransportPreAuthHook`,
+`HTTPTransportPreHook`, `HTTPTransportPostHook`, and
+`HTTPTransportResponseHeadersHook`. HTTP authentication, OAuth exchange,
+provider-native passthrough, and native realtime/WebSocket frames therefore do
+not gain coverage merely because an HTTP or LLM hook exists.
+
+The documented plugin contract is evidence of availability, not proof that every
+Bifrost API surface reaches these hooks. Runtime qualification remains limited
+to the pinned source revision and the scenarios listed in the compatibility
+guide.
 
 ## Enforcement Contract
 
 ### Request path
 
-For each logical request, the plugin should create a non-secret correlation
-record containing a gateway request ID, provider-attempt ID, operation kind,
-destination class, model, and trusted project identity. It sends bounded content
-to the daemon using the existing middleware check shape:
+For each hook invocation, the plugin creates an opaque correlation ID and sends
+bounded content to the daemon using the existing middleware check shape. The
+current adapter includes the normalized provider/model content and an optional
+operator-configured project directory; it does not claim to receive Bifrost
+gateway or provider-attempt IDs.
 
 ```json
 {
@@ -281,10 +312,10 @@ to the daemon using the existing middleware check shape:
 }
 ```
 
-The payload must omit provider credentials, authorization headers, and other
-transport secrets. Embeddings are content-bearing requests: each batch item
-must be bounded and inspected, or the whole batch must be denied when the
-selected daemon contract cannot represent item-level results safely.
+The payload omits provider credentials, authorization headers, and other
+transport secrets. Embedding inputs are serialized through the same bounded
+request path; if serialization or the configured payload limit cannot safely
+represent the input, the request is denied.
 
 An explicit daemon block becomes a Bifrost short-circuit with a stable,
 non-secret reason code such as `ai_guardian_denied`. It must be tagged as a
@@ -294,15 +325,16 @@ provider failure eligible for fallback.
 ### Response path
 
 For a complete non-streaming response, the plugin sends the response content to
-the daemon before returning it to the caller. A block prevents delivery; an
-authorized redaction replaces the response body atomically. A malformed
-replacement, invalid verdict, or daemon failure blocks delivery.
+the daemon before returning it to the caller. A block prevents delivery. The
+current adapter does not apply daemon-provided replacement text: any non-empty
+`redacted` verdict is treated as a terminal denial. A malformed replacement,
+invalid verdict, or daemon failure also blocks delivery.
 
 For streaming, inspecting each chunk independently is insufficient for findings
-that span chunks or split UTF-8. The plugin must either obtain a documented
-bounded whole-response boundary before release, maintain a daemon-approved
-streaming protocol with safe state, or fail closed before sending content. It
-must never claim full response protection merely because a chunk hook exists.
+that span chunks or split UTF-8. The current adapter pauses the Bifrost stream,
+buffers chunks, and uses the final accumulated response as the bounded unit. It
+resumes only after a clean verdict and clears the buffer before terminating on
+denial or inspection failure.
 
 ### Retry and fallback invariant
 
@@ -316,20 +348,18 @@ policy can differ by provider, region, or local/cloud classification.
 
 ## Identity, Policy, and Connectivity
 
-The plugin trusts only operator configuration and authenticated daemon identity:
+The plugin uses operator-controlled configuration and authenticated daemon
+transport:
 
 - Local mode uses the permission-protected Unix socket by default.
 - Remote mode requires an explicitly configured endpoint, TLS verification, and
   a protected bearer token or equivalent authenticated channel.
-- Broker-mediated connectivity is optional and must preserve target and client
-  authorization; a caller cannot supply an arbitrary daemon URL or target ID.
-- Project directories are canonicalized and selected by operator mapping. A
-  caller-provided project path or policy name is metadata, not authorization.
-- Missing project context uses a configured default policy or is denied when the
-  policy requires project identity. It must not silently inherit another
-  request's context.
-- Daemon identity, policy version, and scanner ownership are checked during
-  plugin initialization and configuration reload.
+- The optional Broker is not used by the current plugin transport.
+- `AI_GUARDIAN_MIDDLEWARE_PROJECT_DIR`, when configured, is resolved to an
+  absolute path and sent as daemon context; it is not caller authorization.
+- The current plugin does not perform separate daemon identity, policy-version,
+  scanner-ownership, or configuration-reload checks. Those remain deployment
+  and daemon responsibilities.
 
 No unredacted request, response, credential, or daemon token may be written to
 plugin logs. Logs should contain only correlation IDs, operation/provider class,
@@ -345,7 +375,7 @@ bounded byte counts, decision, reason code, and audit-safe finding summaries.
 | Codebase indexing | Embedding hook path | Candidate coverage; verify Kilo request path reaches Bifrost | Yes if path is covered |
 | Automatic memory generation | LLM hook path | Candidate coverage; verify independent background client configuration | Validate, then yes |
 | Non-streaming response | `PostLLMHook` | Suitable for pre-delivery inspection if no earlier commitment | Yes |
-| Streaming response | transport chunk/header hooks | Bifrost pause/resume gate buffers chunks until the bounded assembled response is inspected; denied buffers are cleared before termination | Supported with bounded end-of-stream inspection; delivery begins after the final decision |
+| Streaming response | `HTTPTransportStreamChunkHook` | Bifrost pause/resume gate buffers chunks until the bounded assembled response is inspected; denied buffers are cleared before termination | Supported with bounded end-of-stream inspection; delivery begins after the final decision |
 | Native realtime/WebSocket | setup/session hooks | No verified v2.6.0 frame hook; HTTP setup alone does not cover frames | Unsupported; fail closed until adapter/harness proof |
 | ChatGPT OAuth passthrough | transport/auth path | Unverified; must prove credentials are never sent to daemon and content still reaches gate | Defer |
 | Gateway MCP operations | `PreMCPHook` / `PostMCPHook` | Generic request/result hooks provide bounded allowlisted content; connect/auth paths remain outside the seam | Yes for generic hooks; connect/auth unsupported |
@@ -405,25 +435,19 @@ Bifrost and the Broker are optional. Installing or removing the plugin must not
 
 ## MVP and Follow-up Issues
 
-### #2861 MVP prerequisites
-
-1. Pin Bifrost OSS `v2.6.0` source revision and matching Go toolchain.
-2. Implement authenticated daemon client using the existing check semantics.
-3. Implement `PreLLMHook` request enforcement per provider attempt.
-4. Implement bounded embeddings and batched-input tests.
-5. Implement non-streaming response block/redaction before delivery.
-6. Add denial-versus-fallback regression tests.
-7. Add local Unix-socket and authenticated remote-daemon tests with identity and
-   project-policy mapping.
-8. Add a Kilo indexing fixture proving whether background embeddings traverse the
-   gate.
+The #2861 MVP is implemented for the pinned Bifrost revision and covered by the
+Go tests plus the reusable runtime-contract workflow. Maintenance of the MVP
+means keeping the following invariants true: authenticated daemon access,
+credential-free bounded payloads, per-attempt request checks, pre-delivery
+non-streaming and buffered-stream checks, generic MCP request/result checks, and
+terminal security denials that cannot trigger provider fallback.
 
 ### Separate follow-ups
 
-- Qualify a daemon-compatible incremental streaming state protocol. The native
-  stream-chunk hook currently uses Bifrost's bounded pause/resume gate, so clean
-  streams are delivered after final inspection and denied buffers are cleared
-  before termination.
+- Qualify an incremental streaming state protocol if a future Bifrost release
+  changes the current bounded pause/resume gate. The current stream-chunk hook
+  buffers until end-of-stream, delivers clean streams only after inspection, and
+  clears denied buffers before termination.
 - Qualify native realtime/WebSocket session and frame hooks.
 - Qualify OAuth passthrough and provider-native passthrough surfaces.
 - Qualify MCP connection setup, OAuth credential exchange, and provider-native
@@ -437,18 +461,11 @@ Bifrost and the Broker are optional. Installing or removing the plugin must not
 
 ## Readiness Assessment
 
-#2861 is **not ready for unrestricted implementation** until the Bifrost source
-and harness answer the compatibility questions above. It is ready for a narrow
-MVP implementation only if the team pins the exact `v2.6.0` build/toolchain and
-accepts the following gate: request enforcement and non-streaming response
-enforcement are fail-closed, per-attempt denials cannot trigger fallback, and
-unsupported streaming/realtime/passthrough paths are explicitly denied or
-documented as outside the protection boundary.
-
-The principal residual risk is a documented hook that runs after a response or
-stream has already become client-visible. No Bifrost hook name alone resolves
-that risk; the implementation must prove commitment ordering with source review
-and integration tests.
+#2861 has a narrow, pinned MVP implementation. The remaining qualification work
+is limited to unsupported transport surfaces and future Bifrost revisions. The
+principal residual risk is a documented hook that runs after a response or
+stream has already become client-visible; the current stream gate avoids that
+risk by holding chunks until the final bounded decision.
 
 ## Evidence
 
