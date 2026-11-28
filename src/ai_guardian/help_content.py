@@ -351,13 +351,17 @@ SCANNER_HELP: Dict[str, Dict[str, Any]] = {
     },
     "topic_blocking": {
         "title": "Topic Blocking",
-        "summary": "Matches only organization-defined sensitive-topic regexes; disabled by default.",
-        "catches": ["Configured topic patterns in prompts and tool content"],
-        "does_not_catch": ["Unconfigured topics", "Semantic topics without matching regexes"],
+        "summary": "Denies only organization-defined sensitive-topic regexes; disabled by default.",
+        "catches": ["Configured denied-topic patterns in prompts and tool content"],
+        "does_not_catch": [
+            "Unconfigured topics",
+            "Semantic topics without matching regexes",
+        ],
         "config_summary": (
             "topic_blocking.enabled — explicit opt-in\n"
             "topic_blocking.action — block | warn | log | ask\n"
-            "topic_blocking.topics — list of named regex topic rules"
+            "topic_blocking.topics — list of named denied-topic regex rules\n"
+            "topic_blocking.allowlist_patterns — explicit exceptions to denied topics"
         ),
         "doc_url": None,
     },

@@ -1744,7 +1744,7 @@
     },
     "topic_blocking": {
       "type": "object",
-      "description": "Optional user-defined sensitive-topic rules. Disabled by default and has no built-in topics.",
+      "description": "Optional user-defined denied-topic rules. Disabled by default and has no built-in topics; allowlist_patterns are explicit exceptions.",
       "additionalProperties": false,
       "properties": {
         "enabled": {"type": "boolean", "default": false},

@@ -274,8 +274,8 @@ class HookAdapter(ABC):
         "offensive_language": "offensive language detected",
         "canary_detected": "canary token detected",
         "code_security": "code security issue detected",
-    "exfil_detection": "exfiltration pattern detected",
-    "topic_blocked": "sensitive topic detected",
+        "exfil_detection": "exfiltration pattern detected",
+        "topic_blocked": "sensitive topic detected",
         "bash_exfil": "credential exfiltration detected",
     }
 

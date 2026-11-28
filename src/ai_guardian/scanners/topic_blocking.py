@@ -44,7 +44,9 @@ class TopicBlockingScanner:
 
     @staticmethod
     def _ignored(value: Optional[str], patterns: Any) -> bool:
-        return bool(value) and any(
+        if not value:
+            return False
+        return any(
             isinstance(pattern, str) and fnmatch.fnmatch(value, pattern)
             for pattern in patterns
         )

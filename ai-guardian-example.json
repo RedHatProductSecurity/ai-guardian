@@ -715,7 +715,7 @@
   },
 
   "topic_blocking": {
-    "_comment": "Optional sensitive-topic scanner. Disabled by default; no built-in topics are active.",
+    "_comment": "Optional denied-topic scanner. Disabled by default; no built-in topics are active. allowlist_patterns are explicit exceptions.",
     "enabled": false,
     "action": "block",
     "topics": [],

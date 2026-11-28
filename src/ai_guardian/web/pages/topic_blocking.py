@@ -46,10 +46,14 @@ def create_topic_blocking_page(service, daemon_name: str):
             field_help_icon("topic_blocking.action")
 
         topics_area = ui.textarea(
-            label="Topics (JSON list of name, patterns, action, and optional message)",
+            label="Denied topics (JSON list of name, patterns, action, and optional message)",
             value=json.dumps(section.get("topics", []), indent=2),
         ).classes("w-full font-mono text-sm")
         field_help_icon("topic_blocking.topics")
+        ui.label(
+            "Each configured topic is denied when enabled. Allowlist regexes below "
+            "are exceptions for approved content."
+        ).classes("text-xs text-grey-6")
         files_area = ui.textarea(
             label="Ignored file globs (JSON list)",
             value=json.dumps(section.get("ignore_files", []), indent=2),
