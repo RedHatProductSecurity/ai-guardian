@@ -318,7 +318,7 @@ elif cli == 'omp':
     hook_source = user_hook.read_text(encoding='utf-8')
     for home_dir in {Path.home(), Path('/sandbox'), Path('/root')}:
         try:
-            hook = home_dir/'.omp'/'agent'/'hooks'/'pre'/'ai-guardian.ts'
+            hook = home_dir/'.omp'/'agent'/'extensions'/'ai-guardian'/'index.ts'
             hook.parent.mkdir(parents=True, exist_ok=True)
             hook.write_text(hook_source, encoding='utf-8')
         except OSError:
