@@ -454,7 +454,7 @@ jobs:
           ]
           for case in cases:
               result = process_hook_data(case)
-              assert result.get("exit_code") == 2, (case["hook_event_name"], result)
+              assert result.get("_blocked") is True, (case["hook_event_name"], result)
           print("Topic blocking hooks: PASS (PreToolUse, PostToolUse, UserPromptSubmit)")
           PYEOF
 
