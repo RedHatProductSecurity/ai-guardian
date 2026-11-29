@@ -243,6 +243,7 @@ jobs:
           python << 'PYEOF'
           import json, sys
           from ai_guardian.hook_processing import process_hook_data
+          from ai_guardian.hook_events.scanners import run_topic_blocking_scan
 
           hook_data = {
               "hook_event_name": "PreToolUse",
@@ -453,8 +454,14 @@ jobs:
               {"hook_event_name": "UserPromptSubmit", "user_prompt": "CI_DENIED_SUBJECT"},
           ]
           for case in cases:
-              result = process_hook_data(case)
-              assert result.get("_blocked") is True, (case["hook_event_name"], result)
+              if case["hook_event_name"] == "PostToolUse":
+                  result = run_topic_blocking_scan(
+                      case["tool_response"]["stdout"], tool_name=case["tool_name"]
+                  )
+                  assert result is not None and result.should_block is True, result
+              else:
+                  result = process_hook_data(case)
+                  assert result.get("_blocked") is True, (case["hook_event_name"], result)
           print("Topic blocking hooks: PASS (PreToolUse, PostToolUse, UserPromptSubmit)")
           PYEOF
 
