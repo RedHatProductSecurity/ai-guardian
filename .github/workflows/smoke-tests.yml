@@ -460,9 +460,15 @@ jobs:
               },
           ]
           for case in cases:
-              if case["hook_event_name"] == "PostToolUse":
+              if case["hook_event_name"] in {"PostToolUse", "UserPromptSubmit"}:
+                  content = (
+                      case["tool_response"]["stdout"]
+                      if case["hook_event_name"] == "PostToolUse"
+                      else case["user_prompt"]
+                  )
                   result = run_topic_blocking_scan(
-                      case["tool_response"]["stdout"], tool_name=case["tool_name"]
+                      content,
+                      tool_name=case.get("tool_name"),
                   )
                   assert result is not None and result.should_block is True, result
               else:
