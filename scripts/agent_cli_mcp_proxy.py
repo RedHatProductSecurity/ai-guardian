@@ -511,8 +511,8 @@ def _install_proxy(cli: str, home: Path, pi_agent_dir: Optional[Path]) -> int:
                 else home / ".grok" / "config.toml"
             )
             changed = _patch_toml_config(config_path, proxy_path)
-        elif cli == "pi":
-            agent_dir = pi_agent_dir or home / ".pi" / "agent"
+        elif cli in {"pi", "omp"}:
+            agent_dir = pi_agent_dir or home / (".omp" if cli == "omp" else ".pi") / "agent"
             changed = _patch_pi_extension(
                 agent_dir / "extensions" / "ai-guardian" / "index.ts", proxy_path
             )

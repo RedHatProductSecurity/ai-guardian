@@ -2023,8 +2023,9 @@ def test_configure_agent_installs_the_mcp_evidence_proxy(monkeypatch):
     )
 
     assert runner._configure_agent("podman", "sandbox", "pi", "openai", 5)
+    assert runner._configure_agent("podman", "sandbox", "omp", "openai", 5)
     assert runner._configure_agent("podman", "sandbox", "kilo", "build", 5)
-    assert configured == ["pi", "kilo"]
+    assert configured == ["pi", "omp", "kilo"]
 
 
 def test_mock_provider_configuration_is_written_to_each_clients_native_config(
