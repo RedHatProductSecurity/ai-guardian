@@ -92,6 +92,7 @@ cloud jobs.
 | OpenCode V2 (2.x) | Replace with a fixed refusal | Gate | Replace/withhold | Requires V2 plugin discovery and artifacts; V1 plugin code does not run in V2. |
 | Kilo Code CLI | Prompt-to-refusal replacement verified; native turn cancellation not claimed | Historical full native pre-tool matrix passed for 7.8.27; current-candidate CI requalification pending | Bash/Write output cases passed in the historical run | The historical OpenCode-applicable smoke is not evidence for the current candidate; product container/OpenShell support remains unqualified. |
 | Pi extension | Gate | Gate | Replace or mark as error | Requires a loaded extension; commands handled before the input event are outside its prompt gate. |
+| Oh My Pi (OMP) hooks | Replace/handle | Gate | Replace or mark as error | Trusted TypeScript hook; `tool_call` fails closed and `tool_result` replacement is host-supported. Native 19.3.0 smoke uses a credential-free local mock. |
 | Augment / Auggie local hooks | Not installed | Gate for selected tools | Feedback only; no replacement | Installed matchers do not cover every tool. |
 | Crush | Not installed | Gate | Not installed | AI Guardian installs only the pre-tool stage. |
 | Goose host CLI | Observe only | Gate | Observe only | v1.59.0 Linux/macOS only; requires an enabled plugin with the fail-closed pre-tool action. Desktop/native Windows and product container/OpenShell runtimes are unqualified. |

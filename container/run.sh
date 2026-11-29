@@ -33,7 +33,7 @@ SETUP_SCOPE="${AI_GUARDIAN_SETUP_SCOPE:-selected}"
 
 SUPPORTED_AGENTS=(
     claude cursor copilot grok codex windsurf gemini cline zoocode kiro
-    aiderdesk openclaw opencode pi augment crush junie antigravity dummy-agent
+    aiderdesk openclaw opencode pi omp augment crush junie antigravity dummy-agent
 )
 
 _require_option_value() {

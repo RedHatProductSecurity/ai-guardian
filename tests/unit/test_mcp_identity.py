@@ -196,3 +196,10 @@ def test_setup_registers_identity_after_mcp_config_write(tmp_path):
         _install_mcp_config(IDESetup(), "claude")
 
     register_identity.assert_called_once_with("/mock/bin/ai-guardian")
+
+
+def test_omp_flattened_mcp_names_normalize_to_built_in_namespace():
+    assert (
+        identity.normalize_ai_guardian_mcp_tool_name("mcp__ai_guardian_get_violations")
+        == "mcp__ai-guardian__get_violations"
+    )

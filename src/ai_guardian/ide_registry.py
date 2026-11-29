@@ -423,6 +423,39 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         safe_post_output_replacement=True,
     ),
     IDEIntegration(
+        "omp",
+        "Oh My Pi (OMP)",
+        "OMPAdapter",
+        ("omp", "oh-my-pi"),
+        "script-hooks",
+        "local",
+        (),
+        "local",
+        (
+            ("input", ("allow", "block")),
+            ("tool_call", ("allow", "block")),
+            ("tool_result", ("post",)),
+            ("user_bash", ("allow", "block")),
+            ("session_start", ("allow",)),
+            ("session_shutdown", ("allow",)),
+        ),
+        project_scope=True,
+        safe_post_output_replacement=True,
+        safe_prompt_replacement=True,
+        platform_contract=(
+            "OMP trusted TypeScript hooks; tool_call is fail-closed and tool_result "
+            "can transform model-visible output. MCP uses .omp/mcp.json or "
+            "~/.omp/agent/mcp.json; Docker/OpenShell unsupported"
+        ),
+        cli_capable=True,
+        cli_executables=("omp",),
+        required_plugin_callbacks=("input", "tool_call", "tool_result", "user_bash"),
+        runtime_verification_note=(
+            "AI Guardian verifies the generated hook artifact and executable identity; "
+            "OMP loading is confirmed only by the host /extensions view."
+        ),
+    ),
+    IDEIntegration(
         "augment",
         "Augment Code",
         "AugmentAdapter",

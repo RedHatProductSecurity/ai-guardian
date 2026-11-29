@@ -45,6 +45,8 @@ MOCK_KEY = "ai-guardian-local-smoke-only"
 GROK_VERSION = "1.0.63"
 GOOSE_VERSION = "1.59.0"
 KILO_VERSION = "7.8.27"
+OMP_VERSION = "19.3.0"
+OMP_BUN_VERSION = "1.4.5"
 RUNNABLE_CLI_NAMES = (
     "claude",
     "codex",
@@ -54,6 +56,7 @@ RUNNABLE_CLI_NAMES = (
     "pi",
     "grok",
     "goose",
+    "omp",
 )
 BLOCKED_SMOKE_CLIS = {
     "copilot": "consent_and_hook_qualification",
@@ -73,11 +76,14 @@ MCP_VERSION_SMOKE_CLIS = (
     "opencode",
     "kilo",
     "pi",
+    "omp",
     "grok",
 )
 # These clients keep MCP results inside local stdio rather than forwarding them
 # in a provider continuation. Grok's `use_tool` result remains local as well.
-MCP_EVIDENCE_PROXY_SMOKE_CLIS = frozenset({"gemini", "grok", "opencode", "kilo", "pi"})
+MCP_EVIDENCE_PROXY_SMOKE_CLIS = frozenset(
+    {"gemini", "grok", "opencode", "kilo", "pi", "omp"}
+)
 # Goose is host-only in the product registry. Its smoke uses a supplied,
 # disposable test image, not the supported sandbox create/entrypoint path.
 PRE_TOOL_SMOKE_CASE_NAMES = frozenset(
@@ -87,7 +93,7 @@ OPENCODE_SERVER_PORT = 4096
 OPENCODE_SERVER_URL = f"http://127.0.0.1:{OPENCODE_SERVER_PORT}"
 AGENT_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
 SMOKE_SANDBOX_PATTERN = re.compile(
-    r"^ag-cli-smoke-(?:claude|codex|gemini|opencode|pi|grok)-[a-f0-9]{8}$"
+    r"^ag-cli-smoke-(?:claude|codex|gemini|opencode|pi|omp|grok)-[a-f0-9]{8}$"
 )
 
 
@@ -666,8 +672,8 @@ def _validate_agent(cli_name: str, agent: str) -> None:
         raise ValueError(
             "--agent must be 1-48 letters, digits, underscores, or hyphens"
         )
-    if cli_name == "pi" and agent != "openai":
-        raise ValueError("the local mock currently supports Pi's openai provider")
+    if cli_name in {"pi", "omp"} and agent != "openai":
+        raise ValueError("the local mock currently supports Pi/OMP's openai provider")
     if cli_name == "claude" and agent != "default":
         raise ValueError("the local mock currently supports Claude's default agent")
     if cli_name == "gemini" and agent != "default":
@@ -862,6 +868,8 @@ def build_agent_command(
         return command
     if cli_name == "pi":
         return ["pi", "-p", prompt, "--model", MOCK_MODEL, "--provider", agent]
+    if cli_name == "omp":
+        return ["omp", "-p", prompt, "--model", MOCK_MODEL, "--provider", agent]
     if cli_name == "claude":
         return [
             "claude",
@@ -969,6 +977,7 @@ def sanitized_host_environment(home: Path) -> Dict[str, str]:
         "OPENAI_",
         "OPENCLAW_",
         "OPENCODE_",
+        "OMP_",
         "PI_",
         "TOGETHER_",
         "VERTEX_",
@@ -2966,7 +2975,7 @@ def build_agent_environment(cli: str, *, opencode_v2: bool = False) -> List[str]
         env.append(f"AI_GUARDIAN_MCP_EVIDENCE_FILE={STATE_DIR}/mcp_version_rpc.jsonl")
     if cli == "codex":
         env.extend(["CODEX_HOME=/sandbox/.codex", f"OPENAI_API_KEY={MOCK_KEY}"])
-    elif cli == "pi":
+    elif cli in {"pi", "omp"}:
         env.append(f"OPENAI_API_KEY={MOCK_KEY}")
     if cli == "opencode":
         env.extend(
@@ -2986,6 +2995,8 @@ def build_agent_environment(cli: str, *, opencode_v2: bool = False) -> List[str]
         env.append("KILO_CONFIG_DIR=/sandbox/.config/kilo")
     if cli == "pi":
         env.append("PI_CODING_AGENT_DIR=/sandbox/.pi/agent")
+    elif cli == "omp":
+        env.append("PI_CODING_AGENT_DIR=/sandbox/.omp/agent")
     if cli == "claude":
         env.extend(
             [
@@ -3110,6 +3121,22 @@ def _verify_kilo_version(engine: str, name: str, timeout: int) -> bool:
     if result.returncode != 0 or versions != [KILO_VERSION]:
         print(
             f"FAIL Kilo: the smoke image must contain audited Kilo {KILO_VERSION}; "
+            "no image was rebuilt."
+        )
+        return False
+    return True
+
+
+def _verify_omp_version(engine: str, name: str, timeout: int) -> bool:
+    """Fail closed unless the isolated image contains the reviewed OMP CLI."""
+    result = _exec(engine, name, ["omp", "--version"], timeout)
+    versions = re.findall(
+        r"(?<![0-9A-Za-z])\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?![0-9A-Za-z])",
+        "\n".join((result.stdout, result.stderr)),
+    )
+    if result.returncode != 0 or versions != [OMP_VERSION]:
+        print(
+            f"FAIL OMP: the smoke image must contain audited OMP {OMP_VERSION}; "
             "no image was rebuilt."
         )
         return False
@@ -3669,6 +3696,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if not _check_sandbox_rest(args.container_engine, name, args.timeout):
             return 1
         if args.cli_name == "grok" and not _verify_grok_version(
+            args.container_engine, name, args.timeout
+        ):
+            return 1
+        if args.cli_name == "omp" and not _verify_omp_version(
             args.container_engine, name, args.timeout
         ):
             return 1

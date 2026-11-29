@@ -56,6 +56,12 @@ def normalize_ai_guardian_mcp_tool_name(tool_name: Any) -> Any:
         return "mcp__" + tool_name
     if tool_name.startswith("ai-guardian-goose_ai-guardian__"):
         return "mcp__ai-guardian__" + tool_name.split("__", 1)[1]
+    # OMP flattens the MCP server and tool into one underscore-delimited name,
+    # e.g. mcp__ai_guardian_get_violations. Kilo uses its own canonical mapping.
+    if tool_name.startswith("mcp__ai_guardian_"):
+        return "mcp__ai-guardian__" + tool_name[len("mcp__ai_guardian_") :]
+    if tool_name.startswith("ai_guardian_"):
+        return "mcp__ai-guardian__" + tool_name[len("ai_guardian_") :]
     return tool_name
 
 

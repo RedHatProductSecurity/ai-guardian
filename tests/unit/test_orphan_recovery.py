@@ -918,6 +918,8 @@ def test_inventory_matches_canonical_setup_paths(
             assert path / "ai-guardian/index.ts" in files, host
         elif metadata.get("extension_based"):
             assert path / "index.ts" in files, host
+        elif metadata.get("script_based"):
+            assert path / "ai-guardian.ts" in files, host
         else:
             assert path in paths, host
     for host in _MCP_IDE_CONFIGS:

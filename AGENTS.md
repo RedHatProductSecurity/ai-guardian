@@ -1205,7 +1205,7 @@ When adding any new feature, check:
 - [ ] **Tray menu** — Does it produce a quick status or count? → Add to tray in `daemon/tray.py`
 - [ ] **Console panel** — Does it have configurable settings? → Add a Web Console page in `web/pages/`
 - [ ] **CLI command** — Does it need a standalone command? → Add to CLI in `__init__.py`
-- [ ] **Multi-agent compatibility** — Does it affect hook responses or setup? → Follow the [IDE/Agent Integration Checklist](docs/IDE_INTEGRATION_CHECKLIST.md) and test all applicable supported IDEs. Verify each adapter's `format_response()` contract.
+- [ ] **Multi-agent compatibility** — Does it affect hook responses or setup? → Follow the [IDE/Agent Integration Checklist](docs/IDE_INTEGRATION_CHECKLIST.md) and test all applicable supported IDEs. Verify each adapter's `format_response()` contract, and require parity tests proving blocked errors and non-blocking warnings reach each host's documented TUI/user-facing channel without sensitive payloads. Record an explicit tested limitation when a host has no notification surface.
 - [ ] **Agent documentation** — Adding or changing an IDE/agent? → Update the applicable tables in `docs/AGENT_SUPPORT.md` and keep the checklist's runtime, test, and release-readiness surfaces synchronized.
 - [ ] **Violation type documentation** — Adding a new violation type? → Add a row to the Violation Type Coverage Matrix in `docs/AGENT_SUPPORT.md` and document any agent-specific limitations.
 - [ ] **`.aiguardignore.toml` scanner type** — Adding a new violation/scanner type that scans file content (not URL-based or tool-based)? → Add it to `SCANNER_TYPES` in `src/ai_guardian/aiguardignore.py` so `.aiguardignore.toml` can filter it.

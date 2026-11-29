@@ -364,6 +364,14 @@ PI_MANAGED_HOOK_EVENTS = (
     "session_start",
     "session_shutdown",
 )
+OMP_MANAGED_HOOK_EVENTS = (
+    "input",
+    "tool_call",
+    "tool_result",
+    "user_bash",
+    "session_start",
+    "session_shutdown",
+)
 JUNIE_MANAGED_HOOK_EVENTS = ()
 CHATGPT_MANAGED_HOOK_EVENTS = ()
 DUMMY_AGENT_MANAGED_HOOK_EVENTS = ()
@@ -388,6 +396,7 @@ MANAGED_HOOK_EVENTS_BY_IDE = {
     "opencode": OPENCODE_MANAGED_HOOK_EVENTS,
     "kilo": KILO_MANAGED_HOOK_EVENTS,
     "pi": PI_MANAGED_HOOK_EVENTS,
+    "omp": OMP_MANAGED_HOOK_EVENTS,
     "junie": JUNIE_MANAGED_HOOK_EVENTS,
     "chatgpt": CHATGPT_MANAGED_HOOK_EVENTS,
     "dummy-agent": DUMMY_AGENT_MANAGED_HOOK_EVENTS,

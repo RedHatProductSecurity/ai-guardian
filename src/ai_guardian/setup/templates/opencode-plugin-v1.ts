@@ -9,6 +9,16 @@ const PROMPT_REFUSAL_NOTICE =
 
 export const AiGuardian: Plugin = async (ctx) => {
   const cwd = ctx.directory || process.cwd();
+  const notify = async (message: string, variant: 'info' | 'warning' | 'error') => {
+    try {
+      await ctx.client.tui.showToast({
+        query: { directory: cwd },
+        body: { title: 'AI Guardian', message, variant, duration: 8000 },
+      });
+    } catch {
+      // TUI notification is best effort; the host hook result remains authoritative.
+    }
+  };
 
   return {
     async 'tool.execute.before'(input, output) {
@@ -25,8 +35,10 @@ export const AiGuardian: Plugin = async (ctx) => {
       };
       const result = guardian.run(hookData);
       if (result.blocked) {
+        await notify(result.error || 'AI Guardian blocked this tool call.', 'error');
         throw new Error(result.error || 'Blocked by ai-guardian');
       }
+      if (result.error) await notify(result.error, 'warning');
     },
 
     async 'chat.message'(input, output) {
@@ -105,6 +117,7 @@ export const AiGuardian: Plugin = async (ctx) => {
           return;
         }
       }
+      if (result.error) await notify(result.error, 'warning');
     },
 
     async 'tool.execute.after'(input, output) {
@@ -122,8 +135,10 @@ export const AiGuardian: Plugin = async (ctx) => {
       };
       const result = guardian.run(hookData);
       if (result.blocked) {
+        await notify(result.error || 'AI Guardian blocked this tool result.', 'error');
         throw new Error(result.error || 'Blocked by ai-guardian');
       }
+      if (result.error) await notify(result.error, 'warning');
       if (result.updatedOutput !== undefined) {
         output.output = result.updatedOutput;
       }

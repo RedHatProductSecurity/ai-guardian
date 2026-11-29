@@ -142,6 +142,18 @@ class LastMatchWinsLayeredPolicyTests(TestCase):
         assert warn_msg is None, "ai-guardian MCP should have no warning"
         mock_verify.assert_called_once_with("ai-guardian")
 
+    @patch("ai_guardian.tools.policy.verify_active_attestation", return_value=True)
+    def test_flattened_omp_ai_guardian_mcp_allowed_no_warning(self, mock_verify):
+        config = self._standard_profile_config()
+        policy = ToolPolicyChecker(config=config)
+        hook_data = create_hook_data(
+            tool_name="mcp__ai_guardian_get_violations", tool_input={"limit": 1}
+        )
+        allowed, warn_msg, _ = policy.check_tool_allowed(hook_data)
+        assert allowed
+        assert warn_msg is None
+        mock_verify.assert_called_once_with("ai-guardian")
+
     def test_builtin_tools_allowed(self):
         """Built-in tools should be allowed by the catch-all rule."""
         config = self._standard_profile_config()

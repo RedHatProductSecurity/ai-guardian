@@ -154,6 +154,16 @@ export default {
         );
       }
     };
+    const notify = async (message: string, variant: 'info' | 'warning' | 'error') => {
+      try {
+        await ctx.client.tui.showToast({
+          query: { directory: pluginCwd },
+          body: { title: 'AI Guardian', message, variant, duration: 8000 },
+        });
+      } catch {
+        // TUI notification is best effort; the host hook result remains authoritative.
+      }
+    };
 
     await ctx.session.hook('prompt', async (event) => {
       const prompt = event.prompt?.text || '';
@@ -176,6 +186,7 @@ export default {
             `${result.error || 'AI Guardian detected sensitive prompt content.'}\n\nSensitive content was redacted before model submission.`,
             'prompt-sanitized',
           );
+          await notify(result.error || 'AI Guardian sanitized sensitive prompt content.', 'warning');
           return;
         }
         result.blocked = true;
@@ -191,6 +202,7 @@ export default {
           agents: [],
           skills: [],
         };
+        await notify(result.error || 'AI Guardian blocked this prompt.', 'error');
       }
     });
 
@@ -210,8 +222,10 @@ export default {
           PRE_TOOL_REFUSAL_NOTICE,
           'pre-tool-refusal',
         );
+        await notify(result.error || PRE_TOOL_REFUSAL_NOTICE, 'error');
         throw new Error('AI Guardian blocked this tool call before execution');
       }
+      if (result.error) await notify(result.error, 'warning');
     });
 
     await ctx.tool.hook('execute.after', async (event) => {
@@ -243,6 +257,7 @@ export default {
           POST_TOOL_REFUSAL_NOTICE,
           'post-tool-refusal',
         );
+        await notify(result.error || POST_TOOL_REFUSAL_NOTICE, 'error');
         throw new Error(
           'AI Guardian blocked this tool result after execution; result withheld',
         );
@@ -252,6 +267,7 @@ export default {
           result.updatedOutput,
         ) as typeof event.result;
       }
+      if (result.error) await notify(result.error, 'warning');
     });
 
     const controller = new AbortController();

@@ -35,7 +35,11 @@ from ai_guardian.setup import (
 )
 from ai_guardian.setup.hooks import IDESetup
 from ai_guardian.setup.utils import _resolve_opencode_config, _strip_jsonc_comments
-from ai_guardian.ide_registry import SUPPORTED_IDE_TYPES, get_e2e_event_cases
+from ai_guardian.ide_registry import (
+    SUPPORTED_IDE_TYPES,
+    get_e2e_event_cases,
+    get_ide_integration,
+)
 
 EXTERNAL_IDES = SUPPORTED_IDE_TYPES
 
@@ -800,6 +804,16 @@ def test_install_verify_and_exercise_ide_integration(
 
     setup, verification = _install_and_verify(ide_type)
     _assert_mcp_registration(ide_type)
+    if ide_type == "omp":
+        hook = Path(verification["config_path"]).expanduser() / "ai-guardian.ts"
+        source = hook.read_text(encoding="utf-8")
+        assert 'hook_source: "omp"' in source
+        assert 'pi.on("tool_call"' in source
+        assert 'pi.on("tool_result"' in source
+        assert "return { block: true" in source
+        mcp_path = Path(_mcp_config_path(ide_type)).expanduser()
+        assert mcp_path.is_file()
+        return
 
     if ide_type == "cursor":
         cloud_project = isolated_ide_environment["project"] / "cloud-project"

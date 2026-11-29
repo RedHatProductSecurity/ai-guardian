@@ -19,6 +19,7 @@ from ai_guardian.constants import (
     CRUSH_MANAGED_HOOK_EVENTS,
     HookEvent,
     MANAGED_HOOK_EVENTS_BY_IDE,
+    OMP_MANAGED_HOOK_EVENTS,
 )
 from ai_guardian.cli_runtime import detect_cli_runtime, pre_1_0_cli_advisory
 from ai_guardian.ide_registry import get_ide_integration
@@ -279,6 +280,13 @@ def _render_pi_extension_source(enable_mcp: bool, binary_path: str) -> str:
         _PI_MCP_ENABLED_TOKEN, "true" if enable_mcp else "false"
     ).replace(_PI_MCP_MIN_VERSION_TOKEN, json.dumps(PI_MCP_MIN_VERSION))
     return _render_guardian_command(source, binary_path)
+
+
+def _render_omp_hook_source(binary_path: str) -> str:
+    """Render the standalone OMP hook with its own host identity."""
+    return _render_guardian_command(
+        _render_typescript_source(_OMP_HOOK_TS), binary_path
+    )
 
 
 def _typescript_source_version(source: str) -> Optional[str]:
@@ -739,6 +747,16 @@ class IDESetup:
             "extension_based": True,
             "managed_extension": True,
         },
+        "omp": {
+            "name": "Oh My Pi (OMP)",
+            "config_path": "~/.omp/agent/hooks/pre",
+            "config_dir_env_var": None,
+            "config_filename": None,
+            "script_hook": True,
+            "script_based": True,
+            "plugin_file": True,
+            "hook_scripts": list(OMP_MANAGED_HOOK_EVENTS),
+        },
         "augment": {
             "name": "Augment Code",
             "mcp_client_name": "augment",
@@ -940,10 +958,17 @@ class IDESetup:
                 return str(Path(".pi") / "extensions")
             project_root = Path(project_dir).expanduser().resolve()
             return str(project_root / ".pi" / "extensions")
+        if ide_type == "omp" and scope == "project":
+            if not project_dir:
+                return str(Path(".omp") / "hooks" / "pre")
+            project_root = Path(project_dir).expanduser().resolve()
+            return str(project_root / ".omp" / "hooks" / "pre")
         if ide_type == "cursor" and scope not in ("user", "auto"):
             raise ValueError("Cursor scope must be 'user', 'project', or 'auto'")
         if ide_type == "pi" and scope not in ("user", "auto"):
             raise ValueError("Pi scope must be 'user', 'project', or 'auto'")
+        if ide_type == "omp" and scope not in ("user", "auto"):
+            raise ValueError("OMP scope must be 'user', 'project', or 'auto'")
         if ide_type == "kilo" and scope == "project":
             from ai_guardian.ide_paths import resolve_kilo_plugin_dir
 
@@ -987,6 +1012,8 @@ class IDESetup:
                 base_config_path,
                 env_subdir=("extensions",),
             )
+        if ide_type == "omp":
+            return str(Path(base_config_path).expanduser())
         if ide_type in ("copilot", "grok"):
             return resolve_ide_config_path(
                 ide_type,
@@ -1420,6 +1447,28 @@ class IDESetup:
             result["healthy"] = event_status == "healthy"
             result["hooks_healthy"] = result["healthy"]
             result.update(mcp)
+            return result
+
+        if ide_type == "omp":
+            hook_path = Path(result["config_path"]).expanduser() / "ai-guardian.ts"
+            status = "missing"
+            if hook_path.is_file():
+                try:
+                    source = hook_path.read_text(encoding="utf-8")
+                except OSError as exc:
+                    result["diagnostics"].append(f"Unable to read OMP hook: {exc}")
+                    source = ""
+                if (
+                    _TYPESCRIPT_VERSION_MARKER in source
+                    and 'hook_source: "omp"' in source
+                ):
+                    status = "healthy"
+                elif source:
+                    status = "changed"
+            for event_name in manifest:
+                result["events"][event_name] = status
+            result["healthy"] = status == "healthy"
+            result["hooks_healthy"] = result["healthy"]
             return result
 
         path_value = self.get_config_path(
@@ -1919,7 +1968,9 @@ class IDESetup:
     ) -> List[Path]:
         """Return generated TypeScript files owned by an IDE integration."""
         config = self.IDE_CONFIGS.get(ide_type, {})
-        if ide_type == "pi":
+        if ide_type in ("pi", "omp"):
+            if ide_type == "omp":
+                return [config_path / "ai-guardian.ts"]
             paths = [config_path / "ai-guardian" / "index.ts"]
         elif config.get("plugin_file"):
             paths = [config_path / "ai-guardian.ts"]
@@ -3655,6 +3706,14 @@ class IDESetup:
         ide_config = self.IDE_CONFIGS.get(ide_type, {})
         if ide_type == "dummy-agent" or ide_config.get("mcp_only"):
             return False
+        if ide_type == "omp":
+            hook = config_path / "ai-guardian.ts"
+            if not hook.is_file():
+                return False
+            try:
+                return _TYPESCRIPT_VERSION_MARKER in hook.read_text(encoding="utf-8")
+            except OSError:
+                return False
 
         generated_artifact = (
             ide_config.get("plugin_file")
@@ -3698,6 +3757,17 @@ class IDESetup:
                         "identity_invalid",
                     }:
                         already_configured = False
+        if already_configured and ide_type == "omp":
+            omp_hook = config_path / "ai-guardian.ts"
+            if not omp_hook.is_file():
+                already_configured = False
+            else:
+                try:
+                    omp_source = omp_hook.read_text(encoding="utf-8")
+                except OSError:
+                    omp_source = ""
+                if _TYPESCRIPT_VERSION_MARKER not in omp_source:
+                    already_configured = False
         return already_configured
 
     def setup_ide_hooks(
@@ -3757,7 +3827,7 @@ class IDESetup:
             if ide_type not in self.IDE_CONFIGS:
                 return False, f"Unknown IDE type: {ide_type}"
 
-            if ide_type in ("cursor", "pi", "goose", "kilo"):
+            if ide_type in ("cursor", "pi", "omp", "goose", "kilo"):
                 if project_dir and scope == "user":
                     scope = "project"
                 if scope not in ("user", "project"):
@@ -3861,6 +3931,34 @@ class IDESetup:
                 codex_diagnostic = self._codex_setup_diagnostic()
                 if codex_diagnostic:
                     return False, codex_diagnostic
+
+            if ide_type == "omp":
+                if not force:
+                    existing = config_path / "ai-guardian.ts"
+                    if existing.is_file():
+                        try:
+                            existing_source = existing.read_text(encoding="utf-8")
+                        except OSError:
+                            existing_source = ""
+                        if _TYPESCRIPT_VERSION_MARKER not in existing_source:
+                            return (
+                                False,
+                                f"Refusing to overwrite user-owned OMP hook: {existing}. Use --force to replace it.",
+                            )
+                if dry_run:
+                    return (
+                        True,
+                        f"[DRY RUN] Would configure OMP hook at {config_path / 'ai-guardian.ts'}",
+                    )
+                config_path.mkdir(parents=True, exist_ok=True)
+                target = config_path / "ai-guardian.ts"
+                target.write_text(
+                    _render_omp_hook_source(_resolve_binary_path()), encoding="utf-8"
+                )
+                return (
+                    True,
+                    f"Successfully configured Oh My Pi hook at {target}. Restart omp to load it.",
+                )
 
             if ide_type == "pi":
                 if not force:
@@ -4716,6 +4814,7 @@ _AIDERDESK_EXTENSION_TS = _load_typescript_template("aiderdesk-extension.ts")
 
 # Pi extension file contents.
 _PI_EXTENSION_TS = _load_typescript_template("pi-extension.ts")
+_OMP_HOOK_TS = _load_typescript_template("omp-hook.ts")
 
 PI_MCP_MIN_VERSION = "0.99.0"
 
