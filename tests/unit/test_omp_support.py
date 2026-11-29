@@ -30,8 +30,10 @@ def test_omp_setup_uses_omp_paths_and_preserves_pi_identity(monkeypatch, tmp_pat
     project_path = setup.get_config_path(
         "omp", scope="project", project_dir="/tmp/project"
     )
-    assert user_path is not None and user_path.endswith(".omp/agent/hooks/pre")
-    assert project_path is not None and project_path.endswith("/.omp/hooks/pre")
+    assert user_path is not None
+    assert Path(user_path).parts[-4:] == (".omp", "agent", "hooks", "pre")
+    assert project_path is not None
+    assert Path(project_path).parts[-3:] == (".omp", "hooks", "pre")
     source = _render_omp_hook_source("/usr/bin/ai-guardian")
     assert 'AI_GUARDIAN_IDE_TYPE: "omp"' in source
     assert 'hook_source: "omp"' in source
