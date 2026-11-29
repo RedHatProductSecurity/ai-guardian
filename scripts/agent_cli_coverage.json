@@ -81,10 +81,10 @@
       "audit": "existing-lanes"
     },
     "omp": {
-      "runner": "blocked",
-      "ci_steps": [],
-      "reviewed_versions": [],
-      "blocker": "no_pinned_release_or_native_smoke_image",
+      "runner": "full",
+      "ci_steps": ["omp_smoke"],
+      "reviewed_versions": ["19.3.0"],
+      "blocker": null,
       "audit": "omp"
     },
     "crush": {

@@ -4,7 +4,7 @@ OMP exposes a distinct TypeScript extension API even though its event names
 overlap with Pi.  Keep attribution and detection separate from the Pi adapter.
 """
 
-from typing import ClassVar, Dict, List
+from typing import Any, ClassVar, Dict, List
 
 from ai_guardian.hook_adapters.base import NormalizedHookInput
 from ai_guardian.hook_adapters.base_agent import BaseAgentAdapter
@@ -12,7 +12,7 @@ from ai_guardian.constants import HookEvent
 from ai_guardian.response_format import IDEType
 
 
-class OMPAdapter(BaseAgentAdapter):  # type: ignore[misc]
+class OMPAdapter(BaseAgentAdapter):
     """Normalize OMP hook payloads into the shared hook pipeline."""
 
     ENV_ALIASES: ClassVar[List[str]] = ["omp", "oh-my-pi"]
@@ -23,7 +23,7 @@ class OMPAdapter(BaseAgentAdapter):  # type: ignore[misc]
         return "Oh My Pi"
 
     @property
-    def ide_type(self):
+    def ide_type(self) -> Any:
         # OMP has no legacy IDEType enum value; retain the extension protocol.
         return IDEType.PI
 

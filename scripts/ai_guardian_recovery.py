@@ -600,6 +600,9 @@ def inventory(
         pi = root(".pi/agent", "PI_CODING_AGENT_DIR") / "extensions"
         package(pi / "ai-guardian", "ai-guardian-pi-extension")
         artifacts.append(Artifact(pi / "ai-guardian.ts"))
+        omp = home / ".omp"
+        config("omp", omp / "agent/mcp.json")
+        artifacts.append(Artifact(omp / "agent/hooks/pre/ai-guardian.ts"))
         if os.environ.get("CRUSH_GLOBAL_CONFIG"):
             config("crush", expanded(os.environ["CRUSH_GLOBAL_CONFIG"]))
     for project in projects:
@@ -632,6 +635,8 @@ def inventory(
                     )
         package(project / ".pi/extensions/ai-guardian", "ai-guardian-pi-extension")
         artifacts.append(Artifact(project / ".pi/extensions/ai-guardian.ts"))
+        config("omp", project / ".omp/mcp.json")
+        artifacts.append(Artifact(project / ".omp/hooks/pre/ai-guardian.ts"))
         opencode(project / ".opencode")
         config("opencode", project / "opencode.json", project / "opencode.jsonc")
     return list(dict.fromkeys(configs)), list(dict.fromkeys(artifacts))

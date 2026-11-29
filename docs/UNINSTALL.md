@@ -114,6 +114,7 @@ Run separately for other deliberately selected historical homes.
 | Codex legacy | Selected home's `codex.json`, plus historical home-level `codex.json`, only when an owned registration exists |
 | OpenCode V1/V2 | Selected JSON/JSONC, legacy `mcp.ai-guardian`, V2 `mcp.servers.ai-guardian`, owned absolute/file-URI V1 plugin registrations; current plugin/shared bridge and old discovery-directory bridge |
 | Pi | Current managed `ai-guardian/index.ts` and matching `package.json`, and owned legacy flat `ai-guardian.ts`, in user or explicitly selected project scope |
+| Oh My Pi (OMP) | Generated `ai-guardian.ts` under the selected `.omp/hooks/pre` or user OMP hook root, plus the owned `mcpServers.ai-guardian` entry in `.omp/mcp.json` or `~/.omp/agent/mcp.json` |
 | Kilo Code CLI | Generated `plugin/ai-guardian.ts` and shared bridge in the selected Kilo root; owned `mcp.ai-guardian` in the selected Kilo JSON/JSONC config, including explicit project scope |
 | Goose | Owned hook actions and MCP entry under the selected `.agents/plugins/ai-guardian-goose/`, plus its matching generated `plugin.json`; honors absolute `GOOSE_PATH_ROOT`; unrelated plugin content/settings/hints retained |
 | AiderDesk/OpenClaw | Generated `index.ts`, matching package manifest and shared bridge in the selected extension/plugin home |
@@ -199,6 +200,7 @@ retry/continuation unverified. `—`: no managed surface for that stage.
 | OpenCode V1/V2 (`opencode`) | L/U | L/U | L/U | L/U | M/U if configured | V1 explicit registration and V2 auto-discovery; V2 MCP uses `mcp.servers` |
 | Pi (`pi`) | L/U | L/U | L/U | L/U | L/U | Managed extension owns hooks and registers MCP through Pi's native extension API; no separate MCP settings file |
 | Kilo Code CLI (`kilo`) | — | — | L/U | L/U | M/U | Historical full OpenCode-applicable CLI smoke passed for Kilo 7.8.27 in Release Readiness run 44684917315; current-candidate requalification, missing-runtime lifecycle outcomes and product container/OpenShell qualification remain unverified |
+| Oh My Pi (`omp`) | — | H/U | H/U | L/U | M/U | Trusted OMP hook and separate MCP config; native 19.3.0 package/version smoke is covered by Release Readiness |
 | Augment (`augment`) | — | — | H/U | — | M/U if configured | Pre/post-tool hook integration |
 | Crush (`crush`) | — | — | H/U | — | M/U | Partial managed event coverage, not universal enforcement |
 | Junie (`junie`) | — | — | — | — | M/U | MCP-only, static guidelines do not invoke a runtime |

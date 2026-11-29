@@ -24,7 +24,7 @@ scripts/agent-cli-test --coverage
 | `gemini` | Full applicable case profile | Native refusal of sensitive results, **not** sanitized delivery |
 | `opencode` | Separate V1/V2 lanes | V2 smoke image is not a published product-runtime qualification |
 | `pi` | Full applicable case profile | Native extension, issued tool/result and execution evidence required |
-| `omp` | Blocked: no pinned release or native smoke image | Generated hook contract is covered separately; obtain an exact OMP release and credential-free native tool/result lane before qualification |
+| `omp` | Full applicable case profile | OMP `@oh-my-pi/pi-coding-agent@19.3.0` is pinned in an isolated smoke-only image; native hook, MCP identity, and mock-provider evidence are required |
 | `grok` | **Pre-tool-only**, five-case lane | Prompt and sensitive-output enforcement not qualified |
 | `goose` | **Pre-tool-only**, five-case host-CLI lane | Test-only image; not a product container/OpenShell integration |
 | `copilot` | Blocked: consent and native-hook qualification | Local BYOK exists; obtain terms approval and qualify the installed pre-tool surface |
@@ -73,14 +73,15 @@ below. Unit tests and generated setup files alone are not runtime proof.
 
 - **Reviewed contract:** OMP documents `omp` as the host executable and trusted
   TypeScript hooks under `.omp/hooks/pre` and `~/.omp/agent/hooks/pre`.
-- **Current status:** no exact release pin or credential-free native smoke image
-  is recorded. The generated hook and normalized adapter are covered by focused
-  unit/UX contracts, but those tests do not prove host loading or execution.
-- **Next action / priority:** identify and pin an OMP release, obtain a local
-  mock-provider launch path, and add a dedicated Release Readiness job covering
-  native `tool_call`, `tool_result`, clean execution, denial, and fail-closed
-  process failure.
-- **Blocker:** `no_pinned_release_or_native_smoke_image`.
+- **Reviewed version / license:** `@oh-my-pi/pi-coding-agent@19.3.0`, npm
+  package metadata, MIT license; the smoke image installs this exact version.
+- **Current status:** OMP `@oh-my-pi/pi-coding-agent@19.3.0` is pinned in an
+  isolated smoke-only image. Release Readiness covers native prompt, tool/result,
+  clean execution, denial, fail-closed behavior, and MCP `get_version`
+  identity/version evidence using the local mock provider.
+- **Next action / priority:** keep the exact package pin, license review, and
+  credential-free evidence current when upgrading OMP.
+- **Blocker:** none.
 
 ## copilot
 

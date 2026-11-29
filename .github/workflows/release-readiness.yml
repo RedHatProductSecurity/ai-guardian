@@ -1115,6 +1115,51 @@ jobs:
             --image ai-guardian-readiness --container-engine docker \
             --ai-guardian-command ai-guardian
 
+  omp-cli-smoke:
+    name: Oh My Pi CLI Smoke
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+
+      - name: Prepare current wheel and support image
+        uses: ./.github/actions/prepare-cli-smoke
+        with:
+          image: ai-guardian-readiness
+
+      - name: Build pinned OMP smoke-only image (MIT)
+        run: |
+          mkdir -p "$RUNNER_TEMP/omp-smoke"
+          cat > "$RUNNER_TEMP/omp-smoke/Dockerfile" <<'EOF'
+          FROM ai-guardian-readiness
+          USER root
+          RUN npm install --global --prefix /opt/omp "bun@1.4.5" "@oh-my-pi/pi-coding-agent@19.3.0" \
+              && chmod -R a+rX /opt/omp
+          ENV PATH="/opt/omp/bin:${PATH}"
+          USER sandbox
+          RUN bun --version && omp --version
+          EOF
+          docker build -t ai-guardian-omp-smoke "$RUNNER_TEMP/omp-smoke"
+
+      - name: Verify pinned OMP version
+        run: |
+          omp_version="$(docker run --rm --entrypoint omp ai-guardian-omp-smoke --version)"
+          echo "OMP: $omp_version"
+          test "$omp_version" = "19.3.0"
+          bun_version="$(docker run --rm --entrypoint bun ai-guardian-omp-smoke --version)"
+          echo "Bun: $bun_version"
+          test "$bun_version" = "1.4.5"
+
+      - name: OMP full CLI matrix (local mock provider and MCP identity)
+        id: omp_smoke
+        run: |
+          scripts/agent-cli-test --cli-name omp --agent openai \
+            --image ai-guardian-omp-smoke --container-engine docker \
+            --ai-guardian-command ai-guardian
+
   claude-cli-smoke:
     name: Claude Code CLI Smoke (maintainer opt-in required)
     # No checkout, wheel build or proprietary installation without consent.

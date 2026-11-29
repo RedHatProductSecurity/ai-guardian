@@ -9,6 +9,11 @@ distribution, authentication, policies, image contents, and runtime behavior.
 The shared user-visible behavior contract remains canonical in the
 [Agent Contract](IDE_INTEGRATION_CHECKLIST.md#agent-contract); do not duplicate
 or redefine adapter message semantics in this runtime checklist.
+Every runnable CLI must also have an independent Release Readiness job with an
+exact version pin, a disposable credential-free image, native clean/deny/failure
+evidence, and MCP `get_version` identity/version evidence where MCP is supported.
+Ledger entries must not remain `blocked` once that lane exists, and a generated
+hook or configuration test cannot substitute for native qualification.
 
 Adding an integration to the canonical IDE registry does not automatically add
 it to either container runtime. Complete the applicable items below and mark

@@ -116,6 +116,7 @@ def test_agent_cli_matrix_covers_core_violation_and_allow_paths():
         "opencode",
         "kilo",
         "pi",
+        "omp",
         "grok",
     )
 
@@ -3291,6 +3292,7 @@ def test_release_readiness_job_names_describe_all_checked_scopes():
         "opencode-v1-cli-smoke": "OpenCode V1 CLI Smoke",
         "opencode-v2-cli-smoke": "OpenCode V2 CLI Smoke",
         "pi-cli-smoke": "Pi CLI Smoke",
+        "omp-cli-smoke": "Oh My Pi CLI Smoke",
         "claude-cli-smoke": "Claude Code CLI Smoke (maintainer opt-in required)",
         "openshell-image-validation": "OpenShell Image Validation",
         "config-validation": "Configuration, Migration & Security Feature Qualification",

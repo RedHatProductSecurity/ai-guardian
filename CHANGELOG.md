@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Oh My Pi (OMP) hook integration (#2773):** Add a distinct OMP adapter,
   trusted TypeScript hook generation, project/user setup and verification, tray
   registry visibility, self-protection paths, and generated-hook smoke coverage.
-  Native OMP release/version qualification remains explicitly pending.
+  Add pinned OMP 19.3.0 native Release Readiness coverage with local mock-provider
+  and MCP identity/version evidence.
 
 ### Fixed
 - **NotebookLM release refresh compatibility:** Accept `notebooklm-mcp-cli`

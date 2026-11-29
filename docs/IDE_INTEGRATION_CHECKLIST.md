@@ -218,6 +218,10 @@ of whether it uses command hooks, a plugin, or an extension:
   neither may contain matched secrets, PII, or other sensitive payloads.
 - If the host has no verified notification surface, the limitation, fallback
   channel, and tested exclusion are recorded in `docs/AGENT_SUPPORT.md`.
+- Native CLI qualification additionally requires an exact host version pin, an
+  isolated credential-free launch, native clean/deny/fail-closed evidence, and
+  an MCP `get_version` offer, call, correlated result, and exact installed
+  AI Guardian version match. Generated hook tests alone are not qualification.
 
 ## 2. Runtime and setup implementation
 

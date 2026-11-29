@@ -143,7 +143,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         "CopilotAdapter",
         ("copilot", "github_copilot"),
         "command-hooks",
-        "local",
+        "none",
         ("JSONL", "Copilot Chat delta journal"),
         "browser",
         (
@@ -428,9 +428,9 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         "OMPAdapter",
         ("omp", "oh-my-pi"),
         "script-hooks",
-        "none",
+        "local",
         (),
-        "none",
+        "local",
         (
             ("input", ("allow", "block")),
             ("tool_call", ("allow", "block")),

@@ -413,8 +413,8 @@ def test_v2_tool_blocks_add_safe_pre_and_post_refusal_notices():
         "AI Guardian blocked this tool result after execution; result withheld"
         in after_hook
     )
-    assert "result.error" not in before_hook
-    assert "result.error" not in after_hook
+    assert "await notify(result.error || PRE_TOOL_REFUSAL_NOTICE, 'error')" in before_hook
+    assert "await notify(result.error || POST_TOOL_REFUSAL_NOTICE, 'error')" in after_hook
     assert "resume: false" in _OPENCODE_PLUGIN_V2_TS
 
 

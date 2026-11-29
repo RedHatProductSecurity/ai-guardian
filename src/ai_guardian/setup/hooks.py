@@ -753,7 +753,7 @@ class IDESetup:
             "config_dir_env_var": None,
             "config_filename": None,
             "script_hook": True,
-            "script_based": True,
+            "plugin_file": True,
             "hook_scripts": list(OMP_MANAGED_HOOK_EVENTS),
         },
         "augment": {

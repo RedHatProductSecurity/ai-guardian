@@ -57,13 +57,17 @@ def test_omp_generated_hook_has_fail_closed_tool_boundary():
     assert 'ctx.ui.notify(message, "error")' in source
     assert 'ctx.ui.notify(result.error, "warning")' in source
     assert "return { handled: true }" in source
-    assert 'if (!raw.trim()) return { blocked: false };' in source
+    assert "if (!raw.trim()) return { blocked: false };" in source
     assert "return { block: true" in source
     assert "failClosed = false" in source
 
 
 def test_omp_mcp_uses_documented_user_and_project_files(tmp_path):
     user_path = get_mcp_config_path("omp", scope="user")
-    project_path = get_mcp_config_path("omp", scope="project", project_dir=str(tmp_path))
-    assert user_path is not None and user_path.as_posix().endswith(".omp/agent/mcp.json")
+    project_path = get_mcp_config_path(
+        "omp", scope="project", project_dir=str(tmp_path)
+    )
+    assert user_path is not None and user_path.as_posix().endswith(
+        ".omp/agent/mcp.json"
+    )
     assert project_path == tmp_path / ".omp" / "mcp.json"
