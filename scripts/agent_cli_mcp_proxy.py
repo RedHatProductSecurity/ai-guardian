@@ -540,7 +540,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("install", choices=("install",))
     parser.add_argument(
         "--cli",
-        choices=("claude", "codex", "gemini", "opencode", "kilo", "pi", "grok"),
+        choices=(
+            "claude",
+            "codex",
+            "gemini",
+            "opencode",
+            "kilo",
+            "pi",
+            "omp",
+            "grok",
+        ),
         required=True,
     )
     parser.add_argument("--home", type=Path, default=Path.home())
