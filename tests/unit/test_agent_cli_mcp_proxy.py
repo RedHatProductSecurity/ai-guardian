@@ -399,18 +399,24 @@ def test_installed_version_reads_the_configured_server_binary(monkeypatch):
     assert commands == [["/usr/local/bin/ai-guardian", "--version"]]
 
 
-@pytest.mark.parametrize("cli", ("claude", "codex", "gemini", "opencode", "pi", "grok"))
+@pytest.mark.parametrize(
+    "cli", ("claude", "codex", "gemini", "opencode", "pi", "omp", "grok")
+)
 def test_install_proxy_targets_each_smoke_cli_managed_config(
     tmp_path, monkeypatch, cli
 ):
     monkeypatch.setattr(proxy, "_installed_version", lambda _command: __version__)
     home = tmp_path / "home"
     home.mkdir()
-    if cli in {"claude", "gemini"}:
+    if cli in {"claude", "gemini", "omp"}:
         config_path = (
             home / ".claude.json"
             if cli == "claude"
-            else home / ".gemini" / "settings.json"
+            else (
+                home / ".gemini" / "settings.json"
+                if cli == "gemini"
+                else home / ".omp" / "agent" / "mcp.json"
+            )
         )
         config_path.parent.mkdir(parents=True, exist_ok=True)
         config_path.write_text(
@@ -468,7 +474,7 @@ def test_install_proxy_targets_each_smoke_cli_managed_config(
     assert proxy._install_proxy(cli, home, None) == 0
     assert config_path.is_file()
     content = config_path.read_text(encoding="utf-8")
-    if cli in {"claude", "gemini", "opencode"}:
+    if cli in {"claude", "gemini", "omp", "opencode"}:
         config = json.loads(content)
         if cli == "opencode":
             configured_args = config["mcp"]["servers"]["ai-guardian"]["command"]

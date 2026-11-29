@@ -1021,6 +1021,7 @@ class ViolationLogger:
                 "context_poisoning",
                 "http_request_credential_detected",
                 "command_credential_detected",
+                "topic_blocked",
             ],
         }
 

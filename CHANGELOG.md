@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and MCP identity/version evidence.
 
 ### Fixed
+- **OMP headless prompt gating (#2915):** Scan print-mode prompts at the native
+  pre-agent event and cancel denied primary dispatch, retaining the early
+  interactive/RPC input check. Clear raw tool-result metadata on replacement,
+  remove duplicate smoke hook copies, expose native MCP functions to the local
+  mock, and separate input/output PII fixtures so a failed input check cannot
+  contaminate later output-leak evidence.
 - **NotebookLM release refresh compatibility:** Accept `notebooklm-mcp-cli`
   `>=0.16.2,<2.0.0` instead of requiring exactly 0.16.2, and report local CLI
   failures during release dry-runs without checking authentication or contacting

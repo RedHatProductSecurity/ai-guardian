@@ -1266,7 +1266,8 @@
       "middleware_paused",
       "image_secret_detected",
       "image_pii_detected",
-      "supply_chain"
+      "supply_chain",
+      "topic_blocked"
     ],
     "_log_types_note": "Which violation types to log. Remove types to suppress specific categories."
   },

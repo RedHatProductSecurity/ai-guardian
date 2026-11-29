@@ -27,6 +27,7 @@ ALL_LOG_TYPES = [
     "context_poisoning",
     "http_request_credential_detected",
     "command_credential_detected",
+    "topic_blocked",
 ]
 
 
@@ -166,6 +167,7 @@ class TestSetupDefaults:
         assert "config_file_exfil" in log_types
         assert "middleware_paused" in log_types
         assert "command_credential_detected" in log_types
+        assert "topic_blocked" in log_types
 
     def test_permissive_config_template_includes_new_types(self):
         from ai_guardian.setup import _get_default_config_template
@@ -176,6 +178,7 @@ class TestSetupDefaults:
         assert "config_file_exfil" in log_types
         assert "middleware_paused" in log_types
         assert "command_credential_detected" in log_types
+        assert "topic_blocked" in log_types
 
     def test_builtin_profiles_include_command_credential_logging(self):
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
@@ -191,6 +194,7 @@ class TestSetupDefaults:
                 "command_credential_detected"
                 in profile["violation_logging"]["log_types"]
             )
+            assert "topic_blocked" in profile["violation_logging"]["log_types"]
 
 
 class TestConsoleLoggingTypes:

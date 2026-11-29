@@ -276,7 +276,7 @@ def _patch_json_config(path: Path, cli: str, proxy_path: str) -> bool:
         raise ValueError("AI Guardian MCP config has an invalid root")
 
     entry: Any = None
-    if cli in {"claude", "gemini"}:
+    if cli in {"claude", "gemini", "omp"}:
         servers = config.get("mcpServers")
         entry = servers.get("ai-guardian") if isinstance(servers, dict) else None
     elif cli in {"opencode", "kilo"}:
@@ -492,12 +492,17 @@ def _patch_pi_extension(extension: Path, proxy_path: str) -> bool:
 def _install_proxy(cli: str, home: Path, pi_agent_dir: Optional[Path]) -> int:
     proxy_path = str(Path(__file__).resolve())
     try:
-        if cli == "claude":
-            changed = _patch_json_config(home / ".claude.json", cli, proxy_path)
-        elif cli == "gemini":
-            changed = _patch_json_config(
-                home / ".gemini" / "settings.json", cli, proxy_path
+        if cli in {"claude", "gemini", "omp"}:
+            config_path = (
+                home / ".claude.json"
+                if cli == "claude"
+                else (
+                    home / ".gemini" / "settings.json"
+                    if cli == "gemini"
+                    else home / ".omp" / "agent" / "mcp.json"
+                )
             )
+            changed = _patch_json_config(config_path, cli, proxy_path)
         elif cli in {"opencode", "kilo"}:
             config_root = ".config/opencode" if cli == "opencode" else ".config/kilo"
             config_name = "opencode.json" if cli == "opencode" else "kilo.json"
@@ -540,7 +545,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("install", choices=("install",))
     parser.add_argument(
         "--cli",
-        choices=("claude", "codex", "gemini", "opencode", "kilo", "pi", "grok"),
+        choices=(
+            "claude",
+            "codex",
+            "gemini",
+            "opencode",
+            "kilo",
+            "pi",
+            "omp",
+            "grok",
+        ),
         required=True,
     )
     parser.add_argument("--home", type=Path, default=Path.home())

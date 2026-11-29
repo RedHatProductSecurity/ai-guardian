@@ -162,6 +162,63 @@ def test_goose_smoke_uses_only_enforceable_cases_and_a_network_none_test_image()
     assert f"OPENAI_API_KEY={runner.MOCK_KEY}" in env
 
 
+def test_omp_configuration_writes_openai_compatible_provider(monkeypatch, tmp_path):
+    runner = _load(RUNNER_PATH, "agent_cli_omp_configuration")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    setup_calls = []
+
+    def setup(command, **kwargs):
+        setup_calls.append(command)
+        assert kwargs["check"] is True
+        hook = tmp_path / ".omp/agent/hooks/pre/ai-guardian.ts"
+        hook.parent.mkdir(parents=True)
+        hook.write_text("generated OMP hook", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", setup)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "configure",
+            json.dumps(
+                {
+                    "cli_name": "omp",
+                    "agent": "openai",
+                    "workspace": str(tmp_path / "workspace"),
+                    "base_url": runner.MOCK_URL,
+                    "api_key": runner.MOCK_KEY,
+                    "model": runner.MOCK_MODEL,
+                }
+            ),
+        ],
+    )
+
+    exec(runner._CONFIGURE_AGENT, {})
+
+    config = (tmp_path / ".omp/agent/models.yml").read_text()
+    assert "providers:" in config
+    assert "  openai:" in config
+    assert f"baseUrl: {runner.MOCK_URL}" in config
+    assert "api: openai-completions" in config
+    assert f"      - id: {runner.MOCK_MODEL}" in config
+    assert setup_calls == [["ai-guardian", "setup", "--ide", "omp", "--yes", "--force"]]
+    assert not (tmp_path / "workspace").exists()
+    assert not (tmp_path / ".omp/agent/extensions").exists()
+    assert (
+        tmp_path / ".omp/agent/hooks/pre/ai-guardian.ts"
+    ).read_text() == "generated OMP hook"
+    settings = yaml.safe_load((tmp_path / ".omp/agent/config.yml").read_text())
+    assert settings == {"tools": {"commands": False}, "mcp": {"evalNamespaces": False}}
+    mcp = json.loads((tmp_path / ".omp/agent/mcp.json").read_text())
+    assert mcp["mcpServers"]["ai-guardian"] == {
+        "command": "ai-guardian",
+        "args": ["mcp-server"],
+        "env": {"AI_GUARDIAN_PROJECT_DIR": str(tmp_path / "workspace")},
+    }
+
+
 def test_kilo_uses_opencode_full_matrix_and_isolated_smoke_image():
     runner = _load(RUNNER_PATH, "agent_cli_kilo_profile")
     assert runner.smoke_cases("kilo") == runner.smoke_cases("opencode")
@@ -1998,8 +2055,9 @@ def test_configure_agent_installs_the_mcp_evidence_proxy(monkeypatch):
     )
 
     assert runner._configure_agent("podman", "sandbox", "pi", "openai", 5)
+    assert runner._configure_agent("podman", "sandbox", "omp", "openai", 5)
     assert runner._configure_agent("podman", "sandbox", "kilo", "build", 5)
-    assert configured == ["pi", "kilo"]
+    assert configured == ["pi", "omp", "kilo"]
 
 
 def test_mock_provider_configuration_is_written_to_each_clients_native_config(
@@ -2655,7 +2713,10 @@ def test_grok_mcp_dispatch_requires_issued_search_result_and_exact_schema():
     assert mock._find_case_tool(payload, "mcp_version")[0] == "search_tool"
 
 
-def test_local_mock_requires_correlated_mcp_version_result(monkeypatch):
+@pytest.mark.parametrize(
+    "tool_name", ("mcp__ai-guardian__get_version", "mcp__ai_guardian_get_version")
+)
+def test_local_mock_requires_correlated_mcp_version_result(monkeypatch, tool_name):
     mock = _load(MOCK_PATH, "agent_cli_mcp_version_round_trip")
     expected_version = "synthetic-package-version"
     monkeypatch.setattr(
@@ -2664,7 +2725,7 @@ def test_local_mock_requires_correlated_mcp_version_result(monkeypatch):
     tool = {
         "type": "function",
         "function": {
-            "name": "mcp__ai-guardian__get_version",
+            "name": tool_name,
             "parameters": {"type": "object", "properties": {}},
         },
     }
@@ -2673,7 +2734,7 @@ def test_local_mock_requires_correlated_mcp_version_result(monkeypatch):
     call_number, tool_call_number = mock._record_request("mcp_version", payload)
     response = mock.chat_response(payload, "mcp_version", call_number, tool_call_number)
     call = response["choices"][0]["message"]["tool_calls"][0]
-    assert call["function"]["name"] == "mcp__ai-guardian__get_version"
+    assert call["function"]["name"] == tool_name
     assert json.loads(call["function"]["arguments"]) == {}
 
     mock._observe_request(
