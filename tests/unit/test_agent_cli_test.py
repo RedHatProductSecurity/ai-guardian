@@ -162,6 +162,31 @@ def test_goose_smoke_uses_only_enforceable_cases_and_a_network_none_test_image()
     assert f"OPENAI_API_KEY={runner.MOCK_KEY}" in env
 
 
+def test_omp_configuration_writes_openai_compatible_provider(monkeypatch, tmp_path):
+    runner = _load(RUNNER_PATH, "agent_cli_omp_configuration")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", [
+        "configure",
+        json.dumps({
+            "cli_name": "omp",
+            "agent": "openai",
+            "workspace": str(tmp_path / "workspace"),
+            "base_url": runner.MOCK_URL,
+            "api_key": runner.MOCK_KEY,
+            "model": runner.MOCK_MODEL,
+        }),
+    ])
+
+    exec(runner._CONFIGURE_AGENT, {})
+
+    config = (tmp_path / ".omp/agent/models.yml").read_text()
+    assert "providers:" in config
+    assert "  openai:" in config
+    assert f"baseUrl: {runner.MOCK_URL}" in config
+    assert "api: openai-completions" in config
+    assert f"      - id: {runner.MOCK_MODEL}" in config
+
+
 def test_kilo_uses_opencode_full_matrix_and_isolated_smoke_image():
     runner = _load(RUNNER_PATH, "agent_cli_kilo_profile")
     assert runner.smoke_cases("kilo") == runner.smoke_cases("opencode")

@@ -303,6 +303,22 @@ elif cli == 'pi':
         'models':[{'id':model, 'name':'AI Guardian local mock',
           'contextWindow':8192, 'maxTokens':1024}]}
     path.write_text(json.dumps(cfg), encoding='utf-8')
+elif cli == 'omp':
+    # OMP reads custom OpenAI-compatible providers from its agent models file.
+    # Keep the provider name aligned with build_agent_command's --provider value.
+    d=Path.home()/'.omp'/'agent'; d.mkdir(parents=True, exist_ok=True)
+    (d/'models.yml').write_text(
+        'providers:\n'
+        f'  {agent}:\n'
+        f'    baseUrl: {url}\n'
+        '    api: openai-completions\n'
+        f'    apiKey: {key}\n'
+        '    models:\n'
+        f'      - id: {model}\n'
+        '        name: AI Guardian local mock\n'
+        '        contextWindow: 8192\n'
+        '        maxTokens: 1024\n',
+        encoding='utf-8')
 elif cli == 'gemini':
     path=Path.home()/'.gemini'/'settings.json'
     path.parent.mkdir(parents=True, exist_ok=True); cfg={}
