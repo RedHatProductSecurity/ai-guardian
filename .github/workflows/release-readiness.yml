@@ -1148,6 +1148,7 @@ jobs:
         run: |
           omp_version="$(docker run --rm --entrypoint omp ai-guardian-omp-smoke --version)"
           echo "OMP: $omp_version"
+          omp_version="${omp_version#omp/}"
           test "$omp_version" = "19.3.0"
           bun_version="$(docker run --rm --entrypoint bun ai-guardian-omp-smoke --version)"
           echo "Bun: $bun_version"

@@ -61,7 +61,7 @@ jobs:
               mkdir -p dist /tmp/bifrost-plugin-loader
               artifact="dist/ai-guardian-bifrost-v${BIFROST_VERSION}-go${GO_VERSION}-linux-amd64.so"
               CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
-                go build -mod=readonly -trimpath -buildmode=plugin -o "$artifact" .
+                go build -mod=readonly -trimpath -buildvcs=false -buildmode=plugin -o "$artifact" .
 
               printf "%s\n" \
                 "module bifrost-plugin-loader" \
@@ -92,7 +92,7 @@ jobs:
                 "}" \
                 > /tmp/bifrost-plugin-loader/main.go
               go work use /tmp/bifrost-plugin-loader
-              (cd /tmp/bifrost-plugin-loader && go build -mod=readonly -trimpath -o plugin-loader .)
+              (cd /tmp/bifrost-plugin-loader && go build -mod=readonly -trimpath -buildvcs=false -o plugin-loader .)
               /tmp/bifrost-plugin-loader/plugin-loader "/workspace/$module_dir/$artifact"
             '
 

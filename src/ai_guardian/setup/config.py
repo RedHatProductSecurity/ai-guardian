@@ -492,6 +492,7 @@ def _get_default_config_template(permissive: bool = False) -> Dict:
                 "image_secret_detected",
                 "image_pii_detected",
                 "supply_chain",
+                "topic_blocked",
             ],
         },
         "_comment_violation_notifications": "Privacy-safe per-violation-type alerts, independent of logging/detection. Missing types default to desktop enabled/email disabled. Legacy disabled settings remain disabled and legacy channel defaults migrate on Console save. Alerts contain only a fixed category, severity, and daemon name.",
