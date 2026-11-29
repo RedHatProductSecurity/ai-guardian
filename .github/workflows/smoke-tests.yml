@@ -435,14 +435,15 @@ jobs:
               "allowlist_patterns": [],
           }
           config_path.write_text(json.dumps(config))
+          Path("/tmp/topic.txt").write_text("CI_DENIED_SUBJECT")
 
           from ai_guardian.hook_processing import process_hook_data
 
           cases = [
               {
                   "hook_event_name": "PreToolUse",
-                  "tool_name": "Write",
-                  "tool_input": {"file_path": "/tmp/topic.txt", "content": "CI_DENIED_SUBJECT"},
+                  "tool_name": "Read",
+                  "tool_input": {"file_path": "/tmp/topic.txt"},
               },
               {
                   "hook_event_name": "PostToolUse",
