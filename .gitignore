@@ -62,3 +62,5 @@ coverage.json
 
 # OpenWolf AI Middleware configuration (local tooling, never tracked)
 .wolf/
+docs/AIGL.md
+.kilo/command/aigl.md
