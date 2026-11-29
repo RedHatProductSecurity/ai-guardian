@@ -1,0 +1,104 @@
+// ai-guardian-generated-version: __AI_GUARDIAN_VERSION__
+import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { execFileSync } from "node:child_process";
+
+const GUARDIAN = "ai-guardian";
+
+type GuardianResult = {
+  blocked: boolean;
+  error?: string;
+  updatedOutput?: unknown;
+  updatedInput?: Record<string, unknown>;
+};
+
+function text(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === undefined || value === null) return "";
+  return String(value);
+}
+
+function parse(raw: string): GuardianResult | undefined {
+  if (!raw.trim()) return undefined;
+  try {
+    const outer = JSON.parse(raw) as Record<string, any>;
+    const inner = typeof outer.output === "string" ? JSON.parse(outer.output) : outer;
+    const specific = inner.hookSpecificOutput || outer.hookSpecificOutput || {};
+    return {
+      blocked: outer._blocked === true || inner._blocked === true ||
+        inner.decision === "block" || specific.permissionDecision === "deny" ||
+        specific.decision === "deny",
+      error: text(outer.systemMessage || inner.systemMessage || inner.reason || outer.reason) || undefined,
+      updatedOutput: specific.updatedToolOutput ?? specific.updatedMCPToolOutput,
+      updatedInput: specific.updatedToolInput ?? inner.updatedToolInput,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function run(data: Record<string, unknown>, failClosed = false): GuardianResult {
+  try {
+    const stdout = execFileSync(GUARDIAN, [], {
+      input: JSON.stringify(data), encoding: "utf-8", timeout: 30000,
+      env: { ...process.env, AI_GUARDIAN_IDE_TYPE: "omp" },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    return parse(String(stdout)) || (failClosed ? { blocked: true, error: "Invalid ai-guardian response" } : { blocked: false });
+  } catch (error) {
+    const failure = error as { stdout?: unknown; stderr?: unknown };
+    const parsed = parse(text(failure.stdout));
+    if (parsed) return parsed;
+    return failClosed
+      ? { blocked: true, error: text(failure.stderr) || "ai-guardian unavailable" }
+      : { blocked: false };
+  }
+}
+
+function data(ctx: { cwd: string }, event: string, extra: Record<string, unknown> = {}) {
+  return { hook_event_name: event, hook_source: "omp", omp_version: "1.0.0", cwd: ctx.cwd, ...extra };
+}
+
+function outputText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.filter((part: any) => part?.type === "text").map((part: any) => part.text || "").join("\n");
+}
+
+export default function ompGuardian(pi: ExtensionAPI) {
+  pi.on("input", (event, ctx) => {
+    const result = run(data(ctx, "UserPromptSubmit", { prompt: event.text }), true);
+    return result.blocked ? { text: result.error || "Blocked by ai-guardian", handled: true } : undefined;
+  });
+
+  pi.on("tool_call", (event, ctx) => {
+    const result = run(data(ctx, "PreToolUse", {
+      tool_name: event.toolName,
+      tool_use: { name: event.toolName, input: event.input },
+      tool_use_id: event.toolCallId,
+    }), true);
+    if (result.blocked) return { block: true, reason: result.error || "Blocked by ai-guardian" };
+    if (result.updatedInput) return { input: result.updatedInput };
+    return undefined;
+  });
+
+  pi.on("tool_result", (event, ctx) => {
+    const result = run(data(ctx, "PostToolUse", {
+      tool_name: event.toolName,
+      tool_use: { name: event.toolName, input: event.input },
+      tool_use_id: event.toolCallId,
+      tool_response: { output: outputText(event.content), details: event.details, isError: event.isError },
+    }), true);
+    if (result.blocked) return { content: [{ type: "text", text: result.error || "Output blocked by ai-guardian" }], isError: true };
+    if (result.updatedOutput !== undefined) return { content: [{ type: "text", text: outputText(result.updatedOutput) }] };
+    return undefined;
+  });
+
+  pi.on("user_bash", (event, ctx) => {
+    const result = run(data(ctx, "PreToolUse", { tool_name: "Bash", tool_use: { name: "Bash", input: { command: event.command } } }), true);
+    if (result.blocked) return { result: { output: result.error || "Blocked by ai-guardian", exitCode: 1, cancelled: false, truncated: false } };
+    return undefined;
+  });
+
+  pi.on("session_start", (_event, ctx) => { run(data(ctx, "SessionStart"), true); });
+  pi.on("session_shutdown", (_event, ctx) => { run(data(ctx, "SessionEnd"), true); });
+}

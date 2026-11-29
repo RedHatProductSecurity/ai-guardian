@@ -61,6 +61,7 @@ BLOCKED_SMOKE_CLIS = {
     "kiro": "no_documented_local_provider",
     "openclaw": "native_plugin_qualification",
     "crush": "license_review_required",
+    "omp": "no_pinned_release_or_native_smoke_image",
 }
 PARTIAL_SMOKE_CLIS = frozenset({"grok", "goose"})
 MCP_VERSION_CASES = frozenset({"mcp_version"})

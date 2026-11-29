@@ -521,6 +521,13 @@ _MCP_IDE_CONFIGS: Dict[str, Dict[str, Any]] = {
         "extension_based": True,
         "mcp_client_name": "pi",
     },
+    # OMP has no separate MCP settings file; extensions own registration.
+    "omp": {
+        "config_key": "mcpServers",
+        "skill_dir": ".omp/skills",
+        "extension_based": True,
+        "mcp_client_name": "omp",
+    },
     "crush": {
         "config_file": ".crush.json",
         "config_key": "mcp",

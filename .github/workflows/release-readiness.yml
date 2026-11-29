@@ -354,7 +354,7 @@ jobs:
 
       - name: Test IDE adapter setup
         run: |
-          IDES="claude cursor copilot grok codex chatgpt windsurf gemini antigravity cline zoocode kiro aiderdesk openclaw opencode kilo pi augment crush junie goose"
+          IDES="claude cursor copilot grok codex chatgpt windsurf gemini antigravity cline zoocode kiro aiderdesk openclaw opencode kilo pi omp augment crush junie goose"
           FAILED=""
           for ide in $IDES; do
             echo "--- Testing setup --ide $ide ---"
@@ -494,6 +494,8 @@ jobs:
             variant: kilo
           - ide: pi
             variant: pi
+          - ide: omp
+            variant: omp
           - ide: augment
             variant: augment
           - ide: crush

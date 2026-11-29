@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   setup/removal and local source health checks. Doctor reports ChatGPT host
   installation/load as unverified; the plugin is user-invoked MCP only and does
   not add automatic prompt, tool, or result enforcement.
+- **Oh My Pi (OMP) hook integration (#2773):** Add a distinct OMP adapter,
+  trusted TypeScript hook generation, project/user setup and verification, tray
+  registry visibility, self-protection paths, and generated-hook smoke coverage.
+  Native OMP release/version qualification remains explicitly pending.
 
 ### Fixed
 - **NotebookLM release refresh compatibility:** Accept `notebooklm-mcp-cli`

@@ -26,6 +26,7 @@ from ai_guardian.hook_adapters.base_agent import BaseAgentAdapter
 from ai_guardian.hook_adapters.opencode import OpenCodeAdapter
 from ai_guardian.hook_adapters.kilo import KiloAdapter
 from ai_guardian.hook_adapters.pi import PiAdapter
+from ai_guardian.hook_adapters.omp import OMPAdapter
 from ai_guardian.hook_adapters.crush import CrushAdapter
 from ai_guardian.hook_adapters.junie import JunieAdapter
 from ai_guardian.hook_adapters.dummy_agent import DummyAgentAdapter
@@ -49,6 +50,7 @@ ADAPTER_CLASSES = [
     OpenCodeAdapter,  # opencode_version or hook_source
     KiloAdapter,  # Kilo plugin API/source marker
     PiAdapter,  # pi_version or hook_source
+    OMPAdapter,  # omp_version or hook_source
     CrushAdapter,  # CRUSH env var or event+tool_input fields
     DummyAgentAdapter,  # dummy_agent field (simulated IDE)
     CodexAdapter,  # Codex protocol metadata or explicit Codex lifecycle fields
@@ -88,7 +90,8 @@ _ADAPTER_CLASSES_BY_NAME = {
         AntigravityAdapter,
         OpenCodeAdapter,
         KiloAdapter,
-        PiAdapter,
+    PiAdapter,
+    OMPAdapter,
         CrushAdapter,
         JunieAdapter,
         DummyAgentAdapter,
@@ -225,6 +228,7 @@ __all__ = [
     "OpenCodeAdapter",
     "KiloAdapter",
     "PiAdapter",
+    "OMPAdapter",
     "CrushAdapter",
     "JunieAdapter",
     "DummyAgentAdapter",
