@@ -444,6 +444,7 @@ jobs:
           cases = [
               {
                   "hook_event_name": "PreToolUse",
+                  "session_id": "topic-pre-tool",
                   "tool_name": "Read",
                   "tool_input": {"file_path": "/tmp/topic.txt"},
               },
@@ -452,7 +453,11 @@ jobs:
                   "tool_name": "Bash",
                   "tool_response": {"stdout": "CI_DENIED_SUBJECT"},
               },
-              {"hook_event_name": "UserPromptSubmit", "user_prompt": "CI_DENIED_SUBJECT"},
+              {
+                  "hook_event_name": "UserPromptSubmit",
+                  "session_id": "topic-user-prompt",
+                  "user_prompt": "CI_DENIED_SUBJECT",
+              },
           ]
           for case in cases:
               if case["hook_event_name"] == "PostToolUse":
