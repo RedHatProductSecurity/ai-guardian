@@ -236,10 +236,6 @@ def _assert_mcp_registration(
     project_dir: Optional[str] = None,
 ) -> None:
     """Verify MCP registration, including the intentional Copilot limitation."""
-    integration = get_ide_integration(ide_type)
-    if integration is not None and integration.mcp_registration == "none":
-        # OMP owns extension loading but has no separate MCP registration file.
-        return
     spec = _MCP_IDE_CONFIGS[ide_type]
     path = _mcp_config_path(ide_type, scope=scope, project_dir=project_dir)
     if path is None:
@@ -815,6 +811,8 @@ def test_install_verify_and_exercise_ide_integration(
         assert 'pi.on("tool_call"' in source
         assert 'pi.on("tool_result"' in source
         assert "return { block: true" in source
+        mcp_path = Path(_mcp_config_path(ide_type)).expanduser()
+        assert mcp_path.is_file()
         return
 
     if ide_type == "cursor":

@@ -43,7 +43,11 @@ function run(data: Record<string, unknown>, failClosed = false): GuardianResult 
       env: { ...process.env, AI_GUARDIAN_IDE_TYPE: "omp" },
       stdio: ["pipe", "pipe", "pipe"],
     });
-    return parse(String(stdout)) || (failClosed ? { blocked: true, error: "Invalid ai-guardian response" } : { blocked: false });
+    const raw = String(stdout);
+    // Clean allow responses intentionally have no stdout; only a non-empty,
+    // malformed response is invalid. This keeps lifecycle and allow hooks quiet.
+    if (!raw.trim()) return { blocked: false };
+    return parse(raw) || (failClosed ? { blocked: true, error: "Invalid ai-guardian response" } : { blocked: false });
   } catch (error) {
     const failure = error as { stdout?: unknown; stderr?: unknown };
     const parsed = parse(text(failure.stdout));
@@ -58,25 +62,46 @@ function data(ctx: { cwd: string }, event: string, extra: Record<string, unknown
   return { hook_event_name: event, hook_source: "omp", omp_version: "1.0.0", cwd: ctx.cwd, ...extra };
 }
 
+function isGuardianMcpTool(toolName: string): boolean {
+  return toolName.startsWith("mcp__ai-guardian__") || toolName.startsWith("mcp__ai_guardian_");
+}
+
 function outputText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.filter((part: any) => part?.type === "text").map((part: any) => part.text || "").join("\n");
 }
 
+function notifyWarning(ctx: any, result: GuardianResult): void {
+  if (!result.blocked && result.error && ctx.hasUI) ctx.ui.notify(result.error, "warning");
+}
+
 export default function ompGuardian(pi: ExtensionAPI) {
   pi.on("input", (event, ctx) => {
     const result = run(data(ctx, "UserPromptSubmit", { prompt: event.text }), true);
-    return result.blocked ? { text: result.error || "Blocked by ai-guardian", handled: true } : undefined;
+    if (!result.blocked) {
+      notifyWarning(ctx, result);
+      return undefined;
+    }
+    const message = result.error || "Blocked by ai-guardian";
+    if (ctx.hasUI) ctx.ui.notify(message, "error");
+    return { handled: true };
   });
 
   pi.on("tool_call", (event, ctx) => {
+    // The external MCP process attests when it starts, after OMP dispatches
+    // this callback. Its own server-side identity gate remains authoritative.
+    if (isGuardianMcpTool(event.toolName)) return undefined;
     const result = run(data(ctx, "PreToolUse", {
       tool_name: event.toolName,
       tool_use: { name: event.toolName, input: event.input },
       tool_use_id: event.toolCallId,
     }), true);
-    if (result.blocked) return { block: true, reason: result.error || "Blocked by ai-guardian" };
+    if (result.blocked) {
+      if (ctx.hasUI) ctx.ui.notify(result.error || "Blocked by ai-guardian", "error");
+      return { block: true, reason: result.error || "Blocked by ai-guardian" };
+    }
+    notifyWarning(ctx, result);
     if (result.updatedInput) return { input: result.updatedInput };
     return undefined;
   });
@@ -88,17 +113,29 @@ export default function ompGuardian(pi: ExtensionAPI) {
       tool_use_id: event.toolCallId,
       tool_response: { output: outputText(event.content), details: event.details, isError: event.isError },
     }), true);
-    if (result.blocked) return { content: [{ type: "text", text: result.error || "Output blocked by ai-guardian" }], isError: true };
+    if (result.blocked) {
+      if (ctx.hasUI) ctx.ui.notify(result.error || "Output blocked by ai-guardian", "error");
+      return { content: [{ type: "text", text: result.error || "Output blocked by ai-guardian" }], isError: true };
+    }
+    notifyWarning(ctx, result);
     if (result.updatedOutput !== undefined) return { content: [{ type: "text", text: outputText(result.updatedOutput) }] };
     return undefined;
   });
 
   pi.on("user_bash", (event, ctx) => {
     const result = run(data(ctx, "PreToolUse", { tool_name: "Bash", tool_use: { name: "Bash", input: { command: event.command } } }), true);
-    if (result.blocked) return { result: { output: result.error || "Blocked by ai-guardian", exitCode: 1, cancelled: false, truncated: false } };
+    if (result.blocked) {
+      if (ctx.hasUI) ctx.ui.notify(result.error || "Blocked by ai-guardian", "error");
+      return { result: { output: result.error || "Blocked by ai-guardian", exitCode: 1, cancelled: false, truncated: false } };
+    }
+    notifyWarning(ctx, result);
     return undefined;
   });
 
-  pi.on("session_start", (_event, ctx) => { run(data(ctx, "SessionStart"), true); });
+  pi.on("session_start", (_event, ctx) => {
+    const result = run(data(ctx, "SessionStart"), true);
+    if (result.blocked && ctx.hasUI) ctx.ui.notify(result.error || "Session blocked by ai-guardian", "error");
+    else notifyWarning(ctx, result);
+  });
   pi.on("session_shutdown", (_event, ctx) => { run(data(ctx, "SessionEnd"), true); });
 }

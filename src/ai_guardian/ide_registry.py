@@ -143,7 +143,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         "CopilotAdapter",
         ("copilot", "github_copilot"),
         "command-hooks",
-        "none",
+        "local",
         ("JSONL", "Copilot Chat delta journal"),
         "browser",
         (
@@ -444,7 +444,8 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         safe_prompt_replacement=True,
         platform_contract=(
             "OMP trusted TypeScript hooks; tool_call is fail-closed and tool_result "
-            "can transform model-visible output; Docker/OpenShell unsupported"
+            "can transform model-visible output. MCP uses .omp/mcp.json or "
+            "~/.omp/agent/mcp.json; Docker/OpenShell unsupported"
         ),
         cli_capable=True,
         cli_executables=("omp",),

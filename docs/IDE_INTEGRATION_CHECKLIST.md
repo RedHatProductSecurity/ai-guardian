@@ -176,6 +176,15 @@ even when the integration also has GUI, plugin, or MCP surfaces.
   channels, exit-code behavior, and whether the agent accepts modified output.
 - [ ] Record the response contract for allow, block, warning, and redaction
   paths, including which messages reach the user and the agent.
+- [ ] Define the notification contract for every installed event: blocked errors
+  must be visible through the host's native TUI/user channel, and non-blocking
+  warnings must be visible without changing the allow decision. For plugin or
+  extension hosts, use the documented native toast/notification API. For
+  stdin/stdout hook hosts, use the documented user/error fields or stderr and
+  verify that the target CLI actually renders them. Never assume a shared JSON
+  field creates a TUI notification. If the host has no verified notification
+  surface, record that limitation explicitly rather than silently dropping the
+  message.
 - [ ] For `UserPromptSubmit`, `PreToolUse`, and `PostToolUse`, distinguish host
   enforcement from event presence: record gate, observation, advice, rewrite,
   replacement/withholding, unsupported, and unverified behavior separately.
@@ -194,6 +203,21 @@ even when the integration also has GUI, plugin, or MCP surfaces.
   agent supplies a path in hook data or requires default-path discovery.
 - [ ] Record known limitations, unsupported events, platform differences, and
   a confidence level. Do not label an integration complete without evidence.
+
+## Agent Contract
+
+This is the shared behavior contract for every supported agent CLI, regardless
+of whether it uses command hooks, a plugin, or an extension:
+
+- Clean operations remain unmodified and produce no security notification.
+- Blocked errors are visible through the host's documented user/TUI channel and
+  prevent the protected operation.
+- Non-blocking warnings are visible through that same documented channel while
+  preserving the allow decision.
+- Agent-facing context and user-facing notifications are tested separately;
+  neither may contain matched secrets, PII, or other sensitive payloads.
+- If the host has no verified notification surface, the limitation, fallback
+  channel, and tested exclusion are recorded in `docs/AGENT_SUPPORT.md`.
 
 ## 2. Runtime and setup implementation
 
@@ -458,6 +482,11 @@ Use an isolated test configuration and a disposable project where possible.
 - [ ] Exercise each applicable warning, block, and output-transform path with
   approved synthetic fixtures. Confirm that the observed result matches the
   documented protection level.
+- [ ] For every warning and block fixture, capture the exact user-visible
+  notification/error channel separately from the agent-facing context. Confirm
+  that messages contain sanitized reasons only and never the matched secret,
+  PII, or sensitive payload. Test prompt, pre-tool, and post-tool paths where
+  the host exposes them.
 - [ ] Change or remove an AI Guardian-owned hook in the disposable config and
   verify that reconciliation restores the expected manifest without removing
   unrelated settings.

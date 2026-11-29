@@ -6,6 +6,9 @@ normal Docker/Podman container, the NVIDIA OpenShell image, or the
 [IDE/Agent Integration Checklist](IDE_INTEGRATION_CHECKLIST.md): that checklist
 covers host hooks, plugins, MCP, transcripts, and IDE setup; this one covers
 distribution, authentication, policies, image contents, and runtime behavior.
+The shared user-visible behavior contract remains canonical in the
+[Agent Contract](IDE_INTEGRATION_CHECKLIST.md#agent-contract); do not duplicate
+or redefine adapter message semantics in this runtime checklist.
 
 Adding an integration to the canonical IDE registry does not automatically add
 it to either container runtime. Complete the applicable items below and mark
@@ -303,6 +306,13 @@ than leaving them implicit.
   a correlated clean tool result too. Cover the smoke UX contract in
   `tests/ux/test_user_experience_contract_agent_cli_smoke.py`; client limitations
   and unapproved hooks must fail rather than silently qualify.
+- [ ] Verify notification parity for every supported CLI: blocked errors and
+  non-blocking warnings must each produce the host's documented TUI/user-facing
+  message channel without leaking sensitive values. Plugin/extension CLIs must
+  exercise their native toast/log API; command-hook CLIs must assert the exact
+  rendered `systemMessage`, `user_message`, reason/error, stdout, or stderr
+  path. A response field alone is insufficient evidence; record an explicit
+  tested limitation when the CLI does not render hook messages.
 - [ ] The Python, JavaScript, and TypeScript HTTP request credential scanner has
   real-agent native Write violation and environment-reference clean cases for
   Claude Code and OpenCode; other CLI lanes are not claimed by this Write-specific

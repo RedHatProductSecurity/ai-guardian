@@ -521,11 +521,10 @@ _MCP_IDE_CONFIGS: Dict[str, Dict[str, Any]] = {
         "extension_based": True,
         "mcp_client_name": "pi",
     },
-    # OMP has no separate MCP settings file; extensions own registration.
     "omp": {
+        "config_file": "~/.omp/agent/mcp.json",
         "config_key": "mcpServers",
         "skill_dir": ".omp/skills",
-        "extension_based": True,
         "mcp_client_name": "omp",
     },
     "crush": {
@@ -1502,6 +1501,12 @@ def get_mcp_config_path(
                 else _cursor_project_root()
             )
             return project_root / ".cursor" / "mcp.json"
+    if ide_type == "omp":
+        if scope == "project":
+            project_root = Path(project_dir).expanduser() if project_dir else Path.cwd()
+            return project_root / ".omp" / "mcp.json"
+        if scope not in ("user", "auto"):
+            raise ValueError("OMP scope must be 'user', 'project', or 'auto'")
         if scope not in ("user", "auto"):
             raise ValueError("Cursor scope must be 'user', 'project', or 'auto'")
     if ide_type == "grok" and scope == "project":

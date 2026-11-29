@@ -113,6 +113,10 @@ function updatedText(value: unknown): string | undefined {
   return JSON.stringify(value);
 }
 
+function notifyWarning(ctx: any, result: GuardianResult): void {
+  if (!result.blocked && result.error) ctx.ui?.notify?.(result.error, "warning");
+}
+
 function replaceMessageText(message: any, replacement: string): any {
   if (typeof message.content === "string") {
     return { ...message, content: [{ type: "text", text: replacement }] };
@@ -203,6 +207,7 @@ export default function (pi: ExtensionAPI) {
       ctx.ui.notify(result.error || "Blocked by ai-guardian", "error");
       return { action: "handled" };
     }
+    notifyWarning(ctx, result);
     return { action: "continue" };
   });
 
@@ -219,12 +224,14 @@ export default function (pi: ExtensionAPI) {
       tool_use_id: event.toolCallId,
     }));
     if (result.blocked) {
+      ctx.ui.notify(result.error || "Blocked by ai-guardian", "error");
       return {
         block: true,
         terminate: true,
         reason: result.error || "Blocked by ai-guardian",
       };
     }
+    notifyWarning(ctx, result);
   });
 
   pi.on("tool_result", async (event, ctx) => {
@@ -235,11 +242,13 @@ export default function (pi: ExtensionAPI) {
       tool_response: { output: contentText(event.content) },
     }));
     if (result.blocked) {
+      ctx.ui.notify(result.error || "Output blocked by ai-guardian", "error");
       return {
         content: [{ type: "text", text: result.error || "Output blocked by ai-guardian" }],
         isError: true,
       };
     }
+    notifyWarning(ctx, result);
     const replacement = updatedText(result.updatedOutput);
     if (replacement !== undefined) {
       return { content: [{ type: "text", text: replacement }] };
@@ -255,6 +264,7 @@ export default function (pi: ExtensionAPI) {
       tool_response: { output },
     }));
     if (result.blocked) {
+      ctx.ui.notify(result.error || "Blocked by ai-guardian", "error");
       return {
         message: replaceMessageText(
           event.message,
@@ -262,6 +272,7 @@ export default function (pi: ExtensionAPI) {
         ),
       };
     }
+    notifyWarning(ctx, result);
     const replacement = updatedText(result.updatedOutput);
     if (replacement !== undefined) {
       return { message: replaceMessageText(event.message, replacement) };
@@ -274,6 +285,7 @@ export default function (pi: ExtensionAPI) {
       tool_use: { name: "Bash", input: { command: event.command } },
     }));
     if (result.blocked) {
+      ctx.ui.notify(result.error || "Blocked by ai-guardian", "error");
       return {
         result: {
           output: result.error || "Blocked by ai-guardian",
@@ -283,6 +295,7 @@ export default function (pi: ExtensionAPI) {
         },
       };
     }
+    notifyWarning(ctx, result);
   });
 
   pi.on("session_start", async (_event, ctx) => {
@@ -290,6 +303,8 @@ export default function (pi: ExtensionAPI) {
     const result = runGuardian(hookData(ctx, "SessionStart"));
     if (result.blocked) {
       ctx.ui.notify(result.error || "Session blocked by ai-guardian", "error");
+    } else {
+      notifyWarning(ctx, result);
     }
   });
 

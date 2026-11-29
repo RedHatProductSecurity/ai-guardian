@@ -23,6 +23,7 @@ export default class AiGuardianExtension implements Extension {
       context.log(`Blocked tool: ${event.toolName} - ${result.error}`, 'warn');
       return { blocked: true };
     }
+    if (result.error) context.log(`AI Guardian warning: ${result.error}`, 'warn');
   }
 
   async onToolCalled(event: any, context: ExtensionContext) {
@@ -36,6 +37,7 @@ export default class AiGuardianExtension implements Extension {
       context.log(`Blocked tool: ${event.toolName} - ${result.error}`, 'warn');
       return { blocked: true, output: { error: result.error } };
     }
+    if (result.error) context.log(`AI Guardian warning: ${result.error}`, 'warn');
   }
 
   async onToolFinished(event: any, context: ExtensionContext) {
@@ -49,6 +51,7 @@ export default class AiGuardianExtension implements Extension {
       tool_response: { output },
     };
     const result = guardian.run(hookData);
+    if (result.error && !result.blocked) context.log(`AI Guardian warning: ${result.error}`, 'warn');
     if (result.updatedOutput !== undefined) {
       return {
         output: typeof result.updatedOutput === 'string'
@@ -71,6 +74,7 @@ export default class AiGuardianExtension implements Extension {
       context.log(`Blocked prompt - ${result.error}`, 'warn');
       return { blocked: true };
     }
+    if (result.error) context.log(`AI Guardian warning: ${result.error}`, 'warn');
   }
 
   async onFilesAdded(event: any, context: ExtensionContext) {
@@ -86,6 +90,7 @@ export default class AiGuardianExtension implements Extension {
         context.log(`Blocked file: ${file.path || file} - ${result.error}`, 'warn');
         return { files: [] };
       }
+      if (result.error) context.log(`AI Guardian warning: ${result.error}`, 'warn');
     }
   }
 
@@ -100,5 +105,6 @@ export default class AiGuardianExtension implements Extension {
       context.log(`Blocked commit - ${result.error}`, 'warn');
       return { blocked: true };
     }
+    if (result.error) context.log(`AI Guardian warning: ${result.error}`, 'warn');
   }
 }

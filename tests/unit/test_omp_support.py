@@ -5,6 +5,7 @@ from pathlib import Path
 from ai_guardian.constants import HookEvent
 from ai_guardian.hook_adapters import OMPAdapter, detect_adapter
 from ai_guardian.setup.hooks import IDESetup, _render_omp_hook_source
+from ai_guardian.setup.mcp import get_mcp_config_path
 
 
 def test_omp_detection_and_event_normalization_are_distinct_from_pi():
@@ -51,6 +52,18 @@ def test_omp_setup_uses_omp_paths_and_preserves_pi_identity(monkeypatch, tmp_pat
 def test_omp_generated_hook_has_fail_closed_tool_boundary():
     source = Path("src/ai_guardian/setup/templates/omp-hook.ts").read_text()
     assert 'pi.on("tool_call"' in source
+    assert "isGuardianMcpTool(event.toolName)" in source
     assert 'pi.on("tool_result"' in source
+    assert 'ctx.ui.notify(message, "error")' in source
+    assert 'ctx.ui.notify(result.error, "warning")' in source
+    assert "return { handled: true }" in source
+    assert 'if (!raw.trim()) return { blocked: false };' in source
     assert "return { block: true" in source
     assert "failClosed = false" in source
+
+
+def test_omp_mcp_uses_documented_user_and_project_files(tmp_path):
+    user_path = get_mcp_config_path("omp", scope="user")
+    project_path = get_mcp_config_path("omp", scope="project", project_dir=str(tmp_path))
+    assert user_path is not None and user_path.as_posix().endswith(".omp/agent/mcp.json")
+    assert project_path == tmp_path / ".omp" / "mcp.json"
