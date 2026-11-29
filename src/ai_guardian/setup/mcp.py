@@ -1501,6 +1501,8 @@ def get_mcp_config_path(
                 else _cursor_project_root()
             )
             return project_root / ".cursor" / "mcp.json"
+        if scope not in ("user", "auto"):
+            raise ValueError("Cursor scope must be 'user', 'project', or 'auto'")
     if ide_type == "omp":
         if scope == "project":
             project_root = Path(project_dir).expanduser() if project_dir else Path.cwd()
@@ -1508,8 +1510,6 @@ def get_mcp_config_path(
         if scope not in ("user", "auto"):
             raise ValueError("OMP scope must be 'user', 'project', or 'auto'")
         return Path("~/.omp/agent/mcp.json").expanduser()
-        if scope not in ("user", "auto"):
-            raise ValueError("Cursor scope must be 'user', 'project', or 'auto'")
     if ide_type == "grok" and scope == "project":
         project_root = Path(project_dir).expanduser() if project_dir else Path.cwd()
         return project_root / ".grok" / "config.toml"
