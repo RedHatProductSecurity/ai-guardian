@@ -1747,6 +1747,12 @@
       "description": "Optional user-defined denied-topic rules. Disabled by default and has no built-in topics; allowlist_patterns are explicit exceptions.",
       "additionalProperties": false,
       "properties": {
+        "_comment_enabled": {"type": "string"},
+        "_comment_action": {"type": "string"},
+        "_comment_topics": {"type": "string"},
+        "_comment_ignore_files": {"type": "string"},
+        "_comment_ignore_tools": {"type": "string"},
+        "_comment_allowlist_patterns": {"type": "string"},
         "enabled": {"type": "boolean", "default": false},
         "action": {"type": "string", "enum": ["block", "warn", "log", "ask"], "default": "block"},
         "topics": {
