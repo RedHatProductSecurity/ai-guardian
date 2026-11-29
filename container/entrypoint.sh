@@ -69,9 +69,9 @@ done
 
 SUPPORTED_AGENT_IDES=(
   claude cursor copilot grok codex windsurf gemini cline zoocode kiro
-  aiderdesk openclaw opencode pi augment crush junie antigravity
+  aiderdesk openclaw opencode pi omp augment crush junie antigravity
 )
-CLI_AGENT_IDES=(claude copilot grok codex gemini kiro openclaw opencode pi crush antigravity)
+CLI_AGENT_IDES=(claude copilot grok codex gemini kiro openclaw opencode pi omp crush antigravity)
 
 # The normal support image bundles Grok, while the separate OpenShell image
 # bundles Codex and OpenCode and installs Claude Code only after runtime ToS

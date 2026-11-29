@@ -1116,7 +1116,7 @@ jobs:
             --ai-guardian-command ai-guardian
 
   omp-cli-smoke:
-    name: Oh My Pi CLI Smoke
+    name: OMP CLI Smoke
     runs-on: ubuntu-26.04
 
     steps:
