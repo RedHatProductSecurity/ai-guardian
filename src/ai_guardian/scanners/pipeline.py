@@ -34,6 +34,7 @@ _CONTENT_SCANNER_NAMES = frozenset(
         ScannerName.SUPPLY_CHAIN,
         ScannerName.OFFENSIVE_LANGUAGE,
         ScannerName.CANARY_DETECTION,
+        ScannerName.TOPIC_BLOCKING,
         ScannerName.CONFIG_FILE,
         ScannerName.SECRET,
         ScannerName.PASSWORD_LIKELIHOOD,

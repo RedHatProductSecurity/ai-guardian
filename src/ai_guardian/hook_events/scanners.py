@@ -71,6 +71,13 @@ except ImportError:
     HAS_CANARY_DETECTION = False
 
 try:
+    from ai_guardian.scanners.topic_blocking import TopicBlockingScanner
+
+    HAS_TOPIC_BLOCKING = True
+except ImportError:
+    HAS_TOPIC_BLOCKING = False
+
+try:
     from ai_guardian.scanners.exfil_detection import ExfilDetectionScanner
 
     HAS_EXFIL_DETECTION = True
@@ -474,6 +481,45 @@ def run_canary_detection_scan(
     )
     result.extra["action"] = config.get("action", "block")
     return result
+
+
+def run_topic_blocking_scan(
+    content,
+    *,
+    file_path=None,
+    tool_name=None,
+    filename=None,
+    config=None,
+    latency_timer=None,
+    **_kwargs,
+):
+    """Scan content for explicitly configured sensitive topics."""
+    if not HAS_TOPIC_BLOCKING or not content:
+        return None
+    if config is None:
+        config, config_error = _loaders._load_topic_blocking_config()
+        if config_error:
+            logger.warning("Topic blocking config error: %s", config_error)
+    scanner = TopicBlockingScanner(config)
+    with (latency_timer or _NULL_TIMER).check("topic_blocking"):
+        finding = scanner.scan(content, file_path=file_path, tool_name=tool_name)
+    if not finding:
+        return None
+    action = finding["action"]
+    return ScanResult(
+        detected=True,
+        violation_type="topic_blocked",
+        should_block=action in {"block", "ask"},
+        error_message=finding["message"] if action != "log" else "",
+        matched_text=finding["matched_text"],
+        matched_pattern=finding["pattern"],
+        line_number=finding["line_number"],
+        start_column=finding["start_column"],
+        end_column=finding["end_column"],
+        config_section="topic_blocking",
+        file_path=file_path,
+        extra={"action": action, "topic": finding["topic"]},
+    )
 
 
 def run_code_security_scan(

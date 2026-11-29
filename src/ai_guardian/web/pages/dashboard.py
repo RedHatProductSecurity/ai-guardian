@@ -84,6 +84,11 @@ FEATURE_GROUPS = [
                 "Detect user-registered tripwire values to catch data exfiltration",
             ),
             (
+                "topic_blocking",
+                "Topic Blocking",
+                "Block or warn on organization-defined sensitive topics",
+            ),
+            (
                 "exfil_detection",
                 "Exfil Detection",
                 "Detect bash commands that steal credentials via curl, base64, key files, and cloud metadata",
@@ -162,6 +167,7 @@ FEATURE_PAGE_SLUGS = {
     "code_scanning": "code-security",
     "scan_offensive": "offensive-language",
     "canary_detection": "canary-detection",
+    "topic_blocking": "topic-blocking",
     "exfil_detection": "exfil-detection",
 }
 
@@ -218,6 +224,7 @@ _DEFAULT_ACTIONS = {
     "scan_offensive": "log",
     "canary_detection": "block",
     "exfil_detection": "block",
+    "topic_blocking": "block",
     "secret_redaction": "warn",
     "annotations": "suppress",
     "permissions": "enforce",

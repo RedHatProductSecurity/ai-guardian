@@ -77,6 +77,7 @@ SCANNER_TYPES = frozenset(
         "image_scanning",
         "offensive_language",
         "exfil_detection",
+        "topic_blocking",
     }
 )
 

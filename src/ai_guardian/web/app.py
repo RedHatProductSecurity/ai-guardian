@@ -364,6 +364,12 @@ class WebConsole:
 
             create_exfil_detection_page(service, daemon_name)
 
+        @ui.page("/{daemon_name}/topic-blocking")
+        def topic_blocking_page(daemon_name: str):
+            from ai_guardian.web.pages.topic_blocking import create_topic_blocking_page
+
+            create_topic_blocking_page(service, daemon_name)
+
         @ui.page("/{daemon_name}/security-instructions")
         def security_instructions_page(daemon_name: str):
             from ai_guardian.web.pages.security_instructions import (

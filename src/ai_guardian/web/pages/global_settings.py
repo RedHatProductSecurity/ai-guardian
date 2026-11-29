@@ -108,6 +108,11 @@ FEATURE_GROUPS = [
                 "Detect user-registered tripwire values to catch data exfiltration",
             ),
             (
+                "topic_blocking",
+                "Topic Blocking",
+                "Block or warn on organization-defined sensitive topics",
+            ),
+            (
                 "exfil_detection",
                 "Exfil Detection",
                 "Detect bash commands that steal credentials via curl, base64, key files, and cloud metadata",
@@ -252,6 +257,12 @@ FEATURE_ACTIONS = {
         "warn": "Warn",
         "log-only": "Log Only",
     },
+    "topic_blocking": {
+        "block": "Block",
+        "ask": "Ask (block if headless)",
+        "warn": "Warn",
+        "log": "Log",
+    },
 }
 
 ACTION_DEFAULTS = {
@@ -269,6 +280,7 @@ ACTION_DEFAULTS = {
     "scan_offensive": "log",
     "canary_detection": "block",
     "exfil_detection": "block",
+    "topic_blocking": "block",
 }
 
 DURATION_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$", re.IGNORECASE)

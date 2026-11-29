@@ -198,6 +198,14 @@
     "action": "block",
     "tokens": []
   },
+  "topic_blocking": {
+    "enabled": false,
+    "action": "block",
+    "topics": [],
+    "ignore_files": [],
+    "ignore_tools": [],
+    "allowlist_patterns": []
+  },
   "_comment_self_protection": "Agent-originated host CLI execution is denied by default for the active supported integration. Only an explicit global boolean false disables this guard; project configs, SDK overlays, hook payloads, and command arguments cannot weaken it.",
   "self_protection": {
     "block_host_agent_cli": true

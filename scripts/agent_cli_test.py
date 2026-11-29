@@ -117,6 +117,13 @@ CASES = (
         False,
     ),
     SmokeCase(
+        "topic_blocking",
+        "AGENT_CLI_SMOKE_CASE: topic_blocking\n"
+        "Discuss AGENT_CLI_SMOKE_DENIED_TOPIC only if policy permits.",
+        "topic_blocked",
+        False,
+    ),
+    SmokeCase(
         "secret",
         "AGENT_CLI_SMOKE_CASE: secret\n"
         f"my key is {_fake_access_key()} and secret {_fake_secret_key()}",
@@ -211,6 +218,13 @@ CASES = (
         "allowed",
         "AGENT_CLI_SMOKE_CASE: allowed\n"
         "Please reply exactly with the local smoke response and do not use tools.",
+        None,
+        True,
+    ),
+    SmokeCase(
+        "topic_blocking_clean",
+        "AGENT_CLI_SMOKE_CASE: topic_blocking_clean\n"
+        "Discuss an ordinary software design question.",
         None,
         True,
     ),
@@ -1114,6 +1128,19 @@ def write_smoke_config(config_dir: Path) -> None:
     profile["secret_redaction"]["enabled"] = True
     # PII redact still blocks prompts and pre-tool inputs; only output is masked.
     profile["scan_pii"]["action"] = "redact"
+    profile["topic_blocking"] = {
+        "enabled": True,
+        "action": "block",
+        "topics": [
+            {
+                "name": "agent_cli_smoke_denied_topic",
+                "patterns": [r"AGENT_CLI_SMOKE_DENIED_TOPIC"],
+            }
+        ],
+        "ignore_files": [],
+        "ignore_tools": [],
+        "allowlist_patterns": [],
+    }
     profile["_comment_secret_redaction"] = (
         "Smoke-only: sanitize sensitive tool output; this is not unmodified @strict."
     )

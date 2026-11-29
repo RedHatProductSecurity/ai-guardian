@@ -714,6 +714,16 @@
     "_comment_tokens": "Each token needs 'value' (exact) OR 'pattern' (regex), plus optional 'description'."
   },
 
+  "topic_blocking": {
+    "_comment": "Optional denied-topic scanner. Disabled by default; no built-in topics are active. allowlist_patterns are explicit exceptions.",
+    "enabled": false,
+    "action": "block",
+    "topics": [],
+    "ignore_files": [],
+    "ignore_tools": [],
+    "allowlist_patterns": []
+  },
+
   "exfil_detection": {
     "_comment": "Exfiltration behavior detection (NEW in v1.14.0, Issue #1393). Detects bash commands that steal credentials.",
     "_comment2": "Patterns: curl/wget with token vars, base64 encoding of secrets, SSH key theft, cloud credential exfil, env dumping.",

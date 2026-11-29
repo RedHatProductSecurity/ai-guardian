@@ -81,6 +81,7 @@ class ViolationType(str, Enum):
     OFFENSIVE_LANGUAGE = "offensive_language"
     CANARY_DETECTED = "canary_detected"
     EXFIL_DETECTION = "exfil_detection"
+    TOPIC_BLOCKED = "topic_blocked"
 
 
 class HookEvent(str, Enum):
@@ -532,6 +533,11 @@ VIOLATION_FILTER_TYPES = [
         "exfil_detection",
         "Bash command blocked due to credential exfiltration behavior",
     ),
+    (
+        "Topic Blocked",
+        "topic_blocked",
+        "Configured sensitive topic detected in prompt or tool content",
+    ),
 ]
 
 ALL_VIOLATION_TYPES = tuple(v.value for v in ViolationType)
@@ -601,6 +607,7 @@ RULE_ID_TO_CONFIG_SECTION = {
     "OFFENSIVE-001": "scan_offensive",
     "EXFIL-001": "exfil_detection",
     "CANARY-001": "canary_detection",
+    "TOPIC-001": "topic_blocking",
 }
 
 SLUG_TO_CONFIG_SECTION = {
@@ -620,6 +627,7 @@ SLUG_TO_CONFIG_SECTION = {
     "/code-security": "code_scanning",
     "/offensive-language": "scan_offensive",
     "/canary-detection": "canary_detection",
+    "/topic-blocking": "topic_blocking",
     "/exfil-detection": "exfil_detection",
     "/annotations": "annotations",
     "/permission-rules": "permissions",

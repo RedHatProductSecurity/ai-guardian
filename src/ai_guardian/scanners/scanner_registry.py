@@ -26,6 +26,7 @@ class ScannerName(str, enum.Enum):
     SUPPLY_CHAIN = "supply_chain"
     OFFENSIVE_LANGUAGE = "offensive_language"
     CANARY_DETECTION = "canary_detection"
+    TOPIC_BLOCKING = "topic_blocking"
     CONFIG_FILE = "config_file"
     SECRET = "secret"
     PASSWORD_LIKELIHOOD = "password_likelihood"
@@ -148,6 +149,7 @@ def _build_default_registry() -> ScannerRegistry:
         run_prompt_injection_scan,
         run_secret_scan,
         run_supply_chain_scan,
+        run_topic_blocking_scan,
     )
 
     from ai_guardian.scanners.password_likelihood import run_password_likelihood_scan
@@ -380,6 +382,21 @@ def _build_default_registry() -> ScannerRegistry:
                     " This may indicate data exfiltration. Check your"
                     " canary_detection.tokens config."
                 ),
+            },
+        )
+    )
+
+    registry.register(
+        ScannerEntry(
+            name=ScannerName.TOPIC_BLOCKING,
+            run_fn=run_topic_blocking_scan,
+            violation_type=ViolationType.TOPIC_BLOCKED,
+            hook_events=CONTENT_EVENTS | {HookEvent.POST_TOOL_USE},
+            order=55,
+            config_section="topic_blocking",
+            violation_suggestion={
+                "action": "review_sensitive_topic",
+                "note": "Review the configured topic rule or use an approved exception.",
             },
         )
     )

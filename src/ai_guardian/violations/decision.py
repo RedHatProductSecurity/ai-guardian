@@ -94,6 +94,7 @@ _REASON_LABELS = {
     "offensive_language": "offensive language detected",
     "canary_detected": "canary token detected",
     "exfil_detection": "exfiltration pattern detected",
+    "topic_blocked": "sensitive topic detected",
     "bash_exfil": "credential exfiltration detected",
 }
 

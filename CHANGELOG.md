@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Opt-in topic blocking scanner (#2172):** Add user-defined sensitive-topic
+  regex rules across prompt and tool-content hooks, with block, warn, log, and
+  ask actions plus Web Console configuration. No topics or activation are
+  provided by default.
 - **Headless daemon target service (#2641):** Provide a display-safe inventory,
   runtime capability checks, and explicit action routing for discovered daemon
   targets. The tray now uses the shared service; no broker listener or automatic

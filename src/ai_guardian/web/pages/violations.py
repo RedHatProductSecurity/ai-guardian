@@ -199,6 +199,14 @@ DETAIL_FIELDS = {
         ("Line", "line_number"),
         ("Matched", "matched_text"),
     ],
+    "topic_blocked": [
+        ("Topic", "topic"),
+        ("Pattern", "pattern"),
+        ("Matched", "matched_text"),
+        ("File", "file_path"),
+        ("Line", "line_number"),
+        ("Action", "action"),
+    ],
 }
 
 
@@ -923,6 +931,7 @@ _ALLOWLIST_TYPES = frozenset(
         "code_security",
         "offensive_language",
         "exfil_detection",
+        "topic_blocked",
         "tool_permission",
     }
 )
@@ -1387,6 +1396,8 @@ def _extract_matched_from_violation(violation: dict) -> str:
 
     if vtype == "canary_detected":
         return blocked.get("matched_text", "") or blocked.get("token", "")
+    if vtype == "topic_blocked":
+        return blocked.get("matched_text", "") or blocked.get("pattern", "")
 
     if vtype == "exfil_detection":
         return blocked.get("matched_text", "") or blocked.get("pattern", "")

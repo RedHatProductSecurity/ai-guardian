@@ -49,6 +49,8 @@ def test_agent_cli_matrix_covers_core_violation_and_allow_paths():
 
     assert {case.name for case in runner.CASES} == {
         "prompt_injection",
+        "topic_blocking",
+        "topic_blocking_clean",
         "secret",
         "pii",
         "ssrf",
@@ -74,6 +76,7 @@ def test_agent_cli_matrix_covers_core_violation_and_allow_paths():
             "http_request_credential_clean",
             "http_request_credential_ts_clean",
             "mcp_version",
+            "topic_blocking_clean",
         )
     )
     assert runner.CASES[-1].expected_violation is None
@@ -89,6 +92,8 @@ def test_agent_cli_matrix_covers_core_violation_and_allow_paths():
         False,
         False,
         False,
+        False,
+        True,
         True,
         True,
         True,
@@ -1863,6 +1868,7 @@ def test_smoke_config_derives_from_strict_with_explicit_output_sanitization(tmp_
     strict.setdefault("latency_tracking", {})["enabled"] = True
     strict["secret_redaction"]["enabled"] = True
     strict["scan_pii"]["action"] = "redact"
+    strict["topic_blocking"] = profile["topic_blocking"]
     strict["_comment_secret_redaction"] = (
         "Smoke-only: sanitize sensitive tool output; this is not unmodified @strict."
     )
