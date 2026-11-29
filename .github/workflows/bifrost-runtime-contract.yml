@@ -63,33 +63,33 @@ jobs:
               CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
                 go build -mod=readonly -trimpath -buildmode=plugin -o "$artifact" .
 
-              printf '%s\n' \
-                'module bifrost-plugin-loader' \
-                '' \
+              printf "%s\n" \
+                "module bifrost-plugin-loader" \
+                "" \
                 "go ${GO_VERSION}" \
-                '' \
-                'require github.com/maximhq/bifrost/core v1.16.0' \
+                "" \
+                "require github.com/maximhq/bifrost/core v1.16.0" \
                 > /tmp/bifrost-plugin-loader/go.mod
-              printf '%s\n' \
-                'package main' \
-                '' \
-                'import (' \
-                '  "fmt"' \
-                '  "os"' \
-                '  "plugin"' \
-                '' \
-                '  _ "github.com/maximhq/bifrost/core/schemas"' \
-                ')' \
-                '' \
-                'func main() {' \
-                '  if len(os.Args) != 2 { panic("usage: plugin-loader plugin.so") }' \
-                '  loaded, err := plugin.Open(os.Args[1])' \
-                '  if err != nil { panic(err) }' \
-                '  name, err := loaded.Lookup("GetName")' \
-                '  if err != nil { panic(err) }' \
-                '  if name.(func() string)() != "ai-guardian-bifrost" { panic("unexpected plugin name") }' \
-                '  fmt.Println("Bifrost runtime plugin load successful")' \
-                '}' \
+              printf "%s\n" \
+                "package main" \
+                "" \
+                "import (" \
+                "  \"fmt\"" \
+                "  \"os\"" \
+                "  \"plugin\"" \
+                "" \
+                "  _ \"github.com/maximhq/bifrost/core/schemas\"" \
+                ")" \
+                "" \
+                "func main() {" \
+                "  if len(os.Args) != 2 { panic(\"usage: plugin-loader plugin.so\") }" \
+                "  loaded, err := plugin.Open(os.Args[1])" \
+                "  if err != nil { panic(err) }" \
+                "  name, err := loaded.Lookup(\"GetName\")" \
+                "  if err != nil { panic(err) }" \
+                "  if name.(func() string)() != \"ai-guardian-bifrost\" { panic(\"unexpected plugin name\") }" \
+                "  fmt.Println(\"Bifrost runtime plugin load successful\")" \
+                "}" \
                 > /tmp/bifrost-plugin-loader/main.go
               go work use /tmp/bifrost-plugin-loader
               (cd /tmp/bifrost-plugin-loader && go build -mod=readonly -trimpath -o plugin-loader .)
