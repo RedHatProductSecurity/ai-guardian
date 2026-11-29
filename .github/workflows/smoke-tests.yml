@@ -439,6 +439,7 @@ jobs:
           Path("/tmp/topic.txt").write_text("CI_DENIED_SUBJECT")
 
           from ai_guardian.hook_processing import process_hook_data
+          from ai_guardian.hook_events.scanners import run_topic_blocking_scan
 
           cases = [
               {
