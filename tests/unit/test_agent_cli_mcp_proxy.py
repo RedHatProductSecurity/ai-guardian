@@ -412,9 +412,11 @@ def test_install_proxy_targets_each_smoke_cli_managed_config(
         config_path = (
             home / ".claude.json"
             if cli == "claude"
-            else home / ".gemini" / "settings.json"
-            if cli == "gemini"
-            else home / ".omp" / "agent" / "mcp.json"
+            else (
+                home / ".gemini" / "settings.json"
+                if cli == "gemini"
+                else home / ".omp" / "agent" / "mcp.json"
+            )
         )
         config_path.parent.mkdir(parents=True, exist_ok=True)
         config_path.write_text(

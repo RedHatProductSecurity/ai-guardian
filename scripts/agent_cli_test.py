@@ -314,15 +314,10 @@ elif cli == 'omp':
         stderr=subprocess.PIPE,
         text=True,
     )
-    user_hook = d/'hooks'/'pre'/'ai-guardian.ts'
-    hook_source = user_hook.read_text(encoding='utf-8')
-    for home_dir in {Path.home(), Path('/sandbox'), Path('/root')}:
-        try:
-            hook = home_dir/'.omp'/'agent'/'extensions'/'ai-guardian'/'index.ts'
-            hook.parent.mkdir(parents=True, exist_ok=True)
-            hook.write_text(hook_source, encoding='utf-8')
-        except OSError:
-            pass
+    # Expose MCP function schemas to the deterministic mock, not bash-only commands.
+    (d/'config.yml').write_text(
+        'tools:\n  commands: false\nmcp:\n  evalNamespaces: false\n',
+        encoding='utf-8')
     # OMP reads custom OpenAI-compatible providers from its agent models file.
     # Keep the provider name aligned with build_agent_command's --provider value.
     (d/'models.yml').write_text(

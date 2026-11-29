@@ -496,9 +496,11 @@ def _install_proxy(cli: str, home: Path, pi_agent_dir: Optional[Path]) -> int:
             config_path = (
                 home / ".claude.json"
                 if cli == "claude"
-                else home / ".gemini" / "settings.json"
-                if cli == "gemini"
-                else home / ".omp" / "agent" / "mcp.json"
+                else (
+                    home / ".gemini" / "settings.json"
+                    if cli == "gemini"
+                    else home / ".omp" / "agent" / "mcp.json"
+                )
             )
             changed = _patch_json_config(config_path, cli, proxy_path)
         elif cli in {"opencode", "kilo"}:

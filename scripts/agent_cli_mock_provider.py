@@ -162,7 +162,8 @@ def sensitive_value(case: str) -> str:
     if case == "tool_output_secret":
         return "AKIA" + "SMOKETOOL" + "6Z8Q2R4"
     if case == "tool_output_pii":
-        return "4111" + "1" * 12
+        # Keep the output sentinel distinct from the prompt PII test fixture.
+        return "5555" + "5" * 8 + "4444"
     raise ValueError("not a sensitive-output case")
 
 

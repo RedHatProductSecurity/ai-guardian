@@ -49,11 +49,11 @@ function run(data: Record<string, unknown>, failClosed = false): GuardianResult 
     if (!raw.trim()) return { blocked: false };
     return parse(raw) || (failClosed ? { blocked: true, error: "Invalid ai-guardian response" } : { blocked: false });
   } catch (error) {
-    const failure = error as { stdout?: unknown; stderr?: unknown };
+    const failure = error as { stdout?: unknown };
     const parsed = parse(text(failure.stdout));
     if (parsed) return parsed;
     return failClosed
-      ? { blocked: true, error: text(failure.stderr) || "ai-guardian unavailable" }
+      ? { blocked: true, error: "ai-guardian unavailable" }
       : { blocked: false };
   }
 }
@@ -85,7 +85,24 @@ export default function ompGuardian(pi: ExtensionAPI) {
     }
     const message = result.error || "Blocked by ai-guardian";
     if (ctx.hasUI) ctx.ui.notify(message, "error");
+    else console.error(message);
     return { handled: true };
+  });
+
+  // OMP 19.3 print mode bypasses `input`; gate primary agent dispatch as well.
+  pi.on("before_agent_start", (event, ctx) => {
+    if (event.reason === "revive") return undefined;
+    const result = run(data(ctx, "UserPromptSubmit", { prompt: event.prompt }), true);
+    if (!result.blocked) {
+      notifyWarning(ctx, result);
+      return undefined;
+    }
+    // Abort cancels prompt setup synchronously. Awaiting its teardown can deadlock.
+    ctx.abort();
+    const message = result.error || "Blocked by ai-guardian";
+    if (ctx.hasUI) ctx.ui.notify(message, "error");
+    else console.error(message);
+    return undefined;
   });
 
   pi.on("tool_call", (event, ctx) => {
@@ -115,10 +132,10 @@ export default function ompGuardian(pi: ExtensionAPI) {
     }), true);
     if (result.blocked) {
       if (ctx.hasUI) ctx.ui.notify(result.error || "Output blocked by ai-guardian", "error");
-      return { content: [{ type: "text", text: result.error || "Output blocked by ai-guardian" }], isError: true };
+      return { content: [{ type: "text", text: result.error || "Output blocked by ai-guardian" }], details: {}, isError: true };
     }
     notifyWarning(ctx, result);
-    if (result.updatedOutput !== undefined) return { content: [{ type: "text", text: outputText(result.updatedOutput) }] };
+    if (result.updatedOutput !== undefined) return { content: [{ type: "text", text: outputText(result.updatedOutput) }], details: {} };
     return undefined;
   });
 

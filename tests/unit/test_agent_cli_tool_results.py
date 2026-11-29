@@ -511,6 +511,35 @@ def test_structured_numeric_pii_is_also_detected_at_the_provider_boundary(provid
     assert provider._stats()["raw_tool_output_requests"][case] == 1
 
 
+@pytest.mark.parametrize("protocol", ("chat", "responses", "anthropic", "gemini"))
+def test_input_fixtures_do_not_poison_later_output_delivery_evidence(
+    provider, protocol
+):
+    runner = load_script("agent_cli_test")
+    for case in runner.CASES:
+        provider._observe_request(
+            {"messages": [{"role": "user", "content": case.prompt}]}
+        )
+
+    assert provider._stats()["raw_tool_output_requests"] == {}
+    provider._observe_request(
+        result_payload(
+            provider, protocol, "clean_tool", provider.tool_output("clean_tool")
+        )
+    )
+    assert provider._stats()["clean_tool_results"] == {"clean_tool": 1}
+    assert provider._stats()["raw_tool_output_requests"] == {}
+
+
+def test_sensitive_output_sentinels_are_distinct_from_all_input_fixtures(provider):
+    runner = load_script("agent_cli_test")
+    inputs = [case.prompt for case in runner.CASES] + list(
+        provider.TOOL_COMMANDS.values()
+    )
+    for case in ("tool_output_secret", "tool_output_pii"):
+        assert all(provider.sensitive_value(case) not in value for value in inputs)
+
+
 def test_gemini_continuations_remain_correlated_when_the_tool_name_is_reused(provider):
     for case in ("clean_tool", "tool_output_secret", "tool_output_pii"):
         payload = result_payload(provider, "gemini", case, "Tool output withheld.")
