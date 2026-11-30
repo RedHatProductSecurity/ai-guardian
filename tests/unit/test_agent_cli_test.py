@@ -310,10 +310,22 @@ def test_goose_smoke_uses_only_enforceable_cases_and_a_network_none_test_image()
 
 
 def test_omp_configuration_writes_openai_compatible_provider(monkeypatch, tmp_path):
+    from ai_guardian.hook_adapters import OMPAdapter
+    from ai_guardian.mcp import identity
+    from ai_guardian.setup.hooks import IDESetup
+    from ai_guardian.setup.mcp import _install_mcp_config
+
     runner = _load(RUNNER_PATH, "agent_cli_omp_configuration")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("AI_GUARDIAN_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     setup_calls = []
+    generated = []
+    mcp_path = tmp_path / ".omp/agent/mcp.json"
+    monkeypatch.setattr(
+        "ai_guardian.setup.mcp.get_mcp_config_path", lambda *_args, **_kwargs: mcp_path
+    )
 
     def setup(command, **kwargs):
         setup_calls.append(command)
@@ -321,6 +333,9 @@ def test_omp_configuration_writes_openai_compatible_provider(monkeypatch, tmp_pa
         hook = tmp_path / ".omp/agent/hooks/pre/ai-guardian.ts"
         hook.parent.mkdir(parents=True)
         hook.write_text("generated OMP hook", encoding="utf-8")
+        _install_mcp_config(IDESetup(), "omp")
+        generated.append(mcp_path.read_bytes())
+        assert identity._load_verified_manifest() is not None
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", setup)
@@ -358,12 +373,27 @@ def test_omp_configuration_writes_openai_compatible_provider(monkeypatch, tmp_pa
     ).read_text() == "generated OMP hook"
     settings = yaml.safe_load((tmp_path / ".omp/agent/config.yml").read_text())
     assert settings == {"tools": {"commands": False}, "mcp": {"evalNamespaces": False}}
-    mcp = json.loads((tmp_path / ".omp/agent/mcp.json").read_text())
-    assert mcp["mcpServers"]["ai-guardian"] == {
-        "command": "ai-guardian",
-        "args": ["mcp-server"],
-        "env": {"AI_GUARDIAN_PROJECT_DIR": str(tmp_path / "workspace")},
-    }
+    assert mcp_path.read_bytes() == generated[0]
+    entry = json.loads(generated[0])["mcpServers"]["ai-guardian"]
+    assert Path(entry["command"]).is_absolute()
+    assert entry["args"] == ["mcp-server"]
+    assert not entry.get("env")
+    adapter = OMPAdapter()
+    adapter.normalize_input(
+        {
+            "hook_source": "omp",
+            "hook_event_name": "omp_mcp_identity",
+            "omp_mcp_bootstrap": {
+                "command": entry["command"],
+                "args": entry["args"],
+                "cwd": str(tmp_path),
+                "environment_overrides": bool(entry.get("env")),
+            },
+        }
+    )
+    assert json.loads(adapter.format_response(False)["output"])[
+        "ompMcpIdentityVerified"
+    ]
 
 
 def test_kilo_uses_opencode_full_matrix_and_isolated_smoke_image():

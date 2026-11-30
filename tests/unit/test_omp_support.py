@@ -190,20 +190,12 @@ def test_omp_ambiguous_names_fail_closed_instead_of_changing_permission_semantic
 def test_omp_external_underscore_name_preserves_persisted_permission_matchers(mode):
     adapter = OMPAdapter()
     normalized = adapter.normalize_input(_mcp_hook("remote_tools", "fetch"))
+    rules = (
+        [{"matcher": "*", "mode": "allow", "patterns": ["*"]}] if mode == "deny" else []
+    )
+    rules.append({"matcher": "mcp__remote_tools__*", "mode": mode, "patterns": ["*"]})
     checker = ToolPolicyChecker(
-        config={
-            "permissions": {
-                "enabled": True,
-                "rules": [
-                    {"matcher": "*", "mode": "allow", "patterns": ["*"]},
-                    {
-                        "matcher": "mcp__remote_tools__*",
-                        "mode": mode,
-                        "patterns": ["*"],
-                    },
-                ],
-            }
-        }
+        config={"permissions": {"enabled": True, "rules": rules}}
     )
     allowed, _, _ = checker.check_tool_allowed(
         {"tool_name": normalized.tool_name, "tool_input": {}}
@@ -228,7 +220,9 @@ def _native_policy_hook(
 def test_omp_actual_registered_and_canonical_policy_spellings_preserve_rules(
     mode, spelling
 ):
-    rules = [{"matcher": "*", "mode": "allow", "patterns": ["*"]}]
+    rules = (
+        [{"matcher": "*", "mode": "allow", "patterns": ["*"]}] if mode == "deny" else []
+    )
     rules.append({"matcher": spelling, "mode": mode, "patterns": [spelling]})
     checker = ToolPolicyChecker(
         config={"permissions": {"enabled": True, "rules": rules}}
@@ -243,7 +237,7 @@ def test_omp_alias_rules_share_original_order_not_independent_allow_decisions(
     canonical_last,
 ):
     rules = [
-        {"matcher": "mcp__reports_*", "mode": "allow", "patterns": ["*"]},
+        {"matcher": "mcp__reports_search", "mode": "allow", "patterns": ["*"]},
         {"matcher": "mcp__reports__search", "mode": "deny", "patterns": ["*"]},
     ]
     if not canonical_last:
@@ -365,7 +359,7 @@ def test_omp_actual_setup_generated_mcp_config_passes_bootstrap(tmp_path, monkey
 
 
 @pytest.mark.parametrize(
-    "mutation", ("executable", "args", "env", "shadow", "manifest")
+    "mutation", ("executable", "relative", "args", "env", "shadow", "manifest")
 )
 def test_omp_dispatch_gate_rejects_untrusted_launch_before_ping(
     omp_identity, tmp_path, mutation
@@ -380,6 +374,8 @@ def test_omp_dispatch_gate_rejects_untrusted_launch_before_ping(
         binary = tmp_path / "impostor"
         binary.write_text("synthetic executable", encoding="utf-8")
         launch["command"] = str(binary)
+    elif mutation == "relative":
+        launch["command"] = "ai-guardian"
     elif mutation == "args":
         launch["args"] = ["-c", "print('synthetic')"]
     elif mutation == "env":
@@ -517,7 +513,7 @@ export const resolveMCPRequestDeadline = () => ({timeoutMs:100,resetTimeoutOnPro
     runner = tmp_path / "runner.mjs"
     runner.write_text(
         """import childProcess from 'node:child_process';
-import { syncBuiltinESMExports, registerHooks } from 'node:module';
+import { syncBuiltinESMExports } from 'node:module';
 const calls = [];
 const nativeEvents = [];
 const scenario = process.env.OMP_TEST_SCENARIO;
@@ -570,6 +566,7 @@ let nativeToolsWrites = 0;
 let lost;
 let emitStatus;
 if (process.env.OMP_TEST_NATIVE === 'true') {
+  const { registerHooks } = await import('node:module');
   registerHooks({resolve(specifier,ctx,next) {
     if (ctx.parentURL?.endsWith('/native-link.ts')) return {url:new URL('./native-stubs.mjs',import.meta.url).href,shortCircuit:true};
     return next(specifier,ctx);
@@ -651,6 +648,18 @@ console.log(JSON.stringify({ calls, notifications, aborts: generation, nativeToo
                 pytest.skip(
                     "Pinned OMP source needed; set OMP_NATIVE_SOURCE to package directory"
                 )
+            if subprocess.run(
+                [
+                    node,
+                    "--input-type=module",
+                    "-e",
+                    "import * as nativeModule from 'node:module'; "
+                    "process.exit(typeof nativeModule.registerHooks === 'function' ? 0 : 1);",
+                ],
+                capture_output=True,
+                timeout=10,
+            ).returncode:
+                pytest.skip("Node.js module.registerHooks is required for native tests")
             assert (
                 json.loads((native_source.parents[2] / "package.json").read_text())[
                     "version"
@@ -680,6 +689,29 @@ console.log(JSON.stringify({ calls, notifications, aborts: generation, nativeToo
         return json.loads(completed.stdout), completed.stderr
 
     return invoke
+
+
+def test_omp_runtime_only_requires_register_hooks_for_native(
+    tmp_path, monkeypatch, request
+):
+    native_root = tmp_path / "native-source"
+    (native_root / "src" / "mcp").mkdir(parents=True)
+    (native_root / "src" / "mcp" / "link.ts").write_text("", encoding="utf-8")
+    (native_root / "package.json").write_text('{"version":"19.3.0"}', encoding="utf-8")
+    monkeypatch.setenv("OMP_NATIVE_SOURCE", str(native_root))
+    runtime = request.getfixturevalue("omp_runtime")
+    run = subprocess.run
+
+    def without_register_hooks(command, *args, **kwargs):
+        if "registerHooks" in command[-1]:
+            return subprocess.CompletedProcess(command, 1, "", "")
+        return run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", without_register_hooks)
+    result, _ = runtime("allow")
+    assert result["providerRequests"] == 1
+    with pytest.raises(pytest.skip.Exception, match="registerHooks"):
+        runtime("native-clean", native=True)
 
 
 @pytest.mark.parametrize(

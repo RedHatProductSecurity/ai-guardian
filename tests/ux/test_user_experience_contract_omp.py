@@ -288,10 +288,11 @@ def test_omp_existing_registered_name_permissions_apply_to_real_native_call(
     isolated_omp_config, mode, monkeypatch
 ):
     """USER EXPERIENCE: Saved mcp__reports_search permissions survive routing."""
-    isolated_omp_config["permissions"]["rules"] = [
-        {"matcher": "*", "mode": "allow", "patterns": ["*"]},
-        {"matcher": "mcp__reports_search", "mode": mode, "patterns": ["*"]},
-    ]
+    rules = (
+        [{"matcher": "*", "mode": "allow", "patterns": ["*"]}] if mode == "deny" else []
+    )
+    rules.append({"matcher": "mcp__reports_search", "mode": mode, "patterns": ["*"]})
+    isolated_omp_config["permissions"]["rules"] = rules
     monkeypatch.setattr(
         "ai_guardian.hook_processing.ToolPolicyChecker",
         lambda **kwargs: ToolPolicyChecker(config=isolated_omp_config, **kwargs),

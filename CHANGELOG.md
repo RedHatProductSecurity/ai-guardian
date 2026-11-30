@@ -45,8 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paused and retain native registered-name permission rules. Invalidate stale
   client-link dispatch approvals after reconnects; dispatch-time hook checks do
   not claim to sandbox earlier native MCP discovery or process startup. The OMP
-  readiness witness observes native calls without replacing the authenticated
-  Guardian launch command with a proxy.
+  readiness witness observes native calls while preserving the setup-generated
+  signed launch descriptor, without proxy, relative-command, or environment
+  rewrites.
 - **Topic blocking enforcement and settings:** Scan real PostToolUse results,
   initialize daemon/project routing before loading settings, and show missing
   opt-in configuration as disabled in feature summaries. Select the strongest

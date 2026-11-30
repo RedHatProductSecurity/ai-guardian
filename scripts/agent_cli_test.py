@@ -332,15 +332,8 @@ elif cli == 'omp':
         '        contextWindow: 8192\n'
         '        maxTokens: 1024\n',
         encoding='utf-8')
-    (d/'mcp.json').write_text(json.dumps({
-        'mcpServers': {
-            'ai-guardian': {
-                'command': 'ai-guardian',
-                'args': ['mcp-server'],
-                'env': {'AI_GUARDIAN_PROJECT_DIR': workspace},
-            }
-        }
-    }), encoding='utf-8')
+    # Preserve setup's authenticated absolute command/argv/environment. Native
+    # OMP already supplies workspace as cwd; a custom launch override is not needed.
 elif cli == 'gemini':
     path=Path.home()/'.gemini'/'settings.json'
     path.parent.mkdir(parents=True, exist_ok=True); cfg={}
