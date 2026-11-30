@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,22 @@ def test_test_workflow_keeps_coverage_on_the_pinned_linux_matrix():
     assert "matrix.os == 'ubuntu-26.04'" in workflow
     assert "matrix.os == 'ubuntu-latest'" not in workflow
     assert "pytest tests/ -v" in workflow
+
+
+def test_test_matrix_installs_declared_development_dependencies():
+    """Build-backend tests need dev dependencies outside isolated build environments."""
+    workflow = yaml.safe_load((WORKFLOW_DIR / "test.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["test"]["steps"]
+    install = next(
+        step["run"]
+        for step in steps
+        if step.get("name") == "Install dependencies and scanners"
+    )
+    commands = [shlex.split(line) for line in install.splitlines()]
+    assert any(
+        "pip" in command and "install" in command and ".[dev]" in command
+        for command in commands
+    ), "The shared Linux/Windows test job must install the project's dev extra"
 
 
 def test_supported_python_matrix_starts_at_310():
