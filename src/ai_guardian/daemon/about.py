@@ -4,6 +4,8 @@ import platform
 import socket
 import sys
 
+from ai_guardian.build_info import build_info_lines, get_build_info
+
 PROJECT_URL = "https://github.com/RedHatProductSecurity/ai-guardian"
 AUTHOR_NAME = "Dominique Vernier"
 AUTHOR_HANDLE = "ITDoVe"
@@ -73,6 +75,7 @@ def get_about_info() -> dict:
 
     return {
         "version": __version__,
+        **get_build_info(__version__),
         "name": name or "ai-guardian",
         "hostname": hostname,
         "python": py_ver,
@@ -89,6 +92,7 @@ def get_about_info() -> dict:
 def format_about_text(info: dict) -> str:
     """Format an about info dict into display text."""
     lines = [f"AI Guardian v{info.get('version', 'unknown')}"]
+    lines.extend(build_info_lines(info.get("version", "unknown"), info))
     lines.append(f"Author: {info.get('author') or AUTHOR_NAME} ({AUTHOR_HANDLE})")
 
     name = info.get("name")

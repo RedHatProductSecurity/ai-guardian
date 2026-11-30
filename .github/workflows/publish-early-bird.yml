@@ -31,7 +31,10 @@ jobs:
           SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "SOURCE_SHA must be a full lowercase 40-character commit SHA" >&2
+            exit 1
+          fi
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
@@ -132,6 +135,9 @@ jobs:
 
       - name: Build in an isolated tree
         env:
+          AI_GUARDIAN_BUILD_OWNER: ${{ github.repository_owner }}
+          AI_GUARDIAN_BUILD_BRANCH: main
+          AI_GUARDIAN_BUILD_COMMIT: ${{ needs.resolve-source.outputs.source_sha }}
           EARLY_BIRD_VERSION: ${{ steps.version.outputs.version }}
         run: |
           BUILD_PARENT="$(mktemp -d)"

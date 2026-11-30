@@ -99,6 +99,42 @@ def test_main_push_wheel_build_no_longer_publishes_an_unqualified_rc():
     assert "softprops/action-gh-release" not in workflow_text
 
 
+@pytest.mark.parametrize(
+    ("path", "job", "step_name"),
+    [
+        (BUILD_WHEEL, "build", "Build wheel with version suffix"),
+        (WORKFLOW, "promote", "Build candidate wheel"),
+        (
+            ROOT / ".github/workflows/publish-early-bird.yml",
+            "publish",
+            "Build in an isolated tree",
+        ),
+    ],
+)
+def test_development_builds_supply_source_context_even_when_detached(
+    path, job, step_name
+):
+    definition = _workflow(path)["jobs"][job]
+    steps = definition["steps"]
+    env = next(step for step in steps if step.get("name") == step_name)["env"]
+    assert "github.repository_owner" in env["AI_GUARDIAN_BUILD_OWNER"]
+    assert env["AI_GUARDIAN_BUILD_BRANCH"]
+    if path.name in {"nightly-release-candidate.yml", "publish-early-bird.yml"}:
+        selected_source = "${{ needs.resolve-source.outputs.source_sha }}"
+        assert definition["env"]["SOURCE_SHA"] == selected_source
+        assert env["AI_GUARDIAN_BUILD_BRANCH"] == "main"
+        assert env["AI_GUARDIAN_BUILD_COMMIT"] == selected_source
+
+
+def test_readiness_verifies_first_version_line_and_about_metadata_parity():
+    steps = _workflow(READINESS)["jobs"]["fresh-install"]["steps"]
+    script = next(step for step in steps if step.get("name") == "Verify version")["run"]
+    assert "is_development_version(__version__)" in script
+    assert "build_info_lines(__version__, info)" in script
+    assert 'info.get("wheel_filename", "").endswith(".whl")' in script
+    assert "format_about_text(about)" in script
+
+
 def _assert_selected_source_graph(workflow, selected_sha, caller_sha, visited):
     expressions = {
         "${{ inputs.source_ref || github.sha }}": selected_sha or caller_sha,
@@ -235,6 +271,11 @@ def test_early_bird_source_gate_only_outputs_the_exact_checkout(
         assert output.read_text() == f"source_sha={source_sha}\n"
     else:
         assert not output.exists()
+        if len(source_sha) != 40 or source_sha != source_sha.lower():
+            assert (
+                "SOURCE_SHA must be a full lowercase 40-character commit SHA"
+                in result.stderr
+            )
 
 
 @pytest.mark.skipif(

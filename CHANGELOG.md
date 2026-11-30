@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Development build identity (#2916):** Capture sanitized source owner, branch,
+  commit, and wheel basename during packaging. Show optional details on separate
+  lines in `--version`, tray/About, remote About responses, and Web Console About
+  for development versions only; stable releases and the first CLI line remain
+  unchanged. Preserve source provenance through sdists and keep long About text
+  scrollable on small displays.
 - **Opt-in topic blocking scanner (#2172):** Add user-defined sensitive-topic
   regex rules across prompt and tool-content hooks, with block, warn, log, and
   ask actions plus Web Console configuration. No topics or activation are

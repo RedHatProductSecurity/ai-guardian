@@ -120,7 +120,7 @@ if ($Version) {
 & $Python -m pip install --quiet $Pkg
 if ($LASTEXITCODE -ne 0) { Err "pip install failed" }
 
-$AgVersion = & $Python -m ai_guardian --version 2>&1 | ForEach-Object { ($_ -split ' ')[-1] }
+$AgVersion = & $Python -m ai_guardian --version 2>&1 | Select-Object -First 1 | ForEach-Object { ($_ -split ' ')[-1] }
 Ok "ai-guardian $AgVersion installed"
 
 # --- Step 3b: Verify tkinter (optional) ---

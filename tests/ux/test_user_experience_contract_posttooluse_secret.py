@@ -15,6 +15,7 @@ import json
 from io import StringIO
 from unittest import TestCase
 from unittest.mock import patch
+from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 
@@ -116,11 +117,24 @@ def test_fetched_response_history_has_private_safe_source(
         lambda *_a, **_k: (True, None, tool_name),
     )
     source_url = "https://example.test/docs/page"
+    source_parts = urlsplit(source_url)
     request_url = (
-        "https://user:private-userinfo@example.test/docs/page?key=private-query#private-fragment"
+        urlunsplit(
+            source_parts._replace(
+                netloc="user:private-userinfo@" + source_parts.netloc,
+                query="key=private-query",
+                fragment="private-fragment",
+            )
+        )
         if safe_location
         else source_url + "/password/private-path"
     )
+    if safe_location:
+        request_parts = urlsplit(request_url)
+        assert request_parts.username == "user"
+        assert request_parts.password == "private-userinfo"
+        assert request_parts.query == "key=private-query"
+        assert request_parts.fragment == "private-fragment"
     shared = {
         "hook_source": "opencode",
         "opencode_version": "2.0.24",

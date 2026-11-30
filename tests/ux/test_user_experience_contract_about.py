@@ -21,7 +21,14 @@ Manual desktop verification:
    Record distro/version, preferred UI, provider/process, time to transition and
    a redacted screen recording if an immediate appearance flash remains.
 7. Web Console → About shows Author: Dominique Vernier (ITDoVe) in the Project
-   card, opening https://github.com/itdove in a new tab only when selected.
+    card, opening https://github.com/itdove in a new tab only when selected.
+8. Install a development wheel, then check --version, local/remote tray About,
+   and Web Console About. Source owner/branch/commit and the wheel basename appear
+   separately; the first CLI line and compact tray menu label stay unchanged.
+   Editable installs have no wheel line; older daemons omit unavailable metadata.
+9. Use long branch/wheel identifiers on a small/scaled display. Tk wraps and
+   scrolls all details while OK stays reachable; the browser wraps long words.
+   Repeat with a stable release: no source or wheel lines may appear.
 """
 
 import subprocess
@@ -89,6 +96,58 @@ def test_about_shows_author_and_profile_without_automatically_opening_it(
         ("(ITDoVe)", "https://github.com/itdove"),
     )
     browser.assert_not_called()
+
+
+@pytest.mark.parametrize("remote", [False, True])
+@pytest.mark.parametrize("per_daemon", [False, True])
+@pytest.mark.parametrize("version", ["1.24.0-dev", "1.24.0"])
+@pytest.mark.parametrize("has_wheel", [False, True])
+def test_build_identity_is_dev_only_in_local_and_remote_about(
+    monkeypatch, remote, per_daemon, version, has_wheel
+):
+    """USER EXPERIENCE: About identifies dev builds without changing release views."""
+    target = SimpleNamespace(
+        name="example-daemon", runtime="container" if remote else "local"
+    )
+    info = {
+        "version": version,
+        "source_owner": "example-org",
+        "source_branch": "feature/build-info",
+        "source_commit": "0123456789ab",
+    }
+    wheel = "ai_guardian-1.24.0.dev0-py3-none-any.whl"
+    if has_wheel:
+        info["wheel_filename"] = wheel
+    client = Mock()
+    client.get_about.return_value = info
+    tray = SimpleNamespace(
+        _targets=[target],
+        _multi_client=client,
+        _daemon_about_cache={},
+        _is_multi_daemon=lambda: False,
+    )
+    builder = menu_builder.TrayMenuBuilder(tray)
+    monkeypatch.setattr(builder, "_capture_tray_screen_bounds", lambda icon: None)
+    monkeypatch.setattr("ai_guardian.daemon.about.get_about_info", lambda: info)
+    dialog = Mock(return_value=True)
+    monkeypatch.setattr(plugins, "show_dialog", dialog)
+    thread = Mock()
+    monkeypatch.setattr(menu_builder.threading, "Thread", thread)
+    action = builder._on_daemon_about(0) if per_daemon else builder._on_about
+
+    action(None, None)
+    thread.call_args.kwargs["target"]()
+
+    dialog.assert_called_once()
+    lines = dialog.call_args.args[1].splitlines()
+    assert lines[0] == f"AI Guardian v{version}"
+    if version.endswith("-dev"):
+        assert "Source owner: example-org" in lines
+        assert "Source branch: feature/build-info" in lines
+        assert "Source commit: 0123456789ab" in lines
+        assert (f"Wheel: {wheel}" in lines) is has_wheel
+    else:
+        assert not any(line.startswith(("Source ", "Wheel:")) for line in lines)
 
 
 @pytest.mark.parametrize("provider", ["zenity", "kdialog"])
@@ -200,8 +259,10 @@ def test_about_stays_visible_when_the_window_manager_releases_the_raising_hint(
     root.focus_force.side_effect = focus_force
     root.attributes.side_effect = attributes
     root.mainloop.side_effect = mainloop
-    ttk = SimpleNamespace(Frame=Mock(), Label=Mock(), Button=Mock())
-    tk = SimpleNamespace(Tk=Mock(return_value=root), ttk=ttk, TclError=RuntimeError)
+    ttk = SimpleNamespace(Frame=Mock(), Label=Mock(), Button=Mock(), Scrollbar=Mock())
+    tk = SimpleNamespace(
+        Tk=Mock(return_value=root), Canvas=Mock(), ttk=ttk, TclError=RuntimeError
+    )
     monkeypatch.setitem(sys.modules, "tkinter", tk)
     monkeypatch.setitem(sys.modules, "tkinter.ttk", ttk)
     monkeypatch.setattr("ai_guardian.ui.display._ensure_tcl_library", lambda: None)

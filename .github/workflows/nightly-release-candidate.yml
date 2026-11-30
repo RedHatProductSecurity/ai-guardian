@@ -101,6 +101,10 @@ jobs:
           python "$RUNNER_TEMP/nightly_rc.py" check --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA"
       - name: Build candidate wheel
         if: steps.candidate.outputs.reuse == 'false'
+        env:
+          AI_GUARDIAN_BUILD_OWNER: ${{ github.repository_owner }}
+          AI_GUARDIAN_BUILD_BRANCH: main
+          AI_GUARDIAN_BUILD_COMMIT: ${{ needs.resolve-source.outputs.source_sha }}
         run: |
           set -euo pipefail
           VERSION_SUFFIX="+nightly.${SOURCE_SHA:0:12}"

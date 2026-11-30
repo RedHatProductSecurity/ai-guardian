@@ -1172,6 +1172,22 @@ class TestGetPlugins:
 class TestGetAbout:
     """Tests for get_about() routing (issue #766)."""
 
+    @mock.patch.object(MultiDaemonClient, "_rest_request")
+    def test_remote_about_preserves_optional_development_fields(self, mock_rest):
+        info = {
+            "version": "1.24.0-dev",
+            "source_owner": "example-org",
+            "source_branch": "feature/build-info",
+            "source_commit": "0123456789ab",
+            "wheel_filename": "ai_guardian-1.24.0.dev0-py3-none-any.whl",
+        }
+        mock_rest.return_value = info
+        target = DaemonTarget(
+            name="example-daemon", runtime="manual", host="127.0.0.1", port=63152
+        )
+        assert MultiDaemonClient().get_about(target) == info
+        mock_rest.assert_called_once_with(target, "GET", "/api/about")
+
     @mock.patch.object(MultiDaemonClient, "_local_about")
     def test_local_target_calls_local_about(self, mock_local):
         mock_local.return_value = {"version": "1.9.0", "python": "3.12.11"}

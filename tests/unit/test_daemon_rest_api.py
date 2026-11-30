@@ -248,6 +248,22 @@ class TestRestAPIEndpoints:
         assert data["author"] == "Dominique Vernier"
         assert data["author_url"] == "https://github.com/itdove"
 
+    def test_about_endpoint_preserves_optional_build_fields(self, rest_api):
+        _api, port, _state = rest_api
+        source = {
+            "source_owner": "example-org",
+            "source_branch": "feature/build-info",
+            "source_commit": "0123456789ab",
+            "wheel_filename": "ai_guardian-1.24.0.dev0-py3-none-any.whl",
+        }
+        with (
+            mock.patch("ai_guardian.__version__", "1.24.0-dev"),
+            mock.patch("ai_guardian.daemon.about.get_build_info", return_value=source),
+        ):
+            with urlopen(f"http://127.0.0.1:{port}/api/about", timeout=5) as resp:
+                data = json.loads(resp.read())
+        assert {key: data[key] for key in source} == source
+
     def test_post_pause(self, rest_api):
         api, port, state = rest_api
         url = f"http://127.0.0.1:{port}/api/pause"

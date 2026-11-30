@@ -6,6 +6,7 @@ import sys
 from nicegui import run, ui
 
 from ai_guardian import __version__
+from ai_guardian.build_info import BUILD_INFO_LABELS, get_build_info
 from ai_guardian.daemon.about import AUTHOR_HANDLE, AUTHOR_NAME, AUTHOR_URL
 from ai_guardian.web.components.header import create_header, create_sidebar
 
@@ -22,6 +23,10 @@ def create_about_page(service, daemon_name: str):
         with ui.card().classes("w-full"):
             ui.label("AI Guardian").classes("text-lg font-bold")
             _info_row("Version", f"v{__version__}")
+            build_info = get_build_info(__version__)
+            for key, label in BUILD_INFO_LABELS:
+                if value := build_info.get(key):
+                    _info_row(label, value)
             _info_row(
                 "Python",
                 f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
@@ -72,6 +77,6 @@ def create_about_page(service, daemon_name: str):
 
 def _info_row(label: str, value: str):
     """Render a label-value row."""
-    with ui.row().classes("items-center gap-2"):
-        ui.label(f"{label}:").classes("text-sm text-grey-6 w-32")
-        ui.label(value).classes("text-sm")
+    with ui.row().classes("items-start gap-2 w-full"):
+        ui.label(f"{label}:").classes("text-sm text-grey-6 w-32 shrink-0")
+        ui.label(value).classes("text-sm min-w-0 flex-1 break-all")

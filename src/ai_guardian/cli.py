@@ -47,6 +47,18 @@ from ai_guardian.sandbox import SUPPORTED_RUNTIMES, handle_sandbox_command
 logger = logging.getLogger(__name__)
 
 
+class _VersionAction(argparse.Action):
+    """Preserve the first version line and do not reflow build metadata."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        from ai_guardian.build_info import build_info_lines, get_build_info
+
+        lines = [f"ai-guardian {__version__}"]
+        lines.extend(build_info_lines(__version__, get_build_info(__version__)))
+        print("\n".join(lines))
+        parser.exit()
+
+
 def _is_stop_requested():
     """Check if daemon was explicitly stopped and should not be auto-started.
 
@@ -397,8 +409,10 @@ def main():
         parser.add_argument(
             "--version",
             "-v",
-            action="version",
-            version=f"ai-guardian {__version__}",
+            action=_VersionAction,
+            nargs=0,
+            default=argparse.SUPPRESS,
+            help="show program's version number and exit",
         )
         parser.add_argument(
             "--ide",

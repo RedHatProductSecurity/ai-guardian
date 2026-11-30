@@ -60,6 +60,9 @@ jobs:
           echo "RC_TAG=rc-${BASE_VERSION}-${TAG_LABEL}" >> $GITHUB_ENV
 
       - name: Build wheel with version suffix
+        env:
+          AI_GUARDIAN_BUILD_OWNER: ${{ github.event.pull_request.head.repo.owner.login || github.repository_owner }}
+          AI_GUARDIAN_BUILD_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           pip install build
           python -c "

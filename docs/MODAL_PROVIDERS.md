@@ -49,7 +49,7 @@ controls.
 | Modal family / entry point | macOS | Linux | Windows |
 |---|---|---|---|
 | Plain messages, health/results, plugin modal output: `plugins.show_dialog` | N AppleScript → T → G | N desktop-ordered zenity/kdialog → T → G | N PowerShell WinForms MessageBox → T → G |
-| Linked About/message | T → G; N lacks explicit link controls | T → G; same exception | T → G; same exception |
+| Linked About/message (wrapped, scrollable content; reserved OK) | T → G; N lacks explicit link controls | T → G; same exception | T → G; same exception |
 | Proactive action/upgrade/snooze: `ProactivePromptDialog.show` | N JXA/Cocoa NSAlert/accessory controls → T → G | N zenity question/extra buttons or kdialog menu → T → G | T → G; no complete native action/snooze implementation |
 | Structured setup/profile/per-IDE choices and later/snooze | N JXA/Cocoa checkbox pairs/profile popup → T → G | T → G; native tools do not implement the complete setup form | T → G; same capability restriction |
 | Ask/security decision: CLI `prompt --mode ask` | T → G; native simple prompts lack full decision/edit controls | T → G | T → G |
@@ -317,6 +317,14 @@ Run on macOS, native Windows, GNOME/zenity and KDE/kdialog, with X11 and Wayland
 where available. Use benign test messages, disposable sandboxes and no live support
 upload. Record OS/desktop, display server, preference, toolkit process, captured
 monitor, result and sanitized screenshots/timing for each matrix row.
+
+For development-build About, verify source owner/branch/commit and the optional
+wheel basename appear on separate lines in local and remote dialogs. Use long
+branch and wheel identifiers on a small/scaled display: the Tk body must wrap
+and scroll while OK remains visible, and the browser must wrap unbroken names.
+Repeat with an editable install, an older daemon without metadata, and a stable
+release; no wheel name should be invented and stable releases must show no build
+identifiers. The compact tray menu item must not gain source or wheel text.
 
 1. In automatic mode exercise plain and linked messages, actions, setup/profile
    controls, both snooze steps, parameter/target forms, host-path Browse, ask, and

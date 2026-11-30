@@ -14,7 +14,11 @@ import subprocess
 import sys
 from functools import partial
 from typing import Callable, Optional
-from ai_guardian.ui.monitor import screen_payload, prepare_tk_display
+from ai_guardian.ui.monitor import (
+    screen_payload,
+    prepare_tk_display,
+    tk_scrollable_content,
+)
 
 from ai_guardian.tray.sandbox_dialog import (
     ScreenBounds,
@@ -115,17 +119,13 @@ def _show_tkinter_message(
     height = max(260, min(640, 100 + 22 * len(message.splitlines()))) if links else 260
     root.geometry(f"560x{height}")
     _place_window_on_screen(root, screen_bounds, 560, height)
-    root.minsize(420, 180)
+    root.minsize(320, 180)
     root.columnconfigure(0, weight=1)
     root.rowconfigure(0, weight=1)
 
-    frame = ttk.Frame(root, padding=16)
-    frame.grid(row=0, column=0, sticky="nsew")
-    frame.columnconfigure(0, weight=1)
-    frame.rowconfigure(0, weight=1)
-    content = ttk.Frame(frame)
-    content.grid(row=0, column=0, sticky="w", pady=(0, 18))
+    content, footer = tk_scrollable_content(root, fit_width=True)
     content.columnconfigure(0, weight=1)
+    footer.columnconfigure(0, weight=1)
 
     def open_link(url, _event=None):
         import webbrowser
@@ -134,7 +134,12 @@ def _show_tkinter_message(
 
     for row, line in enumerate(message.splitlines() if links else [message]):
         label = ttk.Label(content, text=line, justify="left", wraplength=510)
-        label.grid(row=row, column=0, sticky="w")
+        label.grid(row=row, column=0, sticky="ew")
+
+        def wrap(event, widget=label):
+            widget.configure(wraplength=max(1, event.width - 8))
+
+        label.bind("<Configure>", wrap)
         url = next((url for anchor, url in links if anchor and anchor in line), None)
         if url:
             label.configure(foreground="#2563eb", cursor="hand2", takefocus=True)
@@ -144,7 +149,7 @@ def _show_tkinter_message(
     def close() -> None:
         root.destroy()
 
-    ttk.Button(frame, text="OK", command=close).grid(row=1, column=0, sticky="e")
+    ttk.Button(footer, text="OK", command=close).grid(row=0, column=0, sticky="e")
     root.protocol("WM_DELETE_WINDOW", close)
     root.bind("<Escape>", lambda _event: close())
 
@@ -207,11 +212,11 @@ def _show_nicegui_message(title, message, *, links=(), screen_bounds=None) -> bo
 
     @ui.page("/")
     def page():
-        with ui.card().classes("mx-auto mt-8 max-w-3xl"):
+        with ui.card().classes("mx-auto mt-8 w-full max-w-3xl min-w-0"):
             ui.label(title).classes("text-xl font-bold")
             for line in message.splitlines():
                 if not any(anchor and anchor in line for anchor, _url in links):
-                    ui.label(line).classes("whitespace-pre-wrap")
+                    ui.label(line).classes("whitespace-pre-wrap break-all max-w-full")
                     continue
                 with ui.row().classes("gap-0 items-baseline"):
                     remaining = line
@@ -222,11 +227,15 @@ def _show_nicegui_message(title, message, *, links=(), screen_bounds=None) -> bo
                             if anchor and anchor in remaining
                         ]
                         if not matches:
-                            ui.label(remaining).classes("whitespace-pre-wrap")
+                            ui.label(remaining).classes(
+                                "whitespace-pre-wrap break-all max-w-full"
+                            )
                             break
                         index, anchor, url = min(matches, key=lambda item: item[0])
                         if index:
-                            ui.label(remaining[:index]).classes("whitespace-pre-wrap")
+                            ui.label(remaining[:index]).classes(
+                                "whitespace-pre-wrap break-all max-w-full"
+                            )
                         ui.link(anchor, url, new_tab=True)
                         remaining = remaining[index + len(anchor) :]
             ui.button("OK", on_click=close)

@@ -55,7 +55,27 @@ jobs:
           pip install .
 
       - name: Verify version
-        run: ai-guardian --version
+        run: |
+          python - <<'PY'
+          import subprocess
+          from ai_guardian import __version__
+          from ai_guardian.build_info import build_info_lines, get_build_info, is_development_version
+          from ai_guardian.daemon.about import format_about_text, get_about_info
+
+          output = subprocess.check_output(["ai-guardian", "--version"], text=True).splitlines()
+          info = get_build_info(__version__)
+          assert output == [f"ai-guardian {__version__}", *build_info_lines(__version__, info)]
+          about = get_about_info()
+          assert all(about.get(key) == value for key, value in info.items())
+          assert all(line in format_about_text(about).splitlines() for line in output[1:])
+          if is_development_version(__version__):
+              assert info.get("source_owner"), "Source install lost its build owner"
+              assert info.get("source_commit"), "Source install lost its build commit"
+              assert info.get("wheel_filename", "").endswith(".whl")
+          else:
+              assert not info, "Release builds must not expose development provenance"
+          print("\n".join(output))
+          PY
 
       - name: Verify supported Python metadata
         run: |
