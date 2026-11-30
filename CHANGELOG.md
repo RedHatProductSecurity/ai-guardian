@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signed launch descriptor, without proxy, relative-command, or environment
   rewrites. Windows module launchers keep their executable and `-m ai_guardian`
   arguments separate in OMP registration, preserving launch authentication.
+  Module-based OMP servers use the owned Python runtime bound into the signed
+  setup identity rather than the separate quiet launcher used by other hooks.
   Doctor and setup discovery recognize OMP's executable or native profile before
   the Guardian hook is configured, without treating detection as activation.
 - **Topic blocking enforcement and settings:** Scan real PostToolUse results,

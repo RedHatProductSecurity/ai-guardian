@@ -309,9 +309,9 @@ def test_goose_smoke_uses_only_enforceable_cases_and_a_network_none_test_image()
     assert f"OPENAI_API_KEY={runner.MOCK_KEY}" in env
 
 
-@pytest.mark.parametrize("module_launcher", (False, True), ids=("platform", "module"))
+@pytest.mark.parametrize("launcher_kind", ("platform", "module", "quiet-module"))
 def test_omp_configuration_writes_openai_compatible_provider(
-    monkeypatch, tmp_path, module_launcher
+    monkeypatch, tmp_path, launcher_kind
 ):
     from ai_guardian.hook_adapters import OMPAdapter
     from ai_guardian.mcp import identity
@@ -324,17 +324,23 @@ def test_omp_configuration_writes_openai_compatible_provider(
     monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("AI_GUARDIAN_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    if module_launcher:
+    if launcher_kind != "platform":
+        runtime = sys.executable
+        if launcher_kind == "quiet-module":
+            quiet = tmp_path / "Quiet Python" / "pythonw.exe"
+            quiet.parent.mkdir()
+            quiet.write_bytes(b"synthetic quiet launcher")
+            runtime = str(quiet)
         monkeypatch.setattr(
             mcp_setup,
             "_resolve_binary_path",
-            lambda: f"{sys.executable} -m ai_guardian",
+            lambda: f"{runtime} -m ai_guardian",
         )
     expected_binary = mcp_setup._resolve_binary_path()
     suffix = " -m ai_guardian"
     expected_args = ["mcp-server"]
     if expected_binary.endswith(suffix):
-        expected_binary = expected_binary[: -len(suffix)]
+        expected_binary = sys.executable
         expected_args = ["-m", "ai_guardian", "mcp-server"]
     setup_calls = []
     generated = []

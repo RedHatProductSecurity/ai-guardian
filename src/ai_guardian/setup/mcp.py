@@ -2087,6 +2087,9 @@ def _install_mcp_config(
         mcp_entry = dict(_MCP_SERVER_ENTRY)
         if ide_type == "omp":
             command = _resolved_mcp_command()
+            if command[1:] == ["-m", "ai_guardian", "mcp-server"]:
+                # Match the signed owned runtime and retain its virtualenv.
+                command[0] = sys.executable
             mcp_entry["command"] = command[0]
             mcp_entry["args"] = command[1:]
         else:

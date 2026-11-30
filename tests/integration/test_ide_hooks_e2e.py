@@ -22,6 +22,7 @@ import os
 import platform
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 from unittest.mock import patch
@@ -316,10 +317,16 @@ def _assert_mcp_registration(
             assert command and command[-1] == "mcp-server"
             assert not command[0].rstrip().endswith(" -m ai_guardian")
             assert entry.get("enabled") is True
-        elif ide_type == "chatgpt":
+        elif ide_type in ("chatgpt", "omp"):
             from ai_guardian.setup.mcp import _resolved_mcp_command
 
             expected_command = _resolved_mcp_command()
+            if ide_type == "omp" and expected_command[1:] == [
+                "-m",
+                "ai_guardian",
+                "mcp-server",
+            ]:
+                expected_command[0] = sys.executable
             assert entry.get("command") == expected_command[0]
             assert entry.get("args") == expected_command[1:]
         else:
