@@ -1,4 +1,4 @@
-"""Opt-in topic policy on the real PostToolUse hook path.
+"""Opt-in topic policy on real prompt, pre-tool, and post-tool hook paths.
 
 Manual verification with synthetic rules in an isolated project:
 1. Configure the topic ``internal`` to match ``TOPIC_FIXTURE`` and opt in.
@@ -7,6 +7,8 @@ Manual verification with synthetic rules in an isolated project:
 3. Return ordinary content or opt out: no topic warning or denial should appear.
 4. With topic warn/log and secret redaction enabled, secret output must still be
    sanitized through the host's existing supported output-replacement contract.
+5. Match multiple topics: block takes precedence over ask, warn, and log; ask
+   takes precedence over advisories, regardless of topic configuration order.
 These tests verify adapter responses, not native host loading or delivery.
 """
 
@@ -346,3 +348,142 @@ def test_topic_warning_preserves_pii_output_policy(topic_hook, monkeypatch, pii_
         )
     else:
         assert "updatedToolOutput" not in payload["hookSpecificOutput"]
+
+
+def _policy_hook(event):
+    if event == "PostToolUse":
+        return _post_hook()
+    hook = {
+        "_ide_type": "claude",
+        "hook_event_name": event,
+        "session_id": "topic-contract",
+    }
+    if event == "UserPromptSubmit":
+        hook["prompt"] = "TOPIC_FIXTURE"
+    elif event == "PreToolUse":
+        hook["tool_name"] = "Read"
+        hook["tool_use_id"] = "topic-read"
+        hook["tool_input"] = {"file_path": "draft.txt"}
+    return hook
+
+
+@pytest.fixture
+def allow_topic_ask(topic_hook, monkeypatch, tmp_path):
+    """Intercept both hook policy paths without opening UI or contacting a daemon."""
+    from ai_guardian import hook_processing
+    from ai_guardian.hook_events import post_tool_use
+    from ai_guardian.ui.ask_dialog import AskDecision, AskResult
+
+    (tmp_path / "draft.txt").write_text("TOPIC_FIXTURE", encoding="utf-8")
+    ask = Mock(return_value=AskResult(decision=AskDecision.ALLOW_ONCE))
+
+    def handle_ask(action, *args, **kwargs):
+        return ask(action, *args, **kwargs) if action == "ask" else None
+
+    for module in (hook_processing, post_tool_use):
+        monkeypatch.setattr(module, "_handle_ask_mode_auto", handle_ask)
+        monkeypatch.setattr(module, "_log_ask_decision", Mock())
+    return ask
+
+
+@pytest.mark.parametrize("event", ["UserPromptSubmit", "PreToolUse", "PostToolUse"])
+@pytest.mark.parametrize("weaker", ["warn", "log", "ask"])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("inherited", [False, True])
+def test_matching_block_cannot_be_hidden_by_another_topic(
+    topic_hook, allow_topic_ask, event, weaker, reverse, inherited
+):
+    """USER EXPERIENCE: an applicable block cannot become advisory or Allow Once."""
+    config, history = topic_hook
+    config["secret_scanning"]["enabled"] = False
+    config["topic_blocking"]["action"] = "block" if inherited else "warn"
+    restricted = {
+        "name": "restricted",
+        "patterns": ["TOPIC_FIXTURE"],
+        "message": "Restricted topic must not be disclosed",
+    }
+    if not inherited:
+        restricted["action"] = "block"
+    topics = [
+        {
+            "name": "weaker",
+            "patterns": ["TOPIC_FIXTURE"],
+            "action": weaker,
+            "message": "Earlier policy is not the controlling restriction",
+        },
+        restricted,
+    ]
+    if reverse:
+        topics.reverse()
+    config["topic_blocking"]["topics"] = topics
+
+    result = process_hook_data(_policy_hook(event))
+
+    assert result.get("_hook_failure") is not True
+    assert result["_blocked"] is True
+    assert "Restricted topic must not be disclosed" in result["output"]
+    assert "Earlier policy is not the controlling restriction" not in result["output"]
+    allow_topic_ask.assert_not_called()
+    history.log_violation.assert_called_once()
+    assert history.log_violation.call_args.kwargs["action_taken"] == "block"
+
+
+@pytest.mark.parametrize("event", ["UserPromptSubmit", "PreToolUse", "PostToolUse"])
+@pytest.mark.parametrize("advisory", ["warn", "log"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_matching_ask_cannot_be_hidden_by_an_advisory(
+    topic_hook, allow_topic_ask, event, advisory, reverse
+):
+    """USER EXPERIENCE: Ask still requires an explicit decision when advisories match."""
+    config, history = topic_hook
+    config["secret_scanning"]["enabled"] = False
+    config["topic_blocking"]["topics"] = [
+        {"name": "advisory", "patterns": ["TOPIC_FIXTURE"], "action": advisory},
+        {
+            "name": "approval",
+            "patterns": ["TOPIC_FIXTURE"],
+            "action": "ask",
+            "message": "Topic requires explicit approval",
+        },
+    ]
+    if reverse:
+        config["topic_blocking"]["topics"].reverse()
+
+    result = process_hook_data(_policy_hook(event))
+
+    assert result.get("_hook_failure") is not True
+    assert result.get("_blocked") is not True
+    allow_topic_ask.assert_called_once()
+    assert allow_topic_ask.call_args.args[:2] == ("ask", ViolationType.TOPIC_BLOCKED)
+    assert allow_topic_ask.call_args.kwargs["error_msg"] == (
+        "Topic requires explicit approval"
+    )
+    history.log_violation.assert_called_once()
+    assert history.log_violation.call_args.kwargs["action_taken"] == "allow"
+
+
+@pytest.mark.parametrize("event", ["UserPromptSubmit", "PreToolUse", "PostToolUse"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_matching_log_cannot_hide_a_warning(
+    topic_hook, allow_topic_ask, event, reverse
+):
+    """USER EXPERIENCE: multiple advisory topics still show the applicable warning."""
+    config, history = topic_hook
+    config["secret_scanning"]["enabled"] = False
+    topics = [
+        {"name": action, "patterns": ["TOPIC_FIXTURE"], "action": action}
+        for action in ("log", "warn")
+    ]
+    if reverse:
+        topics.reverse()
+    config["topic_blocking"]["topics"] = topics
+
+    result = process_hook_data(_policy_hook(event))
+    payload = json.loads(result["output"] or "{}")
+
+    assert result.get("_hook_failure") is not True
+    assert result.get("_blocked") is not True
+    assert "Sensitive topic detected" in payload["systemMessage"]
+    allow_topic_ask.assert_not_called()
+    history.log_violation.assert_called_once()
+    assert history.log_violation.call_args.kwargs["action_taken"] == "warn"

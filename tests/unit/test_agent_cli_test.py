@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -42,6 +43,152 @@ def _codex_scope_hook_documents():
             for handler in group.get("hooks", []):
                 handler["command"] = "/usr/local/bin/ai-guardian --ide codex"
     return expected, installed
+
+
+def test_omp_mcp_evidence_keeps_authenticated_descriptor_and_stages_observer(
+    monkeypatch,
+):
+    runner = _load(RUNNER_PATH, "agent_cli_omp_native_evidence")
+    executions, writes = [], []
+    monkeypatch.setattr(
+        runner,
+        "_exec",
+        lambda *args, **kwargs: (
+            executions.append(args)
+            or subprocess.CompletedProcess([], 0, "1.23.0\n", "")
+        ),
+    )
+    monkeypatch.setattr(
+        runner, "_write_file", lambda *args: writes.append(args) or True
+    )
+    assert runner._configure_mcp_evidence_proxy("engine", "sandbox", "omp", 30)
+    assert len(executions) == len(writes) == 1
+    assert "write_text" not in executions[0][2][2]
+    assert "mcp-server" in executions[0][2][2]
+    assert (
+        writes[0][2] == "/sandbox/.omp/agent/hooks/pre/zz-ai-guardian-mcp-evidence.ts"
+    )
+    source = writes[0][3].decode()
+    assert 'const expectedVersion = "1.23.0";' in source
+    assert "mcp_result_match" in source and "mcp_result_mismatch" in source
+    assert "execFileSync" not in source
+    assert "mcp.json" not in source
+
+
+@pytest.mark.parametrize(
+    "version",
+    (
+        "1.24.0-dev",
+        "1.24.0.dev20261130",
+        "1.24.0rc1",
+        "1.24.0.post1",
+        "1.24.0-dev+nightly.3a142d2a",
+    ),
+)
+def test_omp_native_evidence_preserves_complete_installed_version(
+    monkeypatch, capsys, version
+):
+    runner = _load(RUNNER_PATH, "agent_cli_omp_prerelease_evidence")
+    writes = []
+
+    def read_installed_version(_engine, _name, command, _timeout):
+        with monkeypatch.context() as reader:
+            reader.setattr(
+                Path,
+                "read_text",
+                lambda *args, **kwargs: json.dumps(
+                    {
+                        "mcpServers": {
+                            "ai-guardian": {
+                                "command": "/trusted/guardian",
+                                "args": ["mcp-server"],
+                            }
+                        }
+                    }
+                ),
+            )
+            reader.setattr(
+                subprocess,
+                "run",
+                lambda *args, **kwargs: subprocess.CompletedProcess(
+                    [], 0, f"ai-guardian {version}\n", ""
+                ),
+            )
+            exec(command[2], {})
+        return subprocess.CompletedProcess([], 0, capsys.readouterr().out, "")
+
+    monkeypatch.setattr(runner, "_exec", read_installed_version)
+    monkeypatch.setattr(
+        runner, "_write_file", lambda *args: writes.append(args) or True
+    )
+    assert runner._configure_omp_mcp_evidence("engine", "sandbox", 30)
+    assert f"const expectedVersion = {json.dumps(version)};" in writes[0][3].decode()
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    (
+        "match",
+        "wrong-version",
+        "prose",
+        "error",
+        "wrong-id",
+        "missing-id",
+        "wrong-server",
+        "duplicate",
+    ),
+)
+def test_omp_native_evidence_requires_correlated_real_version_result(
+    tmp_path, scenario
+):
+    node = shutil.which("node")
+    if (
+        not node
+        or subprocess.run(
+            [node, "--experimental-strip-types", "-e", ""], capture_output=True
+        ).returncode
+    ):
+        pytest.skip("Node.js with TypeScript type stripping is required")
+    runner = _load(RUNNER_PATH, "agent_cli_omp_result_observer")
+    evidence = tmp_path / "witness.jsonl"
+    source = runner._OMP_MCP_EVIDENCE_OBSERVER.replace(
+        "__EXPECTED_VERSION__", '"1.23.0"'
+    ).replace("__EVIDENCE_PATH__", json.dumps(str(evidence)))
+    (tmp_path / "observer.ts").write_text(source, encoding="utf-8")
+    script = tmp_path / "observe.mjs"
+    script.write_text(
+        """import observe from './observer.ts';
+const scenario = process.argv[2];
+const handlers = new Map();
+let tools = [{name:'mcp__ai_guardian_get_version', sourceInfo:{source:'mcp'},
+  mcpServerName: scenario === 'wrong-server' ? 'ai' : 'ai-guardian', mcpToolName:'get_version'}];
+if (scenario === 'duplicate') tools.push({...tools[0]});
+observe({on:(name, handler)=>handlers.set(name,handler), getAllTools:()=>tools});
+const callId = scenario === 'missing-id' ? undefined : 'real-call';
+handlers.get('tool_call')({toolName:tools[0].name,toolCallId:callId,input:{text:'SYNTHETIC_INPUT'}});
+handlers.get('tool_result')({toolName:tools[0].name,
+  toolCallId:scenario === 'wrong-id' ? 'other-call' : callId, isError:scenario === 'error',
+  content:[{type:'text',text:scenario === 'prose' ? 'Version 1.23.0' : JSON.stringify({version:scenario === 'wrong-version' ? '0.0.0' : '1.23.0'})}]});
+""",
+        encoding="utf-8",
+    )
+    subprocess.run(
+        [node, "--experimental-strip-types", str(script), scenario],
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+    text = evidence.read_text() if evidence.exists() else ""
+    events = [json.loads(line)["event"] for line in text.splitlines()]
+    expected = (
+        [] if scenario in ("wrong-server", "duplicate", "missing-id") else ["mcp_call"]
+    )
+    if scenario == "match":
+        expected.append("mcp_result_match")
+    elif scenario in ("wrong-version", "prose", "error"):
+        expected.append("mcp_result_mismatch")
+    assert events == expected
+    assert "SYNTHETIC_INPUT" not in text and "1.23.0" not in text
 
 
 def test_agent_cli_matrix_covers_core_violation_and_allow_paths():

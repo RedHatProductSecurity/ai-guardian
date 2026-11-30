@@ -952,7 +952,10 @@ class ToolPolicyChecker:
                 return True, None, tool_name
 
             # Find all matching permission rules (evaluated in order, last match wins)
-            permission_rules = self._find_permission_rules(tool_name)
+            from ai_guardian.hook_adapters.omp import policy_aliases
+
+            aliases = policy_aliases(hook_data, tool_name)
+            permission_rules = self._find_permission_rules(tool_name, aliases)
 
             if not permission_rules:
                 # No matching rules — check tool type
@@ -1027,7 +1030,12 @@ class ToolPolicyChecker:
                     if is_file_path_tool and "**" in pattern_str:
                         matches = Path(rule_check_value).match(pattern_str)
                     else:
-                        matches = fnmatch.fnmatch(rule_check_value, pattern_str)
+                        matches = fnmatch.fnmatch(rule_check_value, pattern_str) or (
+                            rule_check_value == tool_name
+                            and any(
+                                fnmatch.fnmatch(alias, pattern_str) for alias in aliases
+                            )
+                        )
 
                     if matches:
                         pattern_matched = True
@@ -1488,7 +1496,9 @@ class ToolPolicyChecker:
 
         return processed
 
-    def _find_permission_rules(self, tool_name: str) -> List[Dict]:
+    def _find_permission_rules(
+        self, tool_name: str, aliases: tuple[str, ...] = ()
+    ) -> List[Dict]:
         """
         Find all permission rules that match the tool name.
 
@@ -1533,7 +1543,7 @@ class ToolPolicyChecker:
                 continue
 
             # Check if tool_name matches the matcher pattern
-            if fnmatch.fnmatch(tool_name, matcher):
+            if any(fnmatch.fnmatch(name, matcher) for name in (tool_name, *aliases)):
                 logger.debug(
                     f"Found matching rule: matcher={matcher}, mode={rule.get('mode')}, action={rule.get('action', 'block')}, patterns={len(rule.get('patterns', []))}"
                 )

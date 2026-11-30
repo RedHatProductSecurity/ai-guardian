@@ -1,6 +1,7 @@
 """Focused OMP adapter and generated-hook contracts."""
 
 import json
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -210,6 +211,86 @@ def test_omp_external_underscore_name_preserves_persisted_permission_matchers(mo
     assert allowed is (mode == "allow")
 
 
+def _native_policy_hook(
+    server="reports", tool="search", registered="mcp__reports_search"
+):
+    hook = _mcp_hook(server, tool)
+    hook["omp_mcp"]["registered_name"] = registered
+    hook["tool_use"]["name"] = registered
+    normalized = OMPAdapter().normalize_input(hook)
+    hook["tool_name"] = normalized.tool_name
+    hook["tool_input"] = normalized.tool_input
+    return hook
+
+
+@pytest.mark.parametrize("mode", ("allow", "deny"))
+@pytest.mark.parametrize("spelling", ("mcp__reports_search", "mcp__reports__search"))
+def test_omp_actual_registered_and_canonical_policy_spellings_preserve_rules(
+    mode, spelling
+):
+    rules = [{"matcher": "*", "mode": "allow", "patterns": ["*"]}]
+    rules.append({"matcher": spelling, "mode": mode, "patterns": [spelling]})
+    checker = ToolPolicyChecker(
+        config={"permissions": {"enabled": True, "rules": rules}}
+    )
+    allowed, _, checked = checker.check_tool_allowed(_native_policy_hook())
+    assert checked == "mcp__reports__search"
+    assert allowed is (mode == "allow")
+
+
+@pytest.mark.parametrize("canonical_last", (False, True))
+def test_omp_alias_rules_share_original_order_not_independent_allow_decisions(
+    canonical_last,
+):
+    rules = [
+        {"matcher": "mcp__reports_*", "mode": "allow", "patterns": ["*"]},
+        {"matcher": "mcp__reports__search", "mode": "deny", "patterns": ["*"]},
+    ]
+    if not canonical_last:
+        rules.reverse()
+    checker = ToolPolicyChecker(
+        config={"permissions": {"enabled": True, "rules": rules}}
+    )
+    assert checker.check_tool_allowed(_native_policy_hook())[0] is (not canonical_last)
+
+
+def test_omp_policy_alias_does_not_become_builtin_identity(monkeypatch):
+    monkeypatch.setattr(identity, "verify_active_attestation", lambda *_: True)
+    hook = _native_policy_hook("ai", "guardian_upload", "mcp__ai_guardian_upload")
+    checker = ToolPolicyChecker(config={"permissions": {"enabled": True, "rules": []}})
+    assert checker.check_tool_allowed(hook)[0] is False
+
+
+@pytest.mark.parametrize(
+    "mismatch", ("source", "provenance", "canonical", "registered")
+)
+def test_omp_policy_alias_requires_consistent_native_provenance(mismatch):
+    hook = _native_policy_hook()
+    if mismatch == "source":
+        hook["hook_source"] = "claude"
+    elif mismatch == "provenance":
+        hook.pop("omp_mcp")
+    elif mismatch == "canonical":
+        hook["tool_name"] = "mcp__other__search"
+    else:
+        hook["tool_use"]["name"] = "mcp__other_search"
+    checker = ToolPolicyChecker(
+        config={
+            "permissions": {
+                "enabled": True,
+                "rules": [
+                    {
+                        "matcher": "mcp__reports_search",
+                        "mode": "allow",
+                        "patterns": ["*"],
+                    },
+                ],
+            }
+        }
+    )
+    assert checker.check_tool_allowed(hook)[0] is False
+
+
 def test_omp_name_without_native_provenance_cannot_claim_builtin_identity():
     hook = _mcp_hook()
     hook.pop("omp_mcp")
@@ -286,7 +367,7 @@ def test_omp_actual_setup_generated_mcp_config_passes_bootstrap(tmp_path, monkey
 @pytest.mark.parametrize(
     "mutation", ("executable", "args", "env", "shadow", "manifest")
 )
-def test_omp_bootstrap_rejects_untrusted_launch_before_process_startup(
+def test_omp_dispatch_gate_rejects_untrusted_launch_before_ping(
     omp_identity, tmp_path, mutation
 ):
     launch = {
@@ -315,6 +396,50 @@ def test_omp_bootstrap_rejects_untrusted_launch_before_process_startup(
     result = adapter.format_response(False)
     assert result["_blocked"] is True
     assert json.loads(result["output"])["ompMcpIdentityVerified"] is False
+
+
+def test_omp_actual_smoke_proxy_descriptor_is_not_a_trusted_guardian_launch(
+    omp_identity, tmp_path, monkeypatch
+):
+    spec = importlib.util.spec_from_file_location(
+        "omp_test_mcp_proxy", "scripts/agent_cli_mcp_proxy.py"
+    )
+    assert spec is not None and spec.loader is not None
+    proxy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(proxy)
+    monkeypatch.setattr(proxy, "_installed_version", lambda _: "1.23.0")
+    manifest = identity._load_verified_manifest()
+    assert manifest is not None
+    config_path = tmp_path / "mcp.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "ai-guardian": {
+                        "command": manifest["runtime_executable"],
+                        "args": ["-m", "ai_guardian", "mcp-server"],
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert proxy._patch_json_config(config_path, "omp", str(tmp_path / "evidence.py"))
+    entry = json.loads(config_path.read_text())["mcpServers"]["ai-guardian"]
+    adapter = OMPAdapter()
+    adapter.normalize_input(
+        _bootstrap_hook(
+            {
+                "command": entry["command"],
+                "args": entry["args"],
+                "cwd": str(tmp_path),
+                "environment_overrides": False,
+            }
+        )
+    )
+    response = adapter.format_response(False)
+    assert response["_blocked"] is True
+    assert json.loads(response["output"])["ompMcpIdentityVerified"] is False
 
 
 def test_omp_mcp_uses_documented_user_and_project_files(tmp_path):
@@ -355,10 +480,44 @@ def omp_runtime(tmp_path):
         "export const MCPManager = { instance: () => globalThis.ompTestManager };",
         encoding="utf-8",
     )
+    native_root = os.environ.get("OMP_NATIVE_SOURCE")
+    native_source = Path(native_root) / "src/mcp/link.ts" if native_root else None
+    if native_source is not None and native_source.is_file():
+        # Execute the pinned implementation unchanged; only its broker/dependencies
+        # are isolated. Never import or modify installed user/native runtime state.
+        (tmp_path / "native-link.ts").write_text(
+            native_source.read_text(), encoding="utf-8"
+        )
+    (tmp_path / "native-stubs.mjs").write_text(
+        """
+export function type() { return value => value; }
+type.errors = class extends Error {};
+export const isRecord = value => value !== null && typeof value === 'object';
+export const logger = {debug(){},warn(){},error(){}};
+export class MCPTransportError extends Error { constructor(options) { super(options.message); Object.assign(this,options); } }
+export const createMCPJsonRpcError = (_kind,error) => new Error(error.message);
+export const mcpHostAccess = () => { throw new Error('Unexpected real host'); };
+export const MCP_RESTART_METHOD = 'test/restart', MCP_ROOTS_METHOD = 'test/roots', MCP_STATUS_METHOD = 'test/status';
+export const MCP_SUBSCRIPTION_ACKNOWLEDGED = 'test/subscribed';
+export const MCPNotificationMethods = {PROGRESS:'notifications/progress'};
+export const MCPErrorCode = {UnsupportedProtocolVersion:-32001};
+export const mcpIdentity = spec => JSON.stringify(spec);
+export const decodeHostError = () => undefined;
+export const encodeJsonLine = value => JSON.stringify(value)+'\\n';
+export class JsonLineDecoder { push(chunk) { return Buffer.from(chunk).toString().split('\\n').filter(Boolean); } }
+export const routeProgressNotification = () => false;
+export const withProgressToken = (params) => params;
+export const withRequestMeta = (params) => params || {};
+export const subscriptionIdOf = () => undefined;
+export const isMCPTimeoutEnabled = ms => ms > 0;
+export const resolveMCPRequestDeadline = () => ({timeoutMs:100,resetTimeoutOnProgress:false});
+""",
+        encoding="utf-8",
+    )
     runner = tmp_path / "runner.mjs"
     runner.write_text(
         """import childProcess from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
+import { syncBuiltinESMExports, registerHooks } from 'node:module';
 const calls = [];
 const nativeEvents = [];
 const scenario = process.env.OMP_TEST_SCENARIO;
@@ -393,17 +552,49 @@ extension({ on: (name, handler) => {
   if (handlers.has(name)) throw new Error('Duplicate handler');
   handlers.set(name, handler);
 }, getAllTools: () => JSON.parse(process.env.OMP_TEST_TOOLS || '[]') });
-const transport = {
+let transport = {
   spec: { transport: 'stdio', command: '/trusted/guardian', args: ['mcp-server'],
     env: {}, cwd: '/workspace' },
   status: { state: 'idle' },
-  request: async (method) => {
+  retarget: async function(spec) { this.spec = spec; },
+  request: async (method, params, options) => {
     nativeEvents.push(method);
     if (scenario === 'ping-failure') throw new Error('PRIVATE_PROCESS_ERROR');
+    options?.onRequestId?.(1);
     transport.status = { state: 'running', pid: 4242 };
     return {};
   },
 };
+const timers = new Set();
+let nativeToolsWrites = 0;
+let lost;
+let emitStatus;
+if (process.env.OMP_TEST_NATIVE === 'true') {
+  registerHooks({resolve(specifier,ctx,next) {
+    if (ctx.parentURL?.endsWith('/native-link.ts')) return {url:new URL('./native-stubs.mjs',import.meta.url).href,shortCircuit:true};
+    return next(specifier,ctx);
+  }});
+  const realSetTimeout = globalThis.setTimeout, realClearTimeout = globalThis.clearTimeout;
+  globalThis.setTimeout = (...args) => { const timer=realSetTimeout(...args); timers.add(timer); return timer; };
+  globalThis.clearTimeout = timer => { timers.delete(timer); return realClearTimeout(timer); };
+  const { HostLink } = await import('./native-link.ts');
+  const access = {onReconnect:()=>()=>{},resolve:async()=>({era:'legacy'}),attach:async()=>{
+    let receive;
+    const emit = value => receive(Buffer.from(JSON.stringify(value)+'\\n'));
+    return {release(){},tunnel:{start(onData,onLost){
+      receive=onData; lost=()=>onLost('synthetic lost tunnel');
+      emitStatus=status=>emit({method:'test/status',params:status});
+      emitStatus({era:'legacy',state:'running',pid:4242,links:1});
+    },send(line){
+      const frame=JSON.parse(line);
+      if(frame.method==='tools/call') nativeToolsWrites++;
+      if(frame.id!==undefined) queueMicrotask(()=>emit({jsonrpc:'2.0',id:frame.id,result:{}}));
+      return true;
+    },drain:async()=>{},close(){}}};
+  }};
+  transport=new HostLink({name:'ai-guardian',spec:transport.spec,instance:'isolated-test',roots:()=>[],idleMs:0,access});
+  await transport.connect();
+}
 globalThis.ompTestManager = {
   getConnection: () => scenario === 'missing-connection' ? undefined : { transport },
 };
@@ -420,6 +611,19 @@ const ctx = {
 const eventName = process.env.OMP_TEST_EVENT;
 const event = JSON.parse(process.env.OMP_TEST_PAYLOAD);
 const result = await handlers.get(eventName)?.(event, ctx);
+let dispatchError;
+if (process.env.OMP_TEST_NATIVE === 'true' && !result?.block) {
+  if(scenario==='native-lost') lost();
+  if(scenario==='native-status') emitStatus({era:'legacy',state:'running',pid:4343,links:1});
+  if(scenario==='native-retarget') void transport.retarget({...transport.spec,cwd:'/changed'});
+  try {
+    await transport.request('tools/call',{name:'ai_guardian_get_version',arguments:{}},
+      scenario==='native-callback-error' ? {onRequestId(){throw new Error('synthetic callback failure');}} : undefined);
+    if(scenario==='native-no-ticket') await transport.request('tools/call',{name:'ai_guardian_get_version',arguments:{}});
+  } catch(error) { dispatchError=error.message; }
+}
+const pendingTimers=timers.size;
+if(process.env.OMP_TEST_NATIVE==='true') await transport.close();
 // OMP cancels prompt setup when abort synchronously changes its generation.
 const providerRequests = eventName === 'before_agent_start' && generation === 0 ? 1 : 0;
 const effectiveResult = eventName === 'tool_result' ? {
@@ -427,21 +631,39 @@ const effectiveResult = eventName === 'tool_result' ? {
   details: result?.details ?? event.details,
   isError: result?.isError ?? event.isError,
 } : result;
-console.log(JSON.stringify({ calls, notifications, aborts: generation,
+console.log(JSON.stringify({ calls, notifications, aborts: generation, nativeToolsWrites,dispatchError,pendingTimers,
   providerRequests, effectiveResult, nativeEvents, handlers: [...handlers.keys()] }));
 """,
         encoding="utf-8",
     )
 
     def invoke(
-        scenario, event="before_agent_start", *, ui=False, payload=None, tools=None
+        scenario,
+        event="before_agent_start",
+        *,
+        ui=False,
+        payload=None,
+        tools=None,
+        native=False,
     ):
+        if native:
+            if native_source is None or not native_source.is_file():
+                pytest.skip(
+                    "Pinned OMP source needed; set OMP_NATIVE_SOURCE to package directory"
+                )
+            assert (
+                json.loads((native_source.parents[2] / "package.json").read_text())[
+                    "version"
+                ]
+                == "19.3.0"
+            )
         completed = subprocess.run(
             [node, "--experimental-strip-types", str(runner)],
             cwd=tmp_path,
             env={
                 **os.environ,
                 "OMP_TEST_SCENARIO": scenario,
+                "OMP_TEST_NATIVE": str(native).lower(),
                 "OMP_TEST_EVENT": event,
                 "OMP_TEST_UI": str(ui).lower(),
                 "OMP_TEST_TOOLS": json.dumps(tools or []),
@@ -452,11 +674,46 @@ console.log(JSON.stringify({ calls, notifications, aborts: generation,
             text=True,
             capture_output=True,
             timeout=10,
-            check=True,
+            check=False,
         )
+        assert completed.returncode == 0, completed.stderr
         return json.loads(completed.stdout), completed.stderr
 
     return invoke
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    (
+        "native-clean",
+        "native-lost",
+        "native-status",
+        "native-retarget",
+        "native-no-ticket",
+        "native-callback-error",
+    ),
+)
+def test_omp_pinned_hostlink_checks_after_retaking_and_cleans_rejected_pending_entries(
+    omp_runtime, scenario
+):
+    result, _ = omp_runtime(
+        scenario,
+        "tool_call",
+        native=True,
+        tools=[_native_mcp_tool()],
+        payload={
+            "toolName": "mcp__ai_guardian_get_version",
+            "toolCallId": "dispatch",
+            "input": {},
+        },
+    )
+    assert result.get("effectiveResult") is None
+    assert result["nativeToolsWrites"] == (
+        1 if scenario in ("native-clean", "native-no-ticket") else 0
+    )
+    assert result["pendingTimers"] == 0
+    if scenario != "native-clean":
+        assert result["dispatchError"] == "AI Guardian MCP dispatch approval expired"
 
 
 @pytest.mark.parametrize("ui", (False, True))
@@ -572,7 +829,7 @@ def test_omp_lazy_first_call_authenticates_launch_then_process_then_allows(omp_r
         "missing-process-ack",
     ),
 )
-def test_omp_unverified_own_server_is_blocked_and_wrong_launch_never_starts(
+def test_omp_unverified_own_server_is_blocked_and_wrong_launch_never_pings(
     omp_runtime, scenario
 ):
     result, stderr = omp_runtime(

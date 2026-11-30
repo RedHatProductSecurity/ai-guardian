@@ -741,6 +741,12 @@ class DaemonServer:
         """
         self._handle_paused_otel(hook_data, cwd)
 
+        from ai_guardian.hook_processing import process_paused_omp_identity
+
+        identity_response = process_paused_omp_identity(hook_data)
+        if identity_response is not None:
+            return identity_response
+
         from ai_guardian import inject_security_only
 
         result = inject_security_only(hook_data, daemon_state=self.state)

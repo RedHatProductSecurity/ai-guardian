@@ -21,6 +21,12 @@ their native gateway APIs.
 - Advisory findings with `should_block: false` or a nonblocking `action_taken`
   (`warn`, `log`, or `log-only`) do not become malformed verdicts. Findings from
   older daemons without action metadata remain blocking.
+- The daemon may include best-effort `redacted` text for advisory findings.
+  Explicit `warn`, `log`, and `log-only` findings do not require replacing the
+  original output merely because that field is populated. Explicit blocking
+  verdicts and required `redact` actions remain terminal when the host cannot
+  safely apply a replacement; missing or ambiguous replacement-policy metadata
+  is not treated as permission to release unsupported replacement content.
 - Daemon unavailability and malformed verdicts follow configured
   `on_scan_error` behavior, defaulting to block. Explicit daemon denials always
   block, even when failure handling is configured to allow.

@@ -31,17 +31,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bifrost content and policy enforcement:** Honor explicit fail-closed
   overrides, preserve advisory finding actions, inspect Responses instructions
   and tool definitions, and exclude only transport authentication rather than
-  similarly named application content.
+  similarly named application content. Best-effort sanitized text does not turn
+  explicitly advisory output findings into blocks; required redaction remains
+  terminal when structured replacements cannot be applied safely.
 - **Bifrost streaming delivery:** Gate output before client delivery, discard
   denied response content, bound retained streaming state, and inspect each
   assembled response once instead of issuing a daemon request for every delta.
   Regression coverage uses the matching Apache-2.0 Bifrost streaming framework.
 - **OMP trusted MCP identity:** Verify native server provenance and the actual
   upstream process instead of trusting tool-name prefixes. Stop advertising
-  sanitized prompt replacement until the native callbacks support it.
+  sanitized prompt replacement until the native callbacks support it. Preserve
+  authenticated local identity acknowledgements while content scanning is
+  paused and retain native registered-name permission rules. Invalidate stale
+  client-link dispatch approvals after reconnects; dispatch-time hook checks do
+  not claim to sandbox earlier native MCP discovery or process startup. The OMP
+  readiness witness observes native calls without replacing the authenticated
+  Guardian launch command with a proxy.
 - **Topic blocking enforcement and settings:** Scan real PostToolUse results,
   initialize daemon/project routing before loading settings, and show missing
-  opt-in configuration as disabled in feature summaries.
+  opt-in configuration as disabled in feature summaries. Select the strongest
+  matching topic action so advisory or Ask rules cannot hide a blocking rule.
 - **Verified pattern caches on Windows:** Persist the exact verified response
   bytes so line-ending and text-encoding conversion cannot invalidate a pinned
   cache or prevent verified offline reuse.

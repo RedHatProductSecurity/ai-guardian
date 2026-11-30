@@ -93,7 +93,7 @@ func PostLLMHook(ctx *schemas.BifrostContext, response *schemas.BifrostResponse,
 		}
 		return nil, denyError("ai_guardian_invalid_verdict", err.Error()), nil
 	}
-	if verdict.blocks() || verdict.Redacted != "" {
+	if verdict.blocks() || verdict.requiresRedaction() {
 		return nil, denyError("ai_guardian_denied", "AI Guardian denied the response"), nil
 	}
 	return response, nil, nil
@@ -155,7 +155,7 @@ func PostMCPHook(_ *schemas.BifrostContext, response *schemas.BifrostMCPResponse
 		}
 		return response, denyError("ai_guardian_invalid_verdict", err.Error()), nil
 	}
-	if verdict.blocks() || verdict.Redacted != "" {
+	if verdict.blocks() || verdict.requiresRedaction() {
 		return response, denyError("ai_guardian_denied", "AI Guardian denied the MCP result"), nil
 	}
 	return response, bifrostErr, nil

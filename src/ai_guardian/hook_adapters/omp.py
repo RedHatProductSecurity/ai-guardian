@@ -17,8 +17,35 @@ from ai_guardian.response_format import IDEType
 logger = logging.getLogger(__name__)
 
 
+def policy_aliases(hook_data: Dict, tool_name: str) -> tuple[str, ...]:
+    """Bind persisted native policy spellings to the same raw MCP provenance."""
+    if not OMPAdapter.can_handle(hook_data):
+        return ()
+    provenance = hook_data.get("omp_mcp")
+    tool_use = hook_data.get("tool_use")
+    if not isinstance(provenance, dict) or not isinstance(tool_use, dict):
+        return ()
+    server, tool = provenance.get("server"), provenance.get("tool")
+    registered = provenance.get("registered_name")
+    if (
+        not isinstance(server, str)
+        or not server
+        or "__" in server
+        or not isinstance(tool, str)
+        or not tool
+        or tool_name != f"mcp__{server}__{tool}"
+        or tool_name.startswith("mcp__ai_guardian_")
+        or not isinstance(registered, str)
+        or not registered.startswith("mcp__")
+        or registered != tool_use.get("name")
+    ):
+        return ()
+    # Never feed this alias into built-in identity normalization/exemption.
+    return (registered,) if registered != tool_name else ()
+
+
 def _verify_mcp_launch(launch: object) -> bool:
-    """Authenticate the configured executable before allowing lazy startup."""
+    """Authenticate the configured executable at the tool-dispatch boundary."""
     if not isinstance(launch, dict) or launch.get("environment_overrides") is not False:
         return False
     command = launch.get("command")

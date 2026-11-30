@@ -72,6 +72,22 @@ func (response daemonResponse) blocks() bool {
 	return false
 }
 
+func (response daemonResponse) requiresRedaction() bool {
+	advisory := len(response.Findings) > 0
+	for _, finding := range response.Findings {
+		switch finding.ActionTaken {
+		case "redact":
+			return true
+		case "warn", "log", "log-only":
+		default:
+			advisory = false
+		}
+	}
+	// The daemon best-effort sanitizes every finding, including advisories.
+	// should_block=false alone can also describe mandatory redaction.
+	return response.Redacted != "" && !advisory
+}
+
 type socketEnvelope struct {
 	Type  string          `json:"type"`
 	Data  json.RawMessage `json:"data"`

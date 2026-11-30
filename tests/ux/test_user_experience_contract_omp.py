@@ -14,6 +14,7 @@ from tests.unit.test_omp_support import (
     _bootstrap_hook,
     _mcp_hook,
     _native_mcp_tool,
+    _native_policy_hook,
     omp_identity as omp_identity,
     omp_runtime as omp_runtime,
 )
@@ -178,7 +179,7 @@ def test_omp_developer_session_sensitive_prompt_is_blocked_not_a_hook_failure(
 def test_omp_launch_control_requires_an_explicit_authenticated_ack(
     isolated_omp_config, omp_identity, tmp_path
 ):
-    """USER EXPERIENCE: A genuine first call can prove its launch before startup."""
+    """USER EXPERIENCE: A genuine call proves its launch at the dispatch gate."""
     from ai_guardian.mcp import identity
 
     identity.revoke_active_attestation()
@@ -258,10 +259,15 @@ def test_omp_lazy_first_call_proves_launch_before_ping_and_pid_before_dispatch(
     assert "Synthetic advisor input" not in json.dumps(result["calls"])
 
 
-def test_omp_wrong_launch_does_not_start_process_and_surfaces_safe_tui_error(
+def test_omp_wrong_launch_stops_ping_and_dispatch_and_surfaces_safe_tui_error(
     omp_runtime,
 ):
-    """USER EXPERIENCE: Replacing the registration cannot execute a fake advisor."""
+    """
+    USER EXPERIENCE: An unverified registration cannot dispatch an advisor call.
+
+    Native discovery may already have started a configured process before this
+    hook. This contract proves the dispatch gate, not cold-start prevention.
+    """
     result, stderr = omp_runtime(
         "wrong-executable",
         "tool_call",
@@ -275,3 +281,20 @@ def test_omp_wrong_launch_does_not_start_process_and_surfaces_safe_tui_error(
         {"message": "Blocked by ai-guardian", "level": "error"}
     ]
     assert "PRIVATE_PROCESS_ERROR" not in stderr + json.dumps(result)
+
+
+@pytest.mark.parametrize("mode", ("allow", "deny"))
+def test_omp_existing_registered_name_permissions_apply_to_real_native_call(
+    isolated_omp_config, mode, monkeypatch
+):
+    """USER EXPERIENCE: Saved mcp__reports_search permissions survive routing."""
+    isolated_omp_config["permissions"]["rules"] = [
+        {"matcher": "*", "mode": "allow", "patterns": ["*"]},
+        {"matcher": "mcp__reports_search", "mode": mode, "patterns": ["*"]},
+    ]
+    monkeypatch.setattr(
+        "ai_guardian.hook_processing.ToolPolicyChecker",
+        lambda **kwargs: ToolPolicyChecker(config=isolated_omp_config, **kwargs),
+    )
+    result = process_hook_data(_native_policy_hook())
+    assert (result.get("_blocked") is True) is (mode == "deny")

@@ -186,7 +186,7 @@ func inspectStream(ctx *schemas.BifrostContext, response *schemas.BifrostRespons
 		if client.failClosed {
 			return fail("ai_guardian_invalid_verdict", "AI Guardian received an invalid daemon verdict")
 		}
-	} else if verdict.blocks() || verdict.Redacted != "" {
+	} else if verdict.blocks() || verdict.requiresRedaction() {
 		return fail("ai_guardian_denied", "AI Guardian denied the response")
 	}
 	state.approved = true

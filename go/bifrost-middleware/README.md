@@ -54,6 +54,12 @@ separate limit of 64 times that payload limit, capped at 32 MiB, including
 repeated metadata, snapshots, and per-chunk overhead. This preserves
 many-small-delta streams without unbounded retention.
 
+Advisory `warn`, `log`, and `log-only` output findings remain nonblocking even
+when the daemon provides best-effort `redacted` text. Required `redact` actions
+still deny delivery because this adapter cannot safely replace structured
+responses. A nonempty replacement without explicit advisory action metadata is
+handled conservatively, and explicit daemon blocks always remain terminal.
+
 `HTTPTransportPreAuthHook`, `HTTPTransportPreHook`, `HTTPTransportPostHook`,
 and `HTTPTransportResponseHeadersHook` are documented Bifrost hook names but are
 not exported by this plugin. They do not provide coverage here. Native

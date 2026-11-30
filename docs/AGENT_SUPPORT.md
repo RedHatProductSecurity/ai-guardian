@@ -345,6 +345,31 @@ a guarantee that every installed version behaves identically.
 | `junie` | Junie MCP-only integration | **Not available**. | **Not available**. | **Not available**. | AI Guardian installs no lifecycle hook protocol. MCP checks are advisory and depend on the agent choosing to call and follow them; no hook timing or hook failure default applies. [Junie environment and configuration](https://junie.jetbrains.com/docs/environment-variables.html). |
 | `goose` | Goose v1.59.0 Linux/macOS host CLI; not desktop/native Windows or product container/OpenShell runtimes | **Observe only**; no rewrite/context injection. | **Gate** via `decision: block`; sanitized reason. | **Observe only**; no withholding/replacement. | Open Plugins JSON command hooks; 360s pre-tool timeout and `on_failure: block`, 60s passive timeouts. Missing executable, malformed payload/response, scan failure, and timeout fail closed. Requires the effective enabled plugin; config health is not live activation proof. Stop is excluded: blocking continues generation rather than withholding output. MCP is advisory. [Goose contract](GOOSE.md). |
 
+### OMP MCP identity boundary
+
+OMP may probe and start configured MCP servers during tool discovery, before
+the `tool_call` hook runs. AI Guardian's launch-description and process checks
+are tool-dispatch identity gates, not a sandbox that prevents every configured
+MCP process from starting. Hook tests that reject a dispatch-time ping do not
+establish prevention of cold discovery. See the pinned
+[OMP MCP runtime lifecycle](https://github.com/can1357/oh-my-pi/blob/v19.3.0/docs/mcp-runtime-lifecycle.md).
+
+Unambiguous native registered MCP names remain aliases for permission-rule
+matching alongside canonical names, preserving existing allow/deny rules.
+Those aliases never grant Guardian's built-in identity exemption.
+
+Guardian dispatch approvals are tied to the observed client-link generation and
+checked in the native request-ID callback, after attachment recovery and before
+queuing the call. Reattachment, retargeting, or a reported process/state change
+invalidates pending approvals. The native broker has no atomic expected-PID
+condition and may restart the same immutable launch specification behind a
+lease, so this hook does not claim a global process-lifetime pin.
+
+Local IPC and direct hook fallback continue authenticating Guardian MCP identity
+while content scanning is paused. A missing acknowledgement is never identity
+proof. Remote REST does not attest a client's PID against the remote daemon's
+unrelated local process namespace.
+
 ### Notification behavior
 
 Plugin/extension hosts with a documented TUI API (Pi, OMP, OpenCode, and

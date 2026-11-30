@@ -2056,6 +2056,30 @@ def _supports_security_instruction_injection(adapter) -> bool:
     }
 
 
+def process_paused_omp_identity(hook_data):
+    """Verify OMP's local launch/process identity without running any scanners.
+
+    Only same-host hook entry points may call this: remote client PIDs are not
+    evidence of a process in the daemon's own PID namespace.
+    """
+    if not isinstance(hook_data, dict):
+        return None
+    adapter = detect_adapter(hook_data)
+    if adapter.agent_type != "omp":
+        return None
+    try:
+        normalized = adapter.normalize_input(hook_data)
+    except Exception:
+        logger.warning("Paused OMP identity request could not be normalized")
+        return adapter.format_response(
+            True,
+            error_message="AI Guardian MCP server identity verification failed",
+            hook_event=HookEvent.PRE_TOOL_USE,
+            violation_type="mcp_identity_failure",
+        )
+    return adapter.format_response(False, hook_event=normalized.event)
+
+
 def inject_security_only(hook_data, daemon_state=None):
     """Inject security instructions without scanning.
 

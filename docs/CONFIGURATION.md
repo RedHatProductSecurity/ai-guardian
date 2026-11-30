@@ -42,6 +42,13 @@ or weaken it; the default action blocks supported inline literal credentials and
 applies the configured action to incomplete command analysis. Credential
 references remain advisory.
 
+Topic blocking is opt-in through `topic_blocking.enabled` (default `false`).
+When several eligible topics match the same content, the strongest action wins:
+`block` before `ask`, then `warn`, then `log`. Configuration order breaks ties
+only; moving an advisory topic earlier cannot override a matching blocking
+topic. Per-topic actions inherit the section's action when omitted, and topic
+exceptions are applied before choosing the strongest matching action.
+
 AI Guardian loads configuration from multiple sources in a specific priority order:
 
 ### 1. User Configuration (Default)

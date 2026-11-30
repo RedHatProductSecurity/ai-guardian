@@ -168,7 +168,7 @@ func (s *webSocketSession) evaluate(ctx context.Context, content string) webSock
 		}
 		return webSocketDecision{Code: "ai_guardian_invalid_verdict", Message: err.Error()}
 	}
-	if verdict.Redacted != "" {
+	if verdict.requiresRedaction() {
 		return webSocketDecision{Code: "ai_guardian_redaction_unsupported", Message: "WebSocket redaction cannot be applied atomically"}
 	}
 	return webSocketDecision{Allowed: true, Code: verdict.Reason, Message: verdict.Message}

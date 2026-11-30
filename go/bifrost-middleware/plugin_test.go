@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -472,5 +474,147 @@ func TestHooksHonorAdvisoryFindingMetadata(t *testing.T) {
 				t.Errorf("MCP output decision = %v / %v, want deny %v", mcpError, err, testCase.deny)
 			}
 		})
+	}
+}
+
+func TestOutputGatesHonorDaemonAdvisoryRedactionMetadata(t *testing.T) {
+	for _, testCase := range []struct {
+		name, findings, redacted string
+		clean, blocked, paused   bool
+		deny                     bool
+	}{
+		{"rest-warn-original", `[{"type":"context_poisoning","message":"AI Guardian finding","should_block":false,"action_taken":"warn"}]`, "original", false, false, false, false},
+		{"ipc-warn-best-effort", `[{"type":"prompt_injection","message":"AI Guardian finding","should_block":false,"action_taken":"warn"}]`, "best-effort", false, false, false, false},
+		{"log-original", `[{"should_block":false,"action_taken":"log"}]`, "original", false, false, false, false},
+		{"log-only-best-effort", `[{"should_block":false,"action_taken":"log-only"}]`, "best-effort", false, false, false, false},
+		{"advisory-actions-without-block-flag", `[{"action_taken":"warn"},{"action_taken":"log"},{"action_taken":"log-only"}]`, "best-effort", false, false, false, false},
+		{"advisory-no-replacement", `[{"should_block":false,"action_taken":"warn"}]`, "none", false, false, false, false},
+		{"explicit-denial", `[{"should_block":false,"action_taken":"warn"}]`, "original", false, true, false, true},
+		{"explicit-denial-during-pause", `[{"should_block":false,"action_taken":"warn"}]`, "original", false, true, true, true},
+		{"blocking-finding", `[{"should_block":true,"action_taken":"warn"}]`, "best-effort", true, false, false, true},
+		{"required-redaction", `[{"should_block":false,"action_taken":"redact"}]`, "best-effort", false, false, false, true},
+		{"required-redaction-unchanged", `[{"should_block":false,"action_taken":"redact"}]`, "original", false, false, false, true},
+		{"required-redaction-unavailable", `[{"should_block":false,"action_taken":"redact"}]`, "none", false, false, false, true},
+		{"mixed-advisory-and-redact", `[{"should_block":false,"action_taken":"warn"},{"should_block":false,"action_taken":"redact"}]`, "best-effort", false, false, false, true},
+		{"missing-action-ambiguous-replacement", `[{"should_block":false}]`, "original", false, false, false, true},
+		{"missing-action-no-replacement", `[{"should_block":false}]`, "none", false, false, false, false},
+		{"unknown-action-ambiguous-replacement", `[{"should_block":false,"action_taken":"unknown"}]`, "best-effort", false, false, false, true},
+		{"mixed-advisory-and-ambiguous", `[{"should_block":false,"action_taken":"warn"},{"should_block":false}]`, "best-effort", false, false, false, true},
+		{"conflicting-block-action", `[{"should_block":false,"action_taken":"block"}]`, "best-effort", false, false, false, true},
+		{"legacy-finding", `[{}]`, "best-effort", false, false, false, true},
+		{"clean-with-unexplained-replacement", `[]`, "best-effort", true, false, false, true},
+	} {
+		for _, failClosed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/failClosed=%t", testCase.name, failClosed), func(t *testing.T) {
+				var checks atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+					var body daemonRequest
+					if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+						t.Error(err)
+						writer.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					checks.Add(1)
+					if body.Content == "wss://provider.example/clean-start" {
+						_, _ = writer.Write([]byte(`{"clean":true,"blocked":false,"findings":[],"redacted":null}`))
+						return
+					}
+					var redacted any
+					switch testCase.redacted {
+					case "original":
+						redacted = body.Content
+					case "best-effort":
+						redacted = "best-effort sanitized copy, not a typed Bifrost response"
+					}
+					// Both REST and middleware IPC return this shape after running
+					// best-effort sanitization for every nonempty findings list.
+					if err := json.NewEncoder(writer).Encode(map[string]any{
+						"clean": testCase.clean, "blocked": testCase.blocked, "paused": testCase.paused,
+						"findings": json.RawMessage(testCase.findings), "redacted": redacted,
+					}); err != nil {
+						t.Error(err)
+					}
+				}))
+				defer server.Close()
+				activeClient = &daemonClient{url: server.URL, maxPayload: 4096, failClosed: failClosed, httpClient: server.Client()}
+				defer func() { activeClient = nil }()
+
+				text := "original provider content"
+				llm := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
+					Model: "test-model", Choices: []schemas.BifrostResponseChoice{{
+						ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{
+							Message: &schemas.ChatMessage{Content: &schemas.ChatMessageContent{ContentStr: &text}},
+						},
+					}},
+				}}
+				result, failure, err := PostLLMHook(nil, llm, nil)
+				if err != nil || (failure != nil) != testCase.deny || (!testCase.deny && result != llm) || (testCase.deny && result != nil) {
+					t.Errorf("LLM output=%v failure=%v err=%v, want deny=%t and unchanged allow", result, failure, err, testCase.deny)
+				}
+				mcp := &schemas.BifrostMCPResponse{
+					ChatMessage: &schemas.ChatMessage{Content: &schemas.ChatMessageContent{ContentStr: &text}},
+					ExtraFields: schemas.BifrostMCPResponseExtraFields{MCPRequestType: schemas.MCPRequestTypeChatToolCall},
+				}
+				mcpResult, failure, err := PostMCPHook(nil, mcp, nil)
+				if err != nil || (failure != nil) != testCase.deny || (!testCase.deny && mcpResult != mcp) {
+					t.Errorf("MCP output=%v failure=%v err=%v, want deny=%t and unchanged allow", mcpResult, failure, err, testCase.deny)
+				}
+
+				host := newStreamHost(t)
+				host.send("original provider ", false)
+				assertStreamHeld(t, host)
+				host.send("content", true)
+				host.close()
+				var replay strings.Builder
+				chunks := 0
+				for chunk := range host.chunks {
+					result, err := HTTPTransportStreamChunkHook(host.ctx, nil, chunk)
+					if testCase.deny {
+						if result != nil || err == nil || chunk.BifrostChatResponse != nil {
+							t.Errorf("denied stream retained content: %v / %v", result, err)
+						}
+					} else if result == nil || err != nil {
+						t.Errorf("advisory stream denied: %v / %v", result, err)
+					} else {
+						replay.WriteString(*result.BifrostChatResponse.Choices[0].ChatStreamResponseChoice.Delta.Content)
+					}
+					chunks++
+				}
+				if chunks == 0 || (!testCase.deny && (chunks != 2 || replay.String() != text)) {
+					t.Errorf("stream replay=%q chunks=%d, want unchanged content on allow", replay.String(), chunks)
+				}
+
+				session := newWebSocketSession(activeClient)
+				if decision := session.open(context.Background(), "wss://provider.example/realtime"); decision.Allowed == testCase.deny {
+					t.Errorf("WebSocket preflight=%+v, want deny=%t", decision, testCase.deny)
+				}
+				if !testCase.deny {
+					if decision := session.message(context.Background(), []byte(text), false); !decision.Allowed {
+						t.Errorf("advisory WebSocket frame denied: %+v", decision)
+					}
+				} else if decision := session.message(context.Background(), []byte(text), false); decision.Allowed || decision.Code != "session_lifecycle_error" {
+					t.Errorf("denied WebSocket session remained usable: %+v", decision)
+				}
+				framed := newWebSocketSession(activeClient)
+				if decision := framed.open(context.Background(), "wss://provider.example/clean-start"); !decision.Allowed {
+					t.Fatalf("clean WebSocket preflight denied: %+v", decision)
+				}
+				if decision := framed.message(context.Background(), []byte(text), false); decision.Allowed == testCase.deny {
+					t.Errorf("WebSocket output frame=%+v, want deny=%t", decision, testCase.deny)
+				}
+				if testCase.deny {
+					if decision := framed.message(context.Background(), []byte(text), false); decision.Allowed || decision.Code != "session_lifecycle_error" {
+						t.Errorf("denied WebSocket output left session open: %+v", decision)
+					}
+				}
+				wantChecks := int32(6)
+				if !testCase.deny {
+					wantChecks++
+				}
+				if checks.Load() != wantChecks {
+					t.Errorf("daemon checks=%d, want %d (one assembled stream check)", checks.Load(), wantChecks)
+				}
+			})
+		}
 	}
 }

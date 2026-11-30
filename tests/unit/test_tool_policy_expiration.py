@@ -130,7 +130,7 @@ class ToolPolicyExpirationTest(TestCase):
         policy_checker = ToolPolicyChecker(config=config)
 
         # Override current time for testing
-        policy_checker._find_permission_rules = lambda tool_name: (
+        policy_checker._find_permission_rules = lambda tool_name, aliases=(): (
             [
                 {
                     "matcher": "Skill",
@@ -170,8 +170,8 @@ class ToolPolicyExpirationTest(TestCase):
         # Override _find_permission_rules to use custom current_time
         original_find = policy_checker._find_permission_rules
 
-        def custom_find(tool_name):
-            rules = original_find(tool_name)
+        def custom_find(tool_name, aliases=()):
+            rules = original_find(tool_name, aliases)
             # Filter patterns with custom current_time
             for rule in rules:
                 if "patterns" in rule:
