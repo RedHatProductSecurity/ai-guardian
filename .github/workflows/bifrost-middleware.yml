@@ -113,6 +113,8 @@ jobs:
           lines = [f"go {os.environ['GO_VERSION']}", "", "use ("]
           lines.extend(f"\t{path}" for path in modules)
           lines.append(")")
+          for module in ("core", "framework"):
+              lines.append(f"replace github.com/maximhq/bifrost/{module} v0.0.0-00010101000000-000000000000 => {root / module}")
           workspace.write_text("\n".join(lines) + "\n")
           print(workspace)
           PY
@@ -143,7 +145,10 @@ jobs:
           mkdir -p dist
           go build -mod=readonly -trimpath -buildmode=plugin -o "dist/${{ matrix.artifact }}" .
           file "dist/${{ matrix.artifact }}"
-          sha256sum "dist/${{ matrix.artifact }}" > "dist/${{ matrix.artifact }}.sha256"
+
+      - name: Write plugin checksum
+        working-directory: ${{ env.MODULE_DIR }}/dist
+        run: sha256sum "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256"
 
       - name: Build and run plugin load smoke test
         env:

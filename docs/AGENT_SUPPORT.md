@@ -43,6 +43,11 @@ installed Kiro application. Absent CLI integrations show **Not installed** with
 runtime activation **Not detected**, not **Unverified**. Doctor lists integrations
 alphabetically by display name. Installation detection does not prove activation.
 
+OMP installation detection accepts its CLI on the doctor's PATH or recognized
+native user-profile files, independently of whether AI Guardian's hook has been
+installed. A fresh OMP installation without Guardian configuration needs setup;
+it is not reported as absent, and installation evidence never proves activation.
+
 For a detected CLI, **Unverified** means AI Guardian has no host-provided runtime
 signal proving activation; it is not itself a configuration fault and does not
 mean the integration is necessarily inactive. **Verified** and **Failed** are
@@ -348,11 +353,36 @@ a guarantee that every installed version behaves identically.
 | `opencode` | OpenCode V2 (`@opencode/cli` 2.x) | **Replace** blocked prompts with a fixed refusal; security rules are not injected because the prompt hook has no separate model-context response field. With the trusted non-blocking option, replace a verified sensitive finding with sanitized text and a visible transcript notice. | **Gate** by throwing from `execute.before`. | **Replace/withhold** the completed model-visible result; V2 updates the owned result before reporting a block. | Plugin invokes shared JSON process bridge; 30s timeout. Missing workspace identity and bridge failures fail closed. Requires V2 plugin discovery and V2 artifacts; V1 plugin code does not run in V2. [OpenCode guide](OPENCODE.md); [migration guide](https://opencode.ai/docs/build/plugins/migrate-v1/). |
 | `kilo` | Kilo Code CLI 7.8.27, V1 `@kilocode/plugin` | **Prompt replacement verified; native cancellation not claimed**: `chat.message` replaces a blocked prompt with a fixed refusal. Security rules are not injected because the callback has no separate model-context response field. The historical matrix passed prompt-injection and secret cases, with secret findings blocked and only the refusal reaching the mock provider; Kilo may continue the model turn with that replacement. | **Native gate verified for historical tested cases**: the historical matrix passed native pre-tool denial/no-execution and allowed-call cases, with correlated results and clean exits. | **Replacement verified for historical tested cases**: Bash/Write identity, sensitive-output absence, and clean-tool cases passed. `tool.execute.after` assigns verified sanitized text to `output.output` or substitutes a fixed refusal on block/invalid replacement, clearing the original title/metadata. | Plugin uses the shared JSON bridge with a 30s timeout; missing workspace identity and bridge failures fail closed. Plugin files are auto-discovered from Kilo config directories. MCP uses the documented `mcp` object in `kilo.json`/`kilo.jsonc`; setup follows `kilo mcp add`, not OpenCode's environment/config roots. Historical full-matrix evidence: [Release Readiness run 44684917315](https://github.com/RedHatProductSecurity/ai-guardian/actions/runs/44684917315), Kilo 7.8.27; exact-SHA requalification for the current candidate is pending. Product container/OpenShell runtime remains unqualified. [MCP CLI docs](https://kilo.ai/docs/automate/mcp/using-in-cli); [plugin hooks](https://kilo.ai/docs/automate/extending/plugins); [v7.8.27 plugin API types](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/plugin/src/index.ts); [v7.8.27 MCP resolver](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/opencode/src/cli/cmd/mcp.ts); [v7.8.27 tool callbacks](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/opencode/src/session/tools.ts). |
 | `pi` | Pi extension in user or project scope | **Gate** through `input` returning `action: handled`; extension commands handled earlier are outside this event. | **Gate** through `tool_call` and the native `user_bash` callback. | **Replace or mark as error** through `tool_result`; assistant output is also checked at `message_end`. | Extension invokes `ai-guardian` synchronously with JSON and a 30s timeout. Explicit exit 1/2 findings block; other child-process failures/timeouts fail open. Requires the extension to be loaded and the executable available. [Extensions reference](https://pi.dev/docs/latest/extensions). |
-| `omp` | OMP trusted TypeScript hook in user or project `.omp/hooks/pre` | **Replace/handle** through `input`; blocked errors and non-blocking warnings use OMP's native TUI notification API. Malformed or unavailable AI Guardian responses fail closed. | **Gate** through `tool_call` and `user_bash`; blocked errors are returned in the native block result and warnings use the TUI notification API. | **Replace or mark as error** through `tool_result`; OMP applies chained content/details changes to model-visible output and displays warning/error notifications. | Hook invokes `ai-guardian` synchronously with a 30s timeout and `AI_GUARDIAN_IDE_TYPE=omp`. Tool-call failures fail closed. Requires trusted hook loading and an installed `omp` executable. [OMP hooks](https://omp.sh/docs/hooks). |
+| `omp` | OMP trusted TypeScript hook in user or project `.omp/hooks/pre` | **Gate** through `input` and `before_agent_start`; sanitized prompt replacement is not a verified capability, so sensitive prompts remain blocking. Blocked errors and non-blocking warnings use OMP's native TUI notification API. Malformed or unavailable AI Guardian responses fail closed. | **Gate** through `tool_call` and `user_bash`; blocked errors are returned in the native block result and warnings use the TUI notification API. | **Replace or mark as error** through `tool_result`; OMP applies chained content/details changes to model-visible output and displays warning/error notifications. | Hook invokes `ai-guardian` synchronously with a 30s timeout and `AI_GUARDIAN_IDE_TYPE=omp`. Tool-call failures fail closed. Requires trusted hook loading and an installed `omp` executable. [OMP hooks](https://omp.sh/docs/hooks). |
 | `augment` | Augment/Auggie local command hooks | **Not installed as a gate**: upstream `PromptSubmit` is asynchronous and cannot block or change the prompt. | **Gate** on explicit deny for the installed matcher set. | **Feedback only**; post hooks cannot deny or replace results. | Synchronous command hooks use JSON stdin/stdout; AI Guardian sets a 5s timeout. Only exit 2 or a deny blocks; crashes/timeouts fail open. Installed matchers cover selected process, edit, save, view, and remove-files tools, not every possible tool. [Hooks reference](https://docs.augmentcode.com/cli/hooks). |
 | `crush` | Current AI Guardian project hook installs only `PreToolUse` | **Not installed**. | **Gate** using the Claude-compatible deny response or exit 2. | **Not installed** by AI Guardian. | Command receives JSON on stdin; AI Guardian configures a 30s timeout. Only an explicit deny is relied on; other process-failure behavior is not qualified here. This describes AI Guardian's installed surface, not every hook available in newer Crush releases. [Crush hooks](https://github.com/charmbracelet/crush/blob/main/docs/hooks/README.md). |
 | `junie` | Junie MCP-only integration | **Not available**. | **Not available**. | **Not available**. | AI Guardian installs no lifecycle hook protocol. MCP checks are advisory and depend on the agent choosing to call and follow them; no hook timing or hook failure default applies. [Junie environment and configuration](https://junie.jetbrains.com/docs/environment-variables.html). |
 | `goose` | Goose v1.59.0 Linux/macOS host CLI; not desktop/native Windows or product container/OpenShell runtimes | **Observe only**; no rewrite/context injection. | **Gate** via `decision: block`; sanitized reason. | **Observe only**; no withholding/replacement. | Open Plugins JSON command hooks; 360s pre-tool timeout and `on_failure: block`, 60s passive timeouts. Missing executable, malformed payload/response, scan failure, and timeout fail closed. Requires the effective enabled plugin; config health is not live activation proof. Stop is excluded: blocking continues generation rather than withholding output. MCP is advisory. [Goose contract](GOOSE.md). |
+
+### OMP MCP identity boundary
+
+OMP may probe and start configured MCP servers during tool discovery, before
+the `tool_call` hook runs. AI Guardian's launch-description and process checks
+are tool-dispatch identity gates, not a sandbox that prevents every configured
+MCP process from starting. Hook tests that reject a dispatch-time ping do not
+establish prevention of cold discovery. See the pinned
+[OMP MCP runtime lifecycle](https://github.com/can1357/oh-my-pi/blob/v19.3.0/docs/mcp-runtime-lifecycle.md).
+
+Unambiguous native registered MCP names remain aliases for permission-rule
+matching alongside canonical names, preserving existing allow/deny rules.
+Those aliases never grant Guardian's built-in identity exemption.
+
+Guardian dispatch approvals are tied to the observed client-link generation and
+checked in the native request-ID callback, after attachment recovery and before
+queuing the call. Reattachment, retargeting, or a reported process/state change
+invalidates pending approvals. The native broker has no atomic expected-PID
+condition and may restart the same immutable launch specification behind a
+lease, so this hook does not claim a global process-lifetime pin.
+
+Local IPC and direct hook fallback continue authenticating Guardian MCP identity
+while content scanning is paused. A missing acknowledgement is never identity
+proof. Remote REST does not attest a client's PID against the remote daemon's
+unrelated local process namespace.
 
 ### Notification behavior
 

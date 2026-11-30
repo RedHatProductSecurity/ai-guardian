@@ -27,6 +27,14 @@ from tests.fixtures.research_secret_tokens import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _disable_unrelated_topic_policy(monkeypatch):
+    monkeypatch.setattr(
+        "ai_guardian.config.loaders._load_topic_blocking_config",
+        lambda: ({"enabled": False}, None),
+    )
+
+
 @pytest.mark.parametrize("tool_name", ["webfetch", "WebFetch"])
 @pytest.mark.parametrize("safe_location", [True, False])
 @pytest.mark.parametrize("correlated", [True, False])

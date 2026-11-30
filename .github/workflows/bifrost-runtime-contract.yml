@@ -2,6 +2,12 @@ name: Bifrost Runtime Contract
 
 on:
   workflow_call:
+    inputs:
+      source_ref:
+        description: Immutable AI Guardian source revision to qualify
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -20,6 +26,8 @@ jobs:
     steps:
       - name: Checkout AI Guardian
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Checkout pinned Bifrost source
         uses: actions/checkout@v7
@@ -51,6 +59,9 @@ jobs:
                 printf "go %s\n\nuse (\n" "$GO_VERSION"
                 printf "\t%s\n" "${modules[@]}"
                 printf "\t/workspace/%s\n)\n" "$module_dir"
+                for module in core framework; do
+                  printf "replace github.com/maximhq/bifrost/%s v0.0.0-00010101000000-000000000000 => %s/%s\n" "$module" "$bifrost_dir" "$module"
+                done
               } > "$workspace"
               export GOWORK="$workspace"
 

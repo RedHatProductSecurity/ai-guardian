@@ -8,6 +8,12 @@ on:
   pull_request:
     branches: [main, 'dev/*', 'release-*']
   workflow_call:
+    inputs:
+      source_ref:
+        description: Immutable source revision to qualify
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 jobs:
@@ -18,6 +24,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -220,6 +228,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -484,6 +494,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -579,6 +591,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -660,6 +674,8 @@ jobs:
   orphan-recovery:
     name: Cross-platform orphan recovery
     uses: ./.github/workflows/orphan-recovery.yml
+    with:
+      source_ref: ${{ inputs.source_ref || github.sha }}
 
   install-uninstall:
     name: Install/Uninstall Lifecycle
@@ -668,6 +684,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7

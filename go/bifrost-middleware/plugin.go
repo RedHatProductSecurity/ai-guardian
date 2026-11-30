@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -60,39 +59,42 @@ func PreLLMHook(_ *schemas.BifrostContext, request *schemas.BifrostRequest) (*sc
 		}
 		return request, denyShortCircuit("ai_guardian_invalid_verdict", err.Error()), nil
 	}
-	if verdict.Blocked {
+	if verdict.blocks() {
 		return request, denyShortCircuit("ai_guardian_denied", "AI Guardian denied the request"), nil
 	}
 	return request, nil, nil
 }
 
-func PostLLMHook(_ *schemas.BifrostContext, response *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError, error) {
+func PostLLMHook(ctx *schemas.BifrostContext, response *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError, error) {
+	if isStreamingResponse(ctx, response, bifrostErr) {
+		return inspectStream(ctx, response, bifrostErr)
+	}
 	if bifrostErr != nil {
-		return response, bifrostErr, nil
+		return nil, bifrostErr, nil
 	}
 	client, err := currentClient()
 	if err != nil {
-		return response, denyError("ai_guardian_unavailable", "AI Guardian daemon unavailable"), nil
+		return nil, denyError("ai_guardian_unavailable", "AI Guardian daemon unavailable"), nil
 	}
 	content, err := marshalResponse(response)
 	if err != nil {
-		return response, denyError("ai_guardian_response_error", err.Error()), nil
+		return nil, denyError("ai_guardian_response_error", err.Error()), nil
 	}
 	verdict, err := client.check(content)
 	if err != nil {
 		if !client.failClosed {
 			return response, nil, nil
 		}
-		return response, denyError("ai_guardian_unavailable", "AI Guardian daemon unavailable"), nil
+		return nil, denyError("ai_guardian_unavailable", "AI Guardian daemon unavailable"), nil
 	}
 	if err := validateVerdict(verdict); err != nil {
 		if !client.failClosed {
 			return response, nil, nil
 		}
-		return response, denyError("ai_guardian_invalid_verdict", err.Error()), nil
+		return nil, denyError("ai_guardian_invalid_verdict", err.Error()), nil
 	}
-	if verdict.Blocked || verdict.Redacted != "" {
-		return response, denyError("ai_guardian_denied", "AI Guardian denied the response"), nil
+	if verdict.blocks() || verdict.requiresRedaction() {
+		return nil, denyError("ai_guardian_denied", "AI Guardian denied the response"), nil
 	}
 	return response, nil, nil
 }
@@ -122,7 +124,7 @@ func PreMCPHook(_ *schemas.BifrostContext, request *schemas.BifrostMCPRequest) (
 		}
 		return request, denyMCPShortCircuit("ai_guardian_invalid_verdict", err.Error()), nil
 	}
-	if verdict.Blocked {
+	if verdict.blocks() {
 		return request, denyMCPShortCircuit("ai_guardian_denied", "AI Guardian denied the MCP operation"), nil
 	}
 	return request, nil, nil
@@ -153,7 +155,7 @@ func PostMCPHook(_ *schemas.BifrostContext, response *schemas.BifrostMCPResponse
 		}
 		return response, denyError("ai_guardian_invalid_verdict", err.Error()), nil
 	}
-	if verdict.Blocked || verdict.Redacted != "" {
+	if verdict.blocks() || verdict.requiresRedaction() {
 		return response, denyError("ai_guardian_denied", "AI Guardian denied the MCP result"), nil
 	}
 	return response, bifrostErr, nil
@@ -253,69 +255,41 @@ func denyMCPShortCircuit(code, message string) *schemas.MCPPluginShortCircuit {
 	return &schemas.MCPPluginShortCircuit{Error: denyError(code, message)}
 }
 
-// HTTPTransportStreamChunkHook holds chunks in Bifrost's pause/resume gate and
-// evaluates the assembled response only when the stream is complete. This
-// avoids releasing a fragment before a finding that spans chunks is known.
+// HTTPTransportStreamChunkHook rejects any replay not approved by PostLLMHook,
+// including Bifrost's forced drain when a provider closes an incomplete stream.
 func HTTPTransportStreamChunkHook(ctx *schemas.BifrostContext, _ *schemas.HTTPRequest, chunk *schemas.BifrostStreamChunk) (*schemas.BifrostStreamChunk, error) {
 	if ctx != nil && ctx.Err() != nil {
-		return nil, streamDenyError("ai_guardian_stream_cancelled", "AI Guardian streaming inspection cancelled")
+		return denyStream(ctx, "ai_guardian_stream_cancelled", "AI Guardian streaming inspection cancelled")
 	}
 	if chunk == nil {
-		return nil, streamDenyError("ai_guardian_stream_error", "AI Guardian received an invalid stream chunk")
+		return denyStream(ctx, "ai_guardian_stream_error", "AI Guardian received an invalid stream chunk")
 	}
 	if chunk.BifrostError != nil {
+		code, message := "ai_guardian_stream_error", "AI Guardian cannot approve an incomplete response"
 		if ctx != nil {
-			ctx.ResumeStream()
+			if state, ok := ctx.TrustedValue(streamStateKey{}).(*streamState); ok {
+				state.mu.Lock()
+				if state.failure != nil {
+					code, message = *state.failure.Error.Code, state.failure.Error.Message
+				}
+				state.mu.Unlock()
+			}
 		}
-		return chunk, nil
+		return denyStream(ctx, code, message)
 	}
 	if ctx == nil {
 		return nil, streamDenyError("ai_guardian_stream_unsupported", "AI Guardian requires a Bifrost stream gate")
 	}
-	if _, ok := ctx.Value(schemas.BifrostContextKeyTracer).(schemas.Tracer); !ok {
-		return nil, streamDenyError("ai_guardian_stream_unsupported", "AI Guardian requires a Bifrost stream gate")
+	state, _ := ctx.TrustedValue(streamStateKey{}).(*streamState)
+	if state == nil {
+		return denyStream(ctx, "ai_guardian_stream_unsupported", "AI Guardian requires pre-delivery streaming inspection")
 	}
-	if traceID, _ := ctx.Value(schemas.BifrostContextKeyTraceID).(string); traceID == "" {
-		return nil, streamDenyError("ai_guardian_stream_unsupported", "AI Guardian requires a Bifrost stream identity")
+	state.mu.Lock()
+	approved := state.approved && state.failure == nil
+	state.mu.Unlock()
+	if !approved {
+		return denyStream(ctx, "ai_guardian_stream_error", "AI Guardian cannot approve an incomplete response")
 	}
-	if !ctx.IsStreamPaused() {
-		ctx.PauseStream()
-		if !ctx.IsStreamPaused() {
-			return nil, streamDenyError("ai_guardian_stream_unsupported", "AI Guardian requires an active Bifrost stream gate")
-		}
-	}
-	final, _ := ctx.Value(schemas.BifrostContextKeyStreamEndIndicator).(bool)
-	if !final {
-		return chunk, nil
-	}
-	client, err := currentClient()
-	if err != nil {
-		return denyStream(ctx, "ai_guardian_unavailable", "AI Guardian daemon unavailable")
-	}
-	response := ctx.GetAccumulatedResponse()
-	content, err := marshalResponse(response)
-	if err != nil {
-		return denyStream(ctx, "ai_guardian_response_error", err.Error())
-	}
-	verdict, err := client.check(content)
-	if err != nil {
-		if !client.failClosed {
-			ctx.ResumeStream()
-			return chunk, nil
-		}
-		return denyStream(ctx, "ai_guardian_unavailable", "AI Guardian daemon unavailable")
-	}
-	if err := validateVerdict(verdict); err != nil {
-		if !client.failClosed {
-			ctx.ResumeStream()
-			return chunk, nil
-		}
-		return denyStream(ctx, "ai_guardian_invalid_verdict", err.Error())
-	}
-	if verdict.Blocked || verdict.Redacted != "" {
-		return denyStream(ctx, "ai_guardian_denied", "AI Guardian denied the response")
-	}
-	ctx.ResumeStream()
 	return chunk, nil
 }
 
@@ -335,22 +309,50 @@ func marshalRequest(request *schemas.BifrostRequest) (string, error) {
 	if request == nil {
 		return "", errUnsupported
 	}
-	var provider schemas.ModelProvider
-	var model string
-	var content any
+	envelope := safeContentEnvelope{}
 	switch {
 	case request.ChatRequest != nil:
-		provider, model, content = request.ChatRequest.Provider, request.ChatRequest.Model, request.ChatRequest.Input
+		envelope.Provider, envelope.Model, envelope.Content = request.ChatRequest.Provider, request.ChatRequest.Model, request.ChatRequest.Input
+		if params := request.ChatRequest.Params; params != nil {
+			envelope.Tools = params.Tools
+		}
 	case request.TextCompletionRequest != nil:
-		provider, model, content = request.TextCompletionRequest.Provider, request.TextCompletionRequest.Model, request.TextCompletionRequest.Input
+		envelope.Provider, envelope.Model, envelope.Content = request.TextCompletionRequest.Provider, request.TextCompletionRequest.Model, request.TextCompletionRequest.Input
 	case request.ResponsesRequest != nil:
-		provider, model, content = request.ResponsesRequest.Provider, request.ResponsesRequest.Model, request.ResponsesRequest.Input
+		envelope.Provider, envelope.Model, envelope.Content = request.ResponsesRequest.Provider, request.ResponsesRequest.Model, request.ResponsesRequest.Input
+		if params := request.ResponsesRequest.Params; params != nil {
+			envelope.Instructions = params.Instructions
+			envelope.Tools = responseContentTools(params.Tools)
+		}
 	case request.EmbeddingRequest != nil:
-		provider, model, content = request.EmbeddingRequest.Provider, request.EmbeddingRequest.Model, request.EmbeddingRequest.Input
+		envelope.Provider, envelope.Model, envelope.Content = request.EmbeddingRequest.Provider, request.EmbeddingRequest.Model, request.EmbeddingRequest.Input
 	default:
 		return "", errUnsupported
 	}
-	return boundedJSON(safeContentEnvelope{Provider: provider, Model: model, Content: content})
+	return boundedJSON(envelope)
+}
+
+// Transport authentication is excluded at its schema boundary, never by
+// recursively removing similarly named application arguments or properties.
+func responseContentTools(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
+	if tools == nil {
+		return nil
+	}
+	content := append([]schemas.ResponsesTool{}, tools...)
+	for index := range content {
+		if content[index].ResponsesToolMCP != nil {
+			mcp := *content[index].ResponsesToolMCP
+			mcp.Authorization = nil
+			mcp.Headers = nil
+			content[index].ResponsesToolMCP = &mcp
+		}
+		if content[index].ResponsesToolNamespace != nil {
+			namespace := *content[index].ResponsesToolNamespace
+			namespace.Tools = responseContentTools(namespace.Tools)
+			content[index].ResponsesToolNamespace = &namespace
+		}
+	}
+	return content
 }
 
 func marshalResponse(response *schemas.BifrostResponse) (string, error) {
@@ -376,9 +378,11 @@ func marshalResponse(response *schemas.BifrostResponse) (string, error) {
 }
 
 type safeContentEnvelope struct {
-	Provider schemas.ModelProvider `json:"provider,omitempty"`
-	Model    string                `json:"model,omitempty"`
-	Content  any                   `json:"content,omitempty"`
+	Provider     schemas.ModelProvider `json:"provider,omitempty"`
+	Model        string                `json:"model,omitempty"`
+	Content      any                   `json:"content,omitempty"`
+	Instructions *string               `json:"instructions,omitempty"`
+	Tools        any                   `json:"tools,omitempty"`
 }
 
 func boundedJSON(value any) (string, error) {
@@ -386,66 +390,14 @@ func boundedJSON(value any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var decoded any
-	if err := json.Unmarshal(payload, &decoded); err != nil {
-		return "", err
-	}
-	return string(sanitizeJSON(decoded)), nil
-}
-
-// sanitizeJSON removes credential-bearing fields at the daemon boundary. The
-// Bifrost request/response structs intentionally carry content only, but some
-// provider-native and OAuth-backed surfaces expose tokens or headers as JSON
-// fields. The daemon must never receive those values, even when a future
-// schema adds another extension field.
-func sanitizeJSON(value any) []byte {
-	clean := sanitizeJSONValue(value)
-	payload, err := json.Marshal(clean)
-	if err != nil {
-		return []byte("null")
-	}
-	return payload
-}
-
-func sanitizeJSONValue(value any) any {
-	switch typed := value.(type) {
-	case []any:
-		for index := range typed {
-			typed[index] = sanitizeJSONValue(typed[index])
-		}
-		return typed
-	case map[string]any:
-		clean := make(map[string]any, len(typed))
-		for key, item := range typed {
-			if isCredentialField(key) {
-				continue
-			}
-			clean[key] = sanitizeJSONValue(item)
-		}
-		return clean
-	default:
-		return value
-	}
-}
-
-func isCredentialField(key string) bool {
-	normalized := strings.ToLower(strings.NewReplacer("_", "", "-", "", " ", "").Replace(key))
-	switch normalized {
-	case "authorization", "proxyauthorization", "cookie", "setcookie", "headers",
-		"access_token", "accesstoken", "refresh_token", "refreshtoken", "idtoken",
-		"authorizationtoken", "clientsecret", "apikey", "providerapikey", "apisecret", "secretkey",
-		"credential", "credentials", "providerresponseheaders":
-		return true
-	default:
-		return strings.HasSuffix(normalized, "token") || strings.HasSuffix(normalized, "secret")
-	}
+	return string(payload), nil
 }
 
 func validateVerdict(verdict daemonResponse) error {
 	if verdict.Blocked {
 		return nil
 	}
-	if !verdict.Clean {
+	if !verdict.Clean && !verdict.Paused && len(verdict.Findings) == 0 {
 		return errors.New("daemon returned neither clean nor blocked")
 	}
 	return nil
@@ -477,9 +429,18 @@ func streamDenyError(code, message string) error {
 }
 
 func denyStream(ctx *schemas.BifrostContext, code, message string) (*schemas.BifrostStreamChunk, error) {
-	if err := ctx.ClearPausedStreamBuffer(); err != nil {
-		return nil, streamDenyError("ai_guardian_stream_error", err.Error())
+	if ctx != nil {
+		if state, ok := ctx.TrustedValue(streamStateKey{}).(*streamState); ok {
+			state.mu.Lock()
+			state.reject(ctx, code, message)
+			state.mu.Unlock()
+		} else if ctx.IsStreamPaused() {
+			if err := ctx.ClearPausedStreamBuffer(); err != nil {
+				ctx.Cancel()
+			} else {
+				ctx.EndStream(denyError(code, message))
+			}
+		}
 	}
-	ctx.EndStream(denyError(code, message))
 	return nil, streamDenyError(code, message)
 }

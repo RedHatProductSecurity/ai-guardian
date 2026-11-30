@@ -29,6 +29,7 @@ from ai_guardian.config.loaders import (
 from ai_guardian.hook_processing import (
     process_hook_data,
     process_hook_input,
+    process_paused_omp_identity,
     HAS_VIOLATION_LOGGER,
 )
 from ai_guardian.hook_adapters import CodexAdapter, detect_adapter
@@ -2963,7 +2964,9 @@ def main():
                     logger.info(
                         "Scanning paused (persisted state), skipping direct fallback"
                     )
-                    response = {"output": "{}", "exit_code": 0}
+                    response = process_paused_omp_identity(hook_data)
+                    if response is None:
+                        response = {"output": "{}", "exit_code": 0}
                 elif hook_data is not None:
                     response = process_hook_data(hook_data)
                 elif stdin_consumed:

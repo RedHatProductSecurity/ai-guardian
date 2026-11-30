@@ -5,6 +5,13 @@ name: Tests
 run-name: ${{ github.workflow }}${{ github.event.inputs.release_attempt_id && format(' [release-attempt:{0}]', github.event.inputs.release_attempt_id) || '' }}
 
 on:
+  workflow_call:
+    inputs:
+      source_ref:
+        description: Immutable source revision to qualify
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       release_attempt_id:
@@ -30,6 +37,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -70,6 +79,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7

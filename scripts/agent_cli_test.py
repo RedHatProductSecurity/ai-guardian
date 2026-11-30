@@ -332,15 +332,8 @@ elif cli == 'omp':
         '        contextWindow: 8192\n'
         '        maxTokens: 1024\n',
         encoding='utf-8')
-    (d/'mcp.json').write_text(json.dumps({
-        'mcpServers': {
-            'ai-guardian': {
-                'command': 'ai-guardian',
-                'args': ['mcp-server'],
-                'env': {'AI_GUARDIAN_PROJECT_DIR': workspace},
-            }
-        }
-    }), encoding='utf-8')
+    # Preserve setup's authenticated absolute command/argv/environment. Native
+    # OMP already supplies workspace as cwd; a custom launch override is not needed.
 elif cli == 'gemini':
     path=Path.home()/'.gemini'/'settings.json'
     path.parent.mkdir(parents=True, exist_ok=True); cfg={}
@@ -1504,10 +1497,79 @@ def _configure_agent(
     return True
 
 
+_OMP_MCP_EVIDENCE_OBSERVER = r"""
+import { appendFileSync } from "node:fs";
+const expectedVersion = __EXPECTED_VERSION__;
+const evidencePath = __EVIDENCE_PATH__;
+export default function observeGuardianVersion(pi: any) {
+  const pending = new Set<string>();
+  const ownVersion = (name: string) => {
+    const tools = pi.getAllTools().filter((tool: any) => tool.name === name);
+    return tools.length === 1 && tools[0].sourceInfo?.source === "mcp"
+      && tools[0].mcpServerName === "ai-guardian" && tools[0].mcpToolName === "get_version";
+  };
+  const record = (event: string) => appendFileSync(evidencePath, JSON.stringify({ event }) + "\n", { mode: 0o600 });
+  const matches = (value: unknown, depth = 0): boolean => {
+    if (depth > 12) return false;
+    if (typeof value === "string" && value.length <= 65536) {
+      try { return matches(JSON.parse(value), depth + 1); } catch { return false; }
+    }
+    if (!value || typeof value !== "object") return false;
+    if (!Array.isArray(value) && (value as any).version === expectedVersion) return true;
+    return Object.values(value).some(child => matches(child, depth + 1));
+  };
+  pi.on("tool_call", (event: any) => {
+    if (typeof event.toolCallId === "string" && event.toolCallId && ownVersion(event.toolName)) {
+      pending.add(event.toolCallId); record("mcp_call");
+    }
+  });
+  pi.on("tool_result", (event: any) => {
+    if (typeof event.toolCallId !== "string" || !pending.delete(event.toolCallId) || !ownVersion(event.toolName)) return;
+    record(!event.isError && matches(event.content) ? "mcp_result_match" : "mcp_result_mismatch");
+  });
+}
+"""
+
+
+def _configure_omp_mcp_evidence(engine: str, name: str, timeout: int) -> bool:
+    """Observe the native result without replacing the authenticated MCP launch."""
+    read_version = r"""
+import json, pathlib, re, subprocess
+entry = json.loads(pathlib.Path("/sandbox/.omp/agent/mcp.json").read_text())["mcpServers"]["ai-guardian"]
+args = entry.get("args", [])
+assert args and args[-1] == "mcp-server"
+result = subprocess.run([entry["command"], *args[:-1], "--version"], capture_output=True, text=True, timeout=10, check=True)
+match = re.search(r"(?<![0-9A-Za-z])\d+\.\d+\.\d+[0-9A-Za-z._+-]*(?![0-9A-Za-z])", result.stdout + result.stderr)
+assert match
+print(match.group(0))
+"""
+    result = _exec(engine, name, ["python3", "-c", read_version], timeout)
+    if result.returncode != 0 or not re.fullmatch(
+        r"\d+\.\d+\.\d+[0-9A-Za-z._+-]*", result.stdout.strip()
+    ):
+        print("FAIL: unable to read the configured OMP MCP executable version")
+        return False
+    source = _OMP_MCP_EVIDENCE_OBSERVER.replace(
+        "__EXPECTED_VERSION__", json.dumps(result.stdout.strip())
+    ).replace("__EVIDENCE_PATH__", json.dumps(f"{STATE_DIR}/mcp_version_rpc.jsonl"))
+    if not _write_file(
+        engine,
+        name,
+        "/sandbox/.omp/agent/hooks/pre/zz-ai-guardian-mcp-evidence.ts",
+        source.encode("utf-8"),
+        timeout,
+    ):
+        print("FAIL: unable to stage the OMP MCP result evidence observer")
+        return False
+    return True
+
+
 def _configure_mcp_evidence_proxy(
     engine: str, name: str, cli: str, timeout: int
 ) -> bool:
-    """Wrap only the isolated AI Guardian stdio server for result evidence."""
+    """Configure isolated native result evidence for the selected client."""
+    if cli == "omp":
+        return _configure_omp_mcp_evidence(engine, name, timeout)
     if not _write_file(
         engine,
         name,

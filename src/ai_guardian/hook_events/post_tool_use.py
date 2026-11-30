@@ -38,6 +38,7 @@ from ai_guardian.hook_events.scanners import (
     run_context_poisoning_scan,
     run_offensive_language_scan,
     run_pii_scan,
+    run_topic_blocking_scan,
 )
 from ai_guardian.scanners.scanner_registry import ScannerName, get_default_registry
 from ai_guardian.scanners.post_scan_filters import (
@@ -602,6 +603,12 @@ def handle_post_tool_use(ctx=None, **kwargs):
         _scan_ctx.source_url = source_url
         _scan_ctx.source_context = "tool_output"
 
+    file_path_for_ctx = tool_input.get("file_path") or tool_input.get("path")
+    if not file_path_for_ctx and pretool_ctx:
+        file_path_for_ctx = pretool_ctx.get("file_path")
+    if is_url_output:
+        file_path_for_ctx = None
+
     logger.info(f"Scanning {tool_identifier} output for secrets...")
 
     # Apply annotation suppression for file-reading tools (Issue #481)
@@ -629,6 +636,7 @@ def handle_post_tool_use(ctx=None, **kwargs):
                     "prompt_injection",
                     "context_poisoning",
                     "offensive_language",
+                    "topic_blocking",
                 ),
                 file_path=pretool_ctx.get("file_path"),
                 config=post_annotations_config,
@@ -663,18 +671,31 @@ def handle_post_tool_use(ctx=None, **kwargs):
         original_tool_output, post_sensitive_suppressed, preserve_offsets=True
     )
 
-    # File annotations also apply to password-likelihood findings. User prompts
-    # and non-file tool outputs have no annotation overrides.
+    # Run independent output checks before secret-specific early returns.
     from ai_guardian.scanners.password_likelihood import run_password_likelihood_scan
 
-    heuristic_notice = None
-    password_result = run_password_likelihood_scan(
-        _post_content_for("password_likelihood")
-    )
-    if password_result is not None:
-        password_decision = apply_post_scan_pipeline(
-            get_default_registry().get(ScannerName.PASSWORD_LIKELIHOOD),
-            password_result,
+    scanner_notices = []
+    scanner_warn_types = []
+    for scanner_name, run_scan in (
+        (ScannerName.PASSWORD_LIKELIHOOD, run_password_likelihood_scan),
+        (ScannerName.TOPIC_BLOCKING, run_topic_blocking_scan),
+    ):
+        if scanner_name == ScannerName.TOPIC_BLOCKING:
+            scan_result = run_scan(
+                _post_content_for(scanner_name.value),
+                file_path=file_path_for_ctx,
+                tool_name=tool_identifier,
+                latency_timer=_latency_timer,
+            )
+        else:
+            scan_result = run_scan(_post_content_for(scanner_name.value))
+        if scan_result is None:
+            continue
+        entry = get_default_registry().get(scanner_name)
+        assert entry is not None
+        scan_decision = apply_post_scan_pipeline(
+            entry,
+            scan_result,
             PostScanContext(
                 handle_ask_mode_auto=_handle_ask_mode_auto,
                 log_ask_decision=_log_ask_decision,
@@ -690,17 +711,23 @@ def handle_post_tool_use(ctx=None, **kwargs):
                 invocation_allowed_findings=_invocation_allowed,
                 non_blocking_findings_enabled=non_blocking_findings_enabled,
             ),
+            file_path=file_path_for_ctx,
+            source="post_tool_use",
         )
-        if password_decision.should_block:
+        if scan_decision.should_block:
             _advance_transcript_position(hook_data)
             return _format_response(
                 adapter,
                 has_secrets=True,
                 hook_event=hook_event,
-                error_message=password_result.error_message,
-                violation_type=ViolationType.HEURISTIC_CANDIDATE,
+                error_message=scan_decision.error_message,
+                violation_type=entry.violation_type,
             )
-        heuristic_notice = "\n\n".join(password_decision.warnings) or None
+        if scan_decision.warnings:
+            scanner_notices.extend(scan_decision.warnings)
+            scanner_warn_types.append(entry.violation_type)
+    scanner_notice = "\n\n".join(scanner_notices) or None
+    scanner_warning_type = ",".join(scanner_warn_types) or None
 
     # Load secret scanning config for ignore lists
     secret_config, config_error = _loaders._load_secret_scanning_config()
@@ -720,10 +747,8 @@ def handle_post_tool_use(ctx=None, **kwargs):
             adapter,
             has_secrets=False,
             hook_event=hook_event,
-            warning_message=heuristic_notice,
-            violation_type=(
-                ViolationType.HEURISTIC_CANDIDATE if heuristic_notice else None
-            ),
+            warning_message=scanner_notice,
+            violation_type=scanner_warning_type,
         )
 
     ignore_files = secret_config.get("ignore_files", []) if secret_config else []
@@ -758,11 +783,7 @@ def handle_post_tool_use(ctx=None, **kwargs):
         "source": "scanner",
         "source_context": "tool_output",
     }
-    file_path_for_ctx = tool_input.get("file_path") or tool_input.get("path")
-    if not file_path_for_ctx and pretool_ctx:
-        file_path_for_ctx = pretool_ctx.get("file_path")
     if is_url_output:
-        file_path_for_ctx = None
         if source_url:
             post_secret_ctx["source_url"] = source_url
     if file_path_for_ctx:
@@ -872,9 +893,7 @@ def handle_post_tool_use(ctx=None, **kwargs):
             adapter,
             has_secrets=False,
             hook_event=hook_event,
-            warning_message="\n\n".join(
-                filter(None, (heuristic_notice, error_message))
-            ),
+            warning_message="\n\n".join(filter(None, (scanner_notice, error_message))),
             violation_type=ViolationType.SECRET_DETECTED,
         )
 
@@ -1044,9 +1063,9 @@ def handle_post_tool_use(ctx=None, **kwargs):
                     )
                     logger.warning(f"WARN mode: {warning_msg}")
 
-                if heuristic_notice:
+                if scanner_notice:
                     warning_msg = "\n\n".join(
-                        filter(None, (heuristic_notice, warning_msg))
+                        filter(None, (scanner_notice, warning_msg))
                     )
 
                 if len(redacted_text) > _MAX_REDACTED_CONTEXT_BYTES:
@@ -1157,7 +1176,9 @@ def handle_post_tool_use(ctx=None, **kwargs):
                         adapter,
                         has_secrets=False,
                         hook_event=hook_event,
-                        warning_message=warning_message,
+                        warning_message="\n\n".join(
+                            filter(None, (scanner_notice, warning_message))
+                        ),
                         modified_output=redacted_text,
                         violation_type=ViolationType.SECRET_DETECTED,
                         tool_name=tool_name,
@@ -1188,7 +1209,7 @@ def handle_post_tool_use(ctx=None, **kwargs):
     logger.info(f"✓ No secrets detected in {tool_identifier} output")
 
     # Accumulate warning messages for PII ask-mode decisions
-    warning_messages = [heuristic_notice] if heuristic_notice else []
+    warning_messages = list(scanner_notices)
 
     # PII scanning in PostToolUse (Issue #262)
     decoded_pii_error_message = None
@@ -1456,7 +1477,9 @@ def handle_post_tool_use(ctx=None, **kwargs):
                         adapter,
                         has_secrets=False,
                         hook_event=hook_event,
-                        warning_message=pii_warning,
+                        warning_message="\n\n".join(
+                            filter(None, (*warning_messages, pii_warning))
+                        ),
                         modified_output=redacted_text,
                         violation_type=ViolationType.PII_DETECTED,
                         tool_name=tool_name,
@@ -1477,7 +1500,9 @@ def handle_post_tool_use(ctx=None, **kwargs):
                         adapter,
                         has_secrets=False,
                         hook_event=hook_event,
-                        warning_message=pii_warning,
+                        warning_message="\n\n".join(
+                            filter(None, (*warning_messages, pii_warning))
+                        ),
                         modified_output=(
                             redacted_text if pii_session_downgraded else None
                         ),
@@ -1497,7 +1522,11 @@ def handle_post_tool_use(ctx=None, **kwargs):
                         "not_redacted",
                     )
                     result = _format_response(
-                        adapter, has_secrets=False, hook_event=hook_event
+                        adapter,
+                        has_secrets=False,
+                        hook_event=hook_event,
+                        warning_message=scanner_notice,
+                        violation_type=scanner_warning_type,
                     )
                     result["_log_only"] = 1
                     result["_violation_type"] = ViolationType.PII_DETECTED
@@ -1516,14 +1545,16 @@ def handle_post_tool_use(ctx=None, **kwargs):
                     )
                     _advance_transcript_position(hook_data)
                     return _format_response(
-                        adapter, has_secrets=False, hook_event=hook_event
+                        adapter,
+                        has_secrets=False,
+                        hook_event=hook_event,
+                        warning_message=scanner_notice,
+                        violation_type=scanner_warning_type,
                     )
 
     # Prompt injection and context poisoning scanning on PostToolUse output (#1285)
-    post_warning_messages = [heuristic_notice] if heuristic_notice else []
-    post_warn_types: list = (
-        [ViolationType.HEURISTIC_CANDIDATE] if heuristic_notice else []
-    )
+    post_warning_messages = list(scanner_notices)
+    post_warn_types: list = list(scanner_warn_types)
     if decoded_pii_error_message:
         post_warning_messages.append(decoded_pii_error_message)
         post_warn_types.append(ViolationType.PII_DETECTED)

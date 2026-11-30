@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,7 +45,7 @@ func TestSharedMiddlewareContractFixtures(t *testing.T) {
 		switch testCase.Name {
 		case "allow", "deny", "pause", "malformed_verdict":
 			decision := "allow"
-			if testCase.Daemon.Blocked || (!testCase.Daemon.Clean && !testCase.Daemon.Paused) {
+			if testCase.Daemon.blocks() || validateVerdict(testCase.Daemon) != nil {
 				decision = "deny"
 			} else if testCase.Daemon.Paused {
 				decision = "paused"
@@ -120,23 +122,23 @@ func TestPreLLMHookExcludesOAuthFieldsFromDaemonPayload(t *testing.T) {
 	}
 }
 
-func TestSanitizeJSONRemovesCredentialFieldVariants(t *testing.T) {
+func TestContentJSONPreservesApplicationFields(t *testing.T) {
 	value := map[string]any{
 		"content":          "safe",
-		"Authorization":    "authorization-secret",
-		"refresh_token":    "refresh-secret",
-		"provider-api-key": "provider-secret",
-		"nested":           map[string]any{"cookie": "cookie-secret", "text": "safe"},
-		"items":            []any{map[string]any{"accessToken": "access-secret"}},
+		"Authorization":    "application-authorization",
+		"refresh_token":    "application-refresh",
+		"provider-api-key": "application-key",
+		"nested":           map[string]any{"cookie": "application-cookie", "text": "safe"},
+		"items":            []any{map[string]any{"accessToken": "application-access"}},
 	}
-	payload := string(sanitizeJSON(value))
-	for _, secret := range []string{"authorization-secret", "refresh-secret", "provider-secret", "cookie-secret", "access-secret"} {
-		if strings.Contains(payload, secret) {
-			t.Fatalf("credential %q leaked into sanitized payload: %s", secret, payload)
+	payload, err := boundedJSON(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{"application-authorization", "application-refresh", "application-key", "application-cookie", "application-access"} {
+		if !strings.Contains(payload, content) {
+			t.Fatalf("application value %q excluded from inspection: %s", content, payload)
 		}
-	}
-	if !strings.Contains(payload, "safe") {
-		t.Fatalf("safe content missing from sanitized payload: %s", payload)
 	}
 }
 
@@ -339,3 +341,280 @@ func assertStreamError(t *testing.T, err error, code string) {
 }
 
 func stringPtr(value string) *string { return &value }
+
+func TestPreLLMHookInspectsInstructionsAndToolDefinitions(t *testing.T) {
+	var tools []schemas.ResponsesTool
+	if err := json.Unmarshal([]byte(`[
+		{"type":"function","name":"summarize","description":"model-tool-description","parameters":{"type":"object","properties":{"client_secret":{"type":"string","default":"application-schema-value"}}}},
+		{"type":"mcp","server_label":"remote","server_description":"model-server-description","authorization":"transport-auth-only","headers":{"Authorization":"transport-header-only"}},
+		{"type":"namespace","name":"group","tools":[{"type":"mcp","server_label":"nested","authorization":"nested-transport-only"}]}
+	]`), &tools); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body daemonRequest
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		for _, content := range []string{"model-instructions", "model-tool-description", "application-schema-value", "model-server-description"} {
+			if !strings.Contains(body.Content, content) {
+				t.Errorf("missing model content %q: %s", content, body.Content)
+			}
+		}
+		for _, credential := range []string{"transport-auth-only", "transport-header-only", "nested-transport-only"} {
+			if strings.Contains(body.Content, credential) {
+				t.Errorf("transport credential crossed boundary: %s", credential)
+			}
+		}
+		_, _ = writer.Write([]byte(`{"clean":false,"blocked":true}`))
+	}))
+	defer server.Close()
+	activeClient = &daemonClient{url: server.URL, maxPayload: 4096, failClosed: true, httpClient: server.Client()}
+	defer func() { activeClient = nil }()
+	request := &schemas.BifrostRequest{ResponsesRequest: &schemas.BifrostResponsesRequest{
+		Model: "test-model",
+		Params: &schemas.ResponsesParameters{
+			Instructions: stringPtr("model-instructions"),
+			Tools:        tools,
+		},
+	}}
+	_, shortCircuit, err := PreLLMHook(nil, request)
+	if err != nil || shortCircuit == nil || shortCircuit.Error == nil {
+		t.Fatalf("model content was not denied: %v / %v", shortCircuit, err)
+	}
+	if tools[1].Authorization == nil || tools[1].Headers == nil || tools[2].ResponsesToolNamespace.Tools[0].Authorization == nil {
+		t.Fatal("inspection mutated original transport credentials")
+	}
+}
+
+func TestMarshalRequestIncludesChatToolDefinitions(t *testing.T) {
+	request := &schemas.BifrostRequest{ChatRequest: &schemas.BifrostChatRequest{
+		Model: "test-model",
+		Params: &schemas.ChatParameters{Tools: []schemas.ChatTool{{
+			Type: schemas.ChatToolTypeFunction,
+			Function: &schemas.ChatToolFunction{
+				Name: "summarize", Description: stringPtr("model-tool-description"),
+			},
+		}}},
+	}}
+	content, err := marshalRequest(request)
+	if err != nil || !strings.Contains(content, "model-tool-description") {
+		t.Fatalf("chat tools missing from inspection: %s / %v", content, err)
+	}
+}
+
+func TestPreMCPHookInspectsCredentialNamedPromptArguments(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body daemonRequest
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		if !strings.Contains(body.Content, "application-value-to-inspect") {
+			t.Errorf("prompt argument excluded from inspection: %s", body.Content)
+		}
+		_, _ = writer.Write([]byte(`{"clean":false,"blocked":true}`))
+	}))
+	defer server.Close()
+	activeClient = &daemonClient{url: server.URL, maxPayload: 4096, failClosed: true, httpClient: server.Client()}
+	defer func() { activeClient = nil }()
+	request := &schemas.BifrostMCPRequest{
+		RequestType: schemas.MCPRequestTypeGetPrompt,
+		ClientName:  "remote",
+		BifrostMCPGetPromptRequest: &schemas.BifrostMCPGetPromptRequest{
+			Name: "summarize", Arguments: map[string]string{"client_secret": "application-value-to-inspect"},
+		},
+	}
+	_, shortCircuit, err := PreMCPHook(nil, request)
+	if err != nil || shortCircuit == nil || shortCircuit.Error == nil {
+		t.Fatalf("prompt argument was not denied: %v / %v", shortCircuit, err)
+	}
+}
+
+func TestHooksHonorAdvisoryFindingMetadata(t *testing.T) {
+	for _, testCase := range []struct {
+		name, verdict string
+		deny          bool
+	}{
+		{"warn", `{"clean":false,"findings":[{"action_taken":"warn"}]}`, false},
+		{"log", `{"clean":false,"findings":[{"action_taken":"log"}]}`, false},
+		{"log-only", `{"clean":false,"findings":[{"action_taken":"log-only"}]}`, false},
+		{"nonblocking", `{"clean":false,"findings":[{"should_block":false}]}`, false},
+		{"legacy-finding", `{"clean":false,"findings":[{}]}`, true},
+		{"blocking-finding", `{"clean":true,"findings":[{"should_block":true,"action_taken":"warn"}]}`, true},
+		{"explicit-denial", `{"blocked":true,"findings":[{"should_block":false}]}`, true},
+		{"paused", `{"paused":true}`, false},
+		{"malformed", `{"clean":false,"blocked":false}`, true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				_, _ = writer.Write([]byte(testCase.verdict))
+			}))
+			defer server.Close()
+			activeClient = &daemonClient{url: server.URL, maxPayload: 4096, failClosed: true, httpClient: server.Client()}
+			defer func() { activeClient = nil }()
+			_, llmDecision, err := PreLLMHook(nil, &schemas.BifrostRequest{ChatRequest: &schemas.BifrostChatRequest{Model: "test-model"}})
+			if err != nil || (llmDecision != nil) != testCase.deny {
+				t.Errorf("LLM decision = %v / %v, want deny %v", llmDecision, err, testCase.deny)
+			}
+			_, mcpDecision, err := PreMCPHook(nil, &schemas.BifrostMCPRequest{RequestType: schemas.MCPRequestTypePing})
+			if err != nil || (mcpDecision != nil) != testCase.deny {
+				t.Errorf("MCP decision = %v / %v, want deny %v", mcpDecision, err, testCase.deny)
+			}
+			_, llmError, err := PostLLMHook(nil, &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{Model: "test-model"}}, nil)
+			if err != nil || (llmError != nil) != testCase.deny {
+				t.Errorf("LLM output decision = %v / %v, want deny %v", llmError, err, testCase.deny)
+			}
+			_, mcpError, err := PostMCPHook(nil, &schemas.BifrostMCPResponse{
+				ChatMessage: &schemas.ChatMessage{},
+				ExtraFields: schemas.BifrostMCPResponseExtraFields{MCPRequestType: schemas.MCPRequestTypeChatToolCall},
+			}, nil)
+			if err != nil || (mcpError != nil) != testCase.deny {
+				t.Errorf("MCP output decision = %v / %v, want deny %v", mcpError, err, testCase.deny)
+			}
+		})
+	}
+}
+
+func TestOutputGatesHonorDaemonAdvisoryRedactionMetadata(t *testing.T) {
+	for _, testCase := range []struct {
+		name, findings, redacted string
+		clean, blocked, paused   bool
+		deny                     bool
+	}{
+		{"rest-warn-original", `[{"type":"context_poisoning","message":"AI Guardian finding","should_block":false,"action_taken":"warn"}]`, "original", false, false, false, false},
+		{"ipc-warn-best-effort", `[{"type":"prompt_injection","message":"AI Guardian finding","should_block":false,"action_taken":"warn"}]`, "best-effort", false, false, false, false},
+		{"log-original", `[{"should_block":false,"action_taken":"log"}]`, "original", false, false, false, false},
+		{"log-only-best-effort", `[{"should_block":false,"action_taken":"log-only"}]`, "best-effort", false, false, false, false},
+		{"advisory-actions-without-block-flag", `[{"action_taken":"warn"},{"action_taken":"log"},{"action_taken":"log-only"}]`, "best-effort", false, false, false, false},
+		{"advisory-no-replacement", `[{"should_block":false,"action_taken":"warn"}]`, "none", false, false, false, false},
+		{"explicit-denial", `[{"should_block":false,"action_taken":"warn"}]`, "original", false, true, false, true},
+		{"explicit-denial-during-pause", `[{"should_block":false,"action_taken":"warn"}]`, "original", false, true, true, true},
+		{"blocking-finding", `[{"should_block":true,"action_taken":"warn"}]`, "best-effort", true, false, false, true},
+		{"required-redaction", `[{"should_block":false,"action_taken":"redact"}]`, "best-effort", false, false, false, true},
+		{"required-redaction-unchanged", `[{"should_block":false,"action_taken":"redact"}]`, "original", false, false, false, true},
+		{"required-redaction-unavailable", `[{"should_block":false,"action_taken":"redact"}]`, "none", false, false, false, true},
+		{"mixed-advisory-and-redact", `[{"should_block":false,"action_taken":"warn"},{"should_block":false,"action_taken":"redact"}]`, "best-effort", false, false, false, true},
+		{"missing-action-ambiguous-replacement", `[{"should_block":false}]`, "original", false, false, false, true},
+		{"missing-action-no-replacement", `[{"should_block":false}]`, "none", false, false, false, false},
+		{"unknown-action-ambiguous-replacement", `[{"should_block":false,"action_taken":"unknown"}]`, "best-effort", false, false, false, true},
+		{"mixed-advisory-and-ambiguous", `[{"should_block":false,"action_taken":"warn"},{"should_block":false}]`, "best-effort", false, false, false, true},
+		{"conflicting-block-action", `[{"should_block":false,"action_taken":"block"}]`, "best-effort", false, false, false, true},
+		{"legacy-finding", `[{}]`, "best-effort", false, false, false, true},
+		{"clean-with-unexplained-replacement", `[]`, "best-effort", true, false, false, true},
+	} {
+		for _, failClosed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/failClosed=%t", testCase.name, failClosed), func(t *testing.T) {
+				var checks atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+					var body daemonRequest
+					if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+						t.Error(err)
+						writer.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					checks.Add(1)
+					if body.Content == "wss://provider.example/clean-start" {
+						_, _ = writer.Write([]byte(`{"clean":true,"blocked":false,"findings":[],"redacted":null}`))
+						return
+					}
+					var redacted any
+					switch testCase.redacted {
+					case "original":
+						redacted = body.Content
+					case "best-effort":
+						redacted = "best-effort sanitized copy, not a typed Bifrost response"
+					}
+					// Both REST and middleware IPC return this shape after running
+					// best-effort sanitization for every nonempty findings list.
+					if err := json.NewEncoder(writer).Encode(map[string]any{
+						"clean": testCase.clean, "blocked": testCase.blocked, "paused": testCase.paused,
+						"findings": json.RawMessage(testCase.findings), "redacted": redacted,
+					}); err != nil {
+						t.Error(err)
+					}
+				}))
+				defer server.Close()
+				activeClient = &daemonClient{url: server.URL, maxPayload: 4096, failClosed: failClosed, httpClient: server.Client()}
+				defer func() { activeClient = nil }()
+
+				text := "original provider content"
+				llm := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
+					Model: "test-model", Choices: []schemas.BifrostResponseChoice{{
+						ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{
+							Message: &schemas.ChatMessage{Content: &schemas.ChatMessageContent{ContentStr: &text}},
+						},
+					}},
+				}}
+				result, failure, err := PostLLMHook(nil, llm, nil)
+				if err != nil || (failure != nil) != testCase.deny || (!testCase.deny && result != llm) || (testCase.deny && result != nil) {
+					t.Errorf("LLM output=%v failure=%v err=%v, want deny=%t and unchanged allow", result, failure, err, testCase.deny)
+				}
+				mcp := &schemas.BifrostMCPResponse{
+					ChatMessage: &schemas.ChatMessage{Content: &schemas.ChatMessageContent{ContentStr: &text}},
+					ExtraFields: schemas.BifrostMCPResponseExtraFields{MCPRequestType: schemas.MCPRequestTypeChatToolCall},
+				}
+				mcpResult, failure, err := PostMCPHook(nil, mcp, nil)
+				if err != nil || (failure != nil) != testCase.deny || (!testCase.deny && mcpResult != mcp) {
+					t.Errorf("MCP output=%v failure=%v err=%v, want deny=%t and unchanged allow", mcpResult, failure, err, testCase.deny)
+				}
+
+				host := newStreamHost(t)
+				host.send("original provider ", false)
+				assertStreamHeld(t, host)
+				host.send("content", true)
+				host.close()
+				var replay strings.Builder
+				chunks := 0
+				for chunk := range host.chunks {
+					result, err := HTTPTransportStreamChunkHook(host.ctx, nil, chunk)
+					if testCase.deny {
+						if result != nil || err == nil || chunk.BifrostChatResponse != nil {
+							t.Errorf("denied stream retained content: %v / %v", result, err)
+						}
+					} else if result == nil || err != nil {
+						t.Errorf("advisory stream denied: %v / %v", result, err)
+					} else {
+						replay.WriteString(*result.BifrostChatResponse.Choices[0].ChatStreamResponseChoice.Delta.Content)
+					}
+					chunks++
+				}
+				if chunks == 0 || (!testCase.deny && (chunks != 2 || replay.String() != text)) {
+					t.Errorf("stream replay=%q chunks=%d, want unchanged content on allow", replay.String(), chunks)
+				}
+
+				session := newWebSocketSession(activeClient)
+				if decision := session.open(context.Background(), "wss://provider.example/realtime"); decision.Allowed == testCase.deny {
+					t.Errorf("WebSocket preflight=%+v, want deny=%t", decision, testCase.deny)
+				}
+				if !testCase.deny {
+					if decision := session.message(context.Background(), []byte(text), false); !decision.Allowed {
+						t.Errorf("advisory WebSocket frame denied: %+v", decision)
+					}
+				} else if decision := session.message(context.Background(), []byte(text), false); decision.Allowed || decision.Code != "session_lifecycle_error" {
+					t.Errorf("denied WebSocket session remained usable: %+v", decision)
+				}
+				framed := newWebSocketSession(activeClient)
+				if decision := framed.open(context.Background(), "wss://provider.example/clean-start"); !decision.Allowed {
+					t.Fatalf("clean WebSocket preflight denied: %+v", decision)
+				}
+				if decision := framed.message(context.Background(), []byte(text), false); decision.Allowed == testCase.deny {
+					t.Errorf("WebSocket output frame=%+v, want deny=%t", decision, testCase.deny)
+				}
+				if testCase.deny {
+					if decision := framed.message(context.Background(), []byte(text), false); decision.Allowed || decision.Code != "session_lifecycle_error" {
+						t.Errorf("denied WebSocket output left session open: %+v", decision)
+					}
+				}
+				wantChecks := int32(6)
+				if !testCase.deny {
+					wantChecks++
+				}
+				if checks.Load() != wantChecks {
+					t.Errorf("daemon checks=%d, want %d (one assembled stream check)", checks.Load(), wantChecks)
+				}
+			})
+		}
+	}
+}

@@ -19,6 +19,14 @@ from tests.fixtures.mock_mcp_server import create_tool_response
 from tests.fixtures import attack_constants
 
 
+@pytest.fixture(autouse=True)
+def _disable_unrelated_topic_policy(monkeypatch):
+    monkeypatch.setattr(
+        "ai_guardian.config.loaders._load_topic_blocking_config",
+        lambda: ({"enabled": False}, None),
+    )
+
+
 class PostToolUseSecretScanningTests(TestCase):
     """Test secret scanning in tool outputs"""
 

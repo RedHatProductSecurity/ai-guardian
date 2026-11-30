@@ -184,13 +184,14 @@ def _get_feature_status(config, key):
         return config.get("annotations", {}).get("enabled", True)
     if key == "image_scanning":
         return config.get("image_scanning", {}).get("enabled", True)
+    default_enabled = key not in ("audit_logging", "topic_blocking")
     section = config.get(key, {})
     if isinstance(section, dict):
-        enabled = section.get("enabled", key != "audit_logging")
+        enabled = section.get("enabled", default_enabled)
         if isinstance(enabled, dict):
             return enabled
         return enabled
-    return key != "audit_logging"
+    return default_enabled
 
 
 def _parse_enabled(status):

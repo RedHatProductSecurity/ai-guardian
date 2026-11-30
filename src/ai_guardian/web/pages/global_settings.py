@@ -311,7 +311,9 @@ def _get_enabled(config, section):
     if section == "annotations":
         return config.get("annotations", {}).get("enabled", True)
     default_enabled = (
-        False if section in ("latency_tracking", "audit_logging") else True
+        False
+        if section in ("latency_tracking", "audit_logging", "topic_blocking")
+        else True
     )
     val = config.get(section, {})
     if isinstance(val, dict):

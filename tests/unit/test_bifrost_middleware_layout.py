@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).parents[2]
 METADATA = ROOT / "go" / "bifrost-middleware" / "compatibility.json"
 PLUGIN = ROOT / "go" / "bifrost-middleware" / "plugin.go"
+STREAM = ROOT / "go" / "bifrost-middleware" / "stream.go"
 
 
 def test_bifrost_metadata_pins_qualified_build_inputs():
@@ -44,9 +45,11 @@ def test_bifrost_metadata_keeps_windows_out_of_native_plugin_artifacts():
 
 def test_bifrost_streaming_hook_uses_bounded_pause_resume_gate():
     source = PLUGIN.read_text(encoding="utf-8")
+    stream_source = STREAM.read_text(encoding="utf-8")
 
     assert "func HTTPTransportStreamChunkHook" in source
-    assert "ctx.PauseStream()" in source
-    assert "ctx.GetAccumulatedResponse()" in source
-    assert "ctx.ResumeStream()" in source
-    assert "ctx.ClearPausedStreamBuffer()" in source
+    assert "return inspectStream(ctx, response, bifrostErr)" in source
+    assert "ctx.PauseStream()" in stream_source
+    assert "ctx.GetAccumulatedResponse()" in stream_source
+    assert "ctx.ResumeStream()" in stream_source
+    assert "ctx.ClearPausedStreamBuffer()" in stream_source

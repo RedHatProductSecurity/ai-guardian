@@ -3,6 +3,11 @@ name: Container Build Validation
 on:
   workflow_call:
     inputs:
+      source_ref:
+        description: Immutable source revision to qualify
+        required: false
+        type: string
+        default: ''
       full_validation:
         description: Run the release-only multi-architecture image builds
         required: false
@@ -39,6 +44,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7

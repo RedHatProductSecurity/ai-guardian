@@ -1,6 +1,8 @@
 """Contract tests for the Ubuntu runner migration policy."""
 
 import hashlib
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -248,3 +250,69 @@ def test_release_checksum_script_preserves_all_assets_and_python_only_dist(tmp_p
     assert set(checksums) == packages | middleware
     for name, digest in checksums.items():
         assert hashlib.sha256((assets / name).read_bytes()).hexdigest() == digest
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("sha256sum") is None,
+    reason="Linux release checksum commands require POSIX sha256sum",
+)
+def test_plugin_checksum_verifies_sibling_release_downloads(tmp_path):
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
+    checksum = next(
+        step
+        for step in workflow["jobs"]["build"]["steps"]
+        if step.get("name") == "Write plugin checksum"
+    )
+    assert checksum["working-directory"] == "${{ env.MODULE_DIR }}/dist"
+    filename = "ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so"
+    (tmp_path / filename).write_bytes(b"synthetic plugin asset")
+    script = checksum["run"].replace("${{ matrix.artifact }}", filename)
+    created = subprocess.run(
+        ["bash", "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True
+    )
+    assert created.returncode == 0, created.stderr
+    assert (tmp_path / f"{filename}.sha256").read_text().split()[1] == filename
+    verified = subprocess.run(
+        ["sha256sum", "-c", f"{filename}.sha256"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert verified.returncode == 0, verified.stderr
+
+
+def test_plugin_workspace_resolves_both_zero_modules_from_the_same_pinned_source(
+    tmp_path,
+):
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
+    builder = next(
+        step
+        for step in workflow["jobs"]["build"]["steps"]
+        if step.get("name") == "Create shared Bifrost workspace"
+    )
+    for module in ("core", "framework"):
+        directory = tmp_path / ".bifrost" / module
+        directory.mkdir(parents=True)
+        (directory / "go.mod").write_text(
+            f"module github.com/maximhq/bifrost/{module}\n"
+        )
+    plugin = tmp_path / "go/bifrost-middleware"
+    plugin.mkdir(parents=True)
+    program = builder["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    env = os.environ | {
+        "GITHUB_WORKSPACE": str(tmp_path),
+        "RUNNER_TEMP": str(tmp_path),
+        "MODULE_DIR": "go/bifrost-middleware",
+        "GO_VERSION": "1.27.4",
+    }
+    result = subprocess.run(
+        [sys.executable, "-c", program], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    workspace = (tmp_path / "bifrost-ai-guardian.work").read_text()
+    for module in ("core", "framework"):
+        assert (
+            f"replace github.com/maximhq/bifrost/{module} v0.0.0-00010101000000-000000000000 => "
+            f"{tmp_path / '.bifrost' / module}"
+        ) in workspace
+    assert str(plugin) in workspace

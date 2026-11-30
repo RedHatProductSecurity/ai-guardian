@@ -68,6 +68,9 @@ class TopicBlockingScanner:
         for allowlist in self.allowlist_patterns:
             if allowlist.search(content):
                 return None
+        action_priority = {"log": 0, "warn": 1, "ask": 2, "block": 3}
+        finding = None
+        highest_priority = -1
         for topic in self.topics:
             for compiled, source_pattern in topic["compiled"]:
                 match = compiled.search(content)
@@ -80,8 +83,12 @@ class TopicBlockingScanner:
                         if self.action in {"block", "warn", "log", "ask"}
                         else "block"
                     )
+                # Preserve configured order for ties, but never hide a stricter topic.
+                if action_priority[action] <= highest_priority:
+                    break
+                highest_priority = action_priority[action]
                 line = content.count("\n", 0, match.start()) + 1
-                return {
+                finding = {
                     "topic": topic["name"],
                     "pattern": source_pattern,
                     "matched_text": match.group(0),
@@ -96,4 +103,7 @@ class TopicBlockingScanner:
                     "message": topic.get("message")
                     or f"Discussion of sensitive topic '{topic['name']}' is not allowed",
                 }
-        return None
+                if action == "block":
+                    return finding
+                break
+        return finding

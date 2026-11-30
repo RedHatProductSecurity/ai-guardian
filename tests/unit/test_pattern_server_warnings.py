@@ -14,6 +14,8 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 import ai_guardian
 
 
@@ -38,6 +40,53 @@ from ai_guardian.patterns.server import PatternServerClient
 
 TEST_BUNDLE_SHA256 = hashlib.sha256(b"[rules]\n# Test patterns").hexdigest()
 TEST_PINNED_SHA256 = "0" * 64
+
+
+@pytest.mark.parametrize(
+    ("content", "response_encoding"),
+    [
+        (b'[metadata]\nname = "lf"\n', "utf-8"),
+        (b'[metadata]\r\nname = "crlf"\r\n', "utf-8"),
+        (b'[metadata]\nname = "caf\xc3\xa9"\n', "latin-1"),
+    ],
+    ids=["lf", "crlf", "utf8-with-different-response-decoding"],
+)
+def test_verified_cache_preserves_response_bytes_and_is_reused(
+    tmp_path, content, response_encoding
+):
+    """Pinned cache bytes survive text-mode platform and response decoding differences."""
+    cache_path = tmp_path / "patterns.toml"
+    config = {
+        "url": "https://raw.githubusercontent.com",
+        "patterns_endpoint": "/leaktk/patterns/main/bundle",
+        "sha256": hashlib.sha256(content).hexdigest(),
+        "cache": {"path": str(cache_path)},
+    }
+    response = MagicMock(
+        status_code=200, content=content, text=content.decode(response_encoding)
+    )
+    original_open = Path.open
+
+    def windows_cache_open(path, mode="r", *args, **kwargs):
+        # Exercise Windows text-mode newline/locale conversion on every platform.
+        if path == cache_path and "w" in mode and "b" not in mode:
+            kwargs.update(encoding="cp1252", newline="\r\n")
+        return original_open(path, mode, *args, **kwargs)
+
+    with (
+        patch(
+            "ai_guardian.patterns.server.requests.get", return_value=response
+        ) as request,
+        patch.object(PatternServerClient, "_get_auth_token", return_value=None),
+        patch.object(Path, "open", windows_cache_open),
+    ):
+        client = PatternServerClient(config)
+        assert client.get_patterns_path() == cache_path
+        assert cache_path.read_bytes() == content
+        assert client._cache_is_usable()
+        assert client.verification_info()["bundle_sha256"] == config["sha256"]
+        assert PatternServerClient(config).get_patterns_path() == cache_path
+        request.assert_called_once()
 
 
 class PatternServerWarningsTest(TestCase):

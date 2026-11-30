@@ -30,6 +30,7 @@ def isolated_hook_config(monkeypatch):
         "offensive_language": {"enabled": False},
         "canary_detection": {"enabled": False},
         "exfil_detection": {"enabled": False},
+        "topic_blocking": {"enabled": False},
     }
 
     for name, config in disabled.items():

@@ -18,6 +18,7 @@ concurrency:
 permissions:
   contents: write
   issues: write
+  actions: read
 
 jobs:
   resolve-source:
@@ -63,6 +64,9 @@ jobs:
     needs: [resolve-source, readiness]
     if: ${{ needs.readiness.result == 'success' }}
     runs-on: ubuntu-26.04
+    env:
+      SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout validated revision
         uses: actions/checkout@v7
@@ -76,10 +80,16 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           echo "Promotion source verified: $SOURCE_SHA"
-      - name: Build candidate wheel
-        id: build
+      - name: Load verifier from the executing workflow revision
         env:
-          SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/nightly_rc.py?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/nightly_rc.py"
+      - name: Verify whether the immutable RC already exists
+        id: candidate
         run: |
           set -euo pipefail
           BASE_VERSION=$(python - <<'PY'
@@ -88,53 +98,32 @@ jobs:
           print(re.search(r'version = "([^"]+)"', Path("pyproject.toml").read_text()).group(1))
           PY
           )
-          SHORT_SHA=${SOURCE_SHA:0:12}
-          VERSION_SUFFIX="+nightly.${SHORT_SHA}"
-          RC_TAG="rc-${BASE_VERSION}-nightly-${SHORT_SHA}"
+          python "$RUNNER_TEMP/nightly_rc.py" check --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA"
+      - name: Build candidate wheel
+        if: steps.candidate.outputs.reuse == 'false'
+        run: |
+          set -euo pipefail
+          VERSION_SUFFIX="+nightly.${SOURCE_SHA:0:12}"
           python -c "from pathlib import Path; import re; p=Path('pyproject.toml'); s=p.read_text(); p.write_text(re.sub(r'version = \"([^\"]+)\"', r'version = \"\\1${VERSION_SUFFIX}\"', s, count=1))"
           python -m pip install build
           python -m build --wheel
-          printf 'base_version=%s\nrc_tag=%s\n' "$BASE_VERSION" "$RC_TAG" >> "$GITHUB_OUTPUT"
       - name: Write RC provenance
+        if: steps.candidate.outputs.reuse == 'false'
         env:
-          SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
-          READINESS_RUN_ID: ${{ github.run_id }}
-          BASE_VERSION: ${{ steps.build.outputs.base_version }}
-          RC_TAG: ${{ steps.build.outputs.rc_tag }}
+          BASE_VERSION: ${{ steps.candidate.outputs.base_version }}
         run: |
-          python - <<'PY'
-          import json, os
-          from pathlib import Path
-          source_sha = os.environ["SOURCE_SHA"]
-          record = {
-              "source_sha": source_sha,
-              "release_readiness_run_id": os.environ["READINESS_RUN_ID"],
-              "release_readiness_run_ids": [os.environ["READINESS_RUN_ID"]],
-              "release_readiness_url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['READINESS_RUN_ID']}",
-              "repository": os.environ["GITHUB_REPOSITORY"],
-              "rc_tag": os.environ["RC_TAG"],
-              "version": os.environ["BASE_VERSION"],
-          }
-          Path("dist/rc-provenance.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-          PY
+          python "$RUNNER_TEMP/nightly_rc.py" provenance --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA"
       - name: Publish immutable RC release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.build.outputs.rc_tag }}
-          target_commitish: ${{ needs.resolve-source.outputs.source_sha }}
-          name: "Nightly RC: ${{ steps.build.outputs.base_version }}"
-          body: |
-            Nightly Release Candidate validated by Release Readiness.
-
-            - Source SHA: `${{ needs.resolve-source.outputs.source_sha }}`
-            - Release Readiness run: [${{ github.run_id }}](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
-            - Promotion source was verified immediately before publication.
-          prerelease: true
-          files: |
-            dist/*.whl
-            dist/rc-provenance.json
+        if: steps.candidate.outputs.reuse == 'false'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RC_TAG: ${{ steps.candidate.outputs.rc_tag }}
+          BASE_VERSION: ${{ steps.candidate.outputs.base_version }}
+        run: |
+          # Create-only: concurrent or partial releases must never be updated.
+          gh release create "$RC_TAG" dist/*.whl dist/rc-provenance.json \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease \
+            --title "Nightly RC: $BASE_VERSION" \
+            --notes "Nightly Release Candidate validated by Release Readiness. Source SHA: $SOURCE_SHA. Readiness: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   report-failure:
     name: Report nightly readiness failure
