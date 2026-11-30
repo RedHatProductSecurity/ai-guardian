@@ -41,7 +41,35 @@ type daemonResponse struct {
 	Redacted string          `json:"redacted"`
 	Reason   string          `json:"reason_code"`
 	Message  string          `json:"message"`
-	Findings json.RawMessage `json:"findings"`
+	Findings []daemonFinding `json:"findings"`
+}
+
+type daemonFinding struct {
+	ShouldBlock *bool  `json:"should_block"`
+	ActionTaken string `json:"action_taken"`
+}
+
+func (response daemonResponse) blocks() bool {
+	if response.Blocked {
+		return true
+	}
+	if response.Paused {
+		return false
+	}
+	for _, finding := range response.Findings {
+		if finding.ShouldBlock != nil {
+			if *finding.ShouldBlock {
+				return true
+			}
+			continue
+		}
+		switch finding.ActionTaken {
+		case "warn", "log", "log-only":
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 type socketEnvelope struct {
@@ -99,6 +127,7 @@ func newDaemonClientFromEnvironment() (*daemonClient, error) {
 	if mode := os.Getenv("AI_GUARDIAN_BIFROST_FAILURE_MODE"); mode != "" {
 		switch mode {
 		case "fail_closed":
+			client.failClosed = true
 		case "fail_open":
 			client.failClosed = false
 		default:

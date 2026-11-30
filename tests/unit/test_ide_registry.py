@@ -119,7 +119,7 @@ def test_safe_prompt_replacement_is_limited_to_verified_integrations():
         if integration.safe_prompt_replacement
     }
 
-    assert safe_integrations == {"opencode", "kilo", "omp"}
+    assert safe_integrations == {"opencode", "kilo"}
 
 
 def test_cli_capable_integrations_have_executable_and_identity_metadata():

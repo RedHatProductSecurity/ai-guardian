@@ -441,7 +441,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         ),
         project_scope=True,
         safe_post_output_replacement=True,
-        safe_prompt_replacement=True,
+        safe_prompt_replacement=False,
         platform_contract=(
             "OMP trusted TypeScript hooks; tool_call is fail-closed and tool_result "
             "can transform model-visible output. MCP uses .omp/mcp.json or "

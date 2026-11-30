@@ -146,3 +146,33 @@ func TestConfiguredScanErrorActionReadsGlobalConfig(t *testing.T) {
 		t.Fatalf("configured action = %q, %v; want allow, true", action, ok)
 	}
 }
+
+func TestFailureModeOverrideTakesPrecedenceOverGlobalPolicy(t *testing.T) {
+	for _, testCase := range []struct {
+		policy, override string
+		failClosed       bool
+	}{
+		{"allow", "fail_closed", true},
+		{"block", "fail_closed", true},
+		{"allow", "fail_open", false},
+		{"block", "fail_open", false},
+		{"allow", "", false},
+		{"block", "", true},
+	} {
+		t.Run(testCase.policy+"/"+testCase.override, func(t *testing.T) {
+			t.Setenv("AI_GUARDIAN_CONFIG_INLINE", `{"on_scan_error":"`+testCase.policy+`"}`)
+			t.Setenv("AI_GUARDIAN_BIFROST_FAILURE_MODE", testCase.override)
+			t.Setenv("AI_GUARDIAN_MIDDLEWARE_MAX_PAYLOAD_BYTES", "")
+			t.Setenv("AI_GUARDIAN_MIDDLEWARE_PROJECT_DIR", "")
+			t.Setenv("AI_GUARDIAN_DAEMON_URL", "")
+			t.Setenv("AI_GUARDIAN_DAEMON_SOCKET", filepath.Join(t.TempDir(), "daemon.sock"))
+			client, err := newDaemonClientFromEnvironment()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if client.failClosed != testCase.failClosed {
+				t.Fatalf("failClosed = %v, want %v", client.failClosed, testCase.failClosed)
+			}
+		})
+	}
+}

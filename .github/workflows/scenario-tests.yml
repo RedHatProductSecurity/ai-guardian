@@ -30,6 +30,12 @@ on:
       - 'src/ai_guardian/**'
       - '.github/workflows/scenario-tests.yml'
   workflow_call:
+    inputs:
+      source_ref:
+        description: Immutable source revision to qualify
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -47,6 +53,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v7

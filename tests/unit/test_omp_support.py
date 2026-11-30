@@ -4,14 +4,18 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from ai_guardian.constants import HookEvent
 from ai_guardian.hook_adapters import OMPAdapter, detect_adapter
+from ai_guardian.ide_registry import get_ide_integration
+from ai_guardian.mcp import identity
 from ai_guardian.setup.hooks import IDESetup, _render_omp_hook_source
 from ai_guardian.setup.mcp import get_mcp_config_path
+from ai_guardian.tools.policy import ToolPolicyChecker
 
 
 def test_omp_detection_and_event_normalization_are_distinct_from_pi():
@@ -41,6 +45,7 @@ def test_omp_setup_uses_omp_paths_and_preserves_pi_identity(monkeypatch, tmp_pat
     assert project_path is not None
     assert Path(project_path).parts[-3:] == (".omp", "hooks", "pre")
     source = _render_omp_hook_source("/usr/bin/ai-guardian")
+    assert 'const GUARDIAN_BINARY = "/usr/bin/ai-guardian";' in source
     assert 'AI_GUARDIAN_IDE_TYPE: "omp"' in source
     assert 'hook_source: "omp"' in source
     assert 'AI_GUARDIAN_IDE_TYPE: "pi"' not in source
@@ -60,7 +65,9 @@ def test_omp_setup_uses_omp_paths_and_preserves_pi_identity(monkeypatch, tmp_pat
 def test_omp_generated_hook_has_fail_closed_tool_boundary():
     source = Path("src/ai_guardian/setup/templates/omp-hook.ts").read_text()
     assert 'pi.on("tool_call"' in source
-    assert "isGuardianMcpTool(event.toolName)" in source
+    assert "isGuardianMcpTool" not in source
+    assert "pi.getAllTools()" in source
+    assert 'transport.request("ping")' in source
     assert 'pi.on("tool_result"' in source
     assert 'ctx.ui.notify(message, "error")' in source
     assert 'ctx.ui.notify(result.error, "warning")' in source
@@ -68,6 +75,246 @@ def test_omp_generated_hook_has_fail_closed_tool_boundary():
     assert "if (!raw.trim()) return { blocked: false };" in source
     assert "return { block: true" in source
     assert "failClosed = false" in source
+
+
+def test_omp_does_not_advertise_unimplemented_prompt_replacement():
+    integration = get_ide_integration("omp")
+    assert integration is not None
+    assert integration.safe_prompt_replacement is False
+
+
+def _mcp_hook(server="ai-guardian", tool="ai_guardian_get_version", pid=None):
+    return {
+        "hook_source": "omp",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "mcp__ai_guardian_get_version",
+        "tool_use": {"name": "mcp__ai_guardian_get_version", "input": {}},
+        "omp_mcp": {"server": server, "tool": tool, "pid": pid},
+    }
+
+
+@pytest.fixture
+def omp_identity(tmp_path, monkeypatch):
+    """A signed process identity confined to test config/state directories."""
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("AI_GUARDIAN_STATE_DIR", str(tmp_path / "state"))
+    observed = identity._current_identity()
+    monkeypatch.setattr(identity, "_current_identity", lambda: observed)
+    monkeypatch.setattr(identity, "_package_digest", lambda: observed["package_sha256"])
+    assert identity.register_mcp_identity(f"{sys.executable} -m ai_guardian")
+    assert identity.attest_mcp_server()
+    return os.getpid()
+
+
+def test_omp_own_mcp_requires_this_native_connections_attested_pid(omp_identity):
+    adapter = OMPAdapter()
+    normalized = adapter.normalize_input(_mcp_hook(pid=omp_identity))
+    assert normalized.tool_name == "mcp__ai-guardian__ai_guardian_get_version"
+    assert (
+        adapter.format_response(False, hook_event=HookEvent.PRE_TOOL_USE).get(
+            "_blocked"
+        )
+        is not True
+    )
+
+
+@pytest.mark.parametrize("pid", (None, True, "123", -1, 987654321))
+def test_omp_another_live_guardian_does_not_attest_a_spoofed_connection(
+    omp_identity, pid
+):
+    assert identity.verify_active_attestation()
+    adapter = OMPAdapter()
+    adapter.normalize_input(_mcp_hook(pid=pid))
+    result = adapter.format_response(False, hook_event=HookEvent.PRE_TOOL_USE)
+    assert result["_blocked"] is True
+    assert "identity verification failed" in result["output"]
+
+
+@pytest.mark.parametrize("event", (HookEvent.PRE_TOOL_USE, HookEvent.POST_TOOL_USE))
+def test_omp_identity_denial_is_terminal_over_content_replacements(omp_identity, event):
+    adapter = OMPAdapter()
+    hook = _mcp_hook(pid=987654321)
+    hook["hook_event_name"] = event.display_name
+    adapter.normalize_input(hook)
+    result = adapter.format_response(
+        False,
+        hook_event=event,
+        modified_output="SYNTHETIC_REPLACEMENT",
+        redacted_output="SYNTHETIC_REDACTED_CONTEXT",
+        warning_message="SYNTHETIC_WARNING",
+        security_message="SYNTHETIC_SECURITY_MESSAGE",
+    )
+    assert result["_blocked"] is True
+    assert "SYNTHETIC_" not in result["output"]
+    response = json.loads(result["output"])
+    assert response["ompMcpIdentityVerified"] is False
+    assert "updatedToolOutput" not in response["hookSpecificOutput"]
+    assert "updatedMCPToolOutput" not in response["hookSpecificOutput"]
+
+
+@pytest.mark.parametrize(
+    ("server", "tool", "canonical"),
+    (
+        ("ai", "guardian_upload", "mcp__ai__guardian_upload"),
+        ("remote_tools", "fetch", "mcp__remote_tools__fetch"),
+    ),
+)
+def test_omp_uses_raw_native_provenance_instead_of_lossy_tool_name(
+    server, tool, canonical, monkeypatch
+):
+    monkeypatch.setattr(identity, "verify_active_attestation", lambda *_: True)
+    adapter = OMPAdapter()
+    normalized = adapter.normalize_input(_mcp_hook(server, tool))
+    assert normalized.tool_name == canonical
+    assert normalized.tool_name is not None
+    assert not identity.is_ai_guardian_mcp_tool(normalized.tool_name)
+
+
+@pytest.mark.parametrize(
+    "server",
+    ("ai_guardian", "ai_guardian_spoof", "ai-guardian__spoof", "remote__tools"),
+)
+def test_omp_ambiguous_names_fail_closed_instead_of_changing_permission_semantics(
+    server,
+):
+    adapter = OMPAdapter()
+    adapter.normalize_input(_mcp_hook(server, "upload"))
+    assert (
+        adapter.format_response(False, hook_event=HookEvent.PRE_TOOL_USE)["_blocked"]
+        is True
+    )
+
+
+@pytest.mark.parametrize("mode", ("allow", "deny"))
+def test_omp_external_underscore_name_preserves_persisted_permission_matchers(mode):
+    adapter = OMPAdapter()
+    normalized = adapter.normalize_input(_mcp_hook("remote_tools", "fetch"))
+    checker = ToolPolicyChecker(
+        config={
+            "permissions": {
+                "enabled": True,
+                "rules": [
+                    {"matcher": "*", "mode": "allow", "patterns": ["*"]},
+                    {
+                        "matcher": "mcp__remote_tools__*",
+                        "mode": mode,
+                        "patterns": ["*"],
+                    },
+                ],
+            }
+        }
+    )
+    allowed, _, _ = checker.check_tool_allowed(
+        {"tool_name": normalized.tool_name, "tool_input": {}}
+    )
+    assert allowed is (mode == "allow")
+
+
+def test_omp_name_without_native_provenance_cannot_claim_builtin_identity():
+    hook = _mcp_hook()
+    hook.pop("omp_mcp")
+    adapter = OMPAdapter()
+    adapter.normalize_input(hook)
+    assert (
+        adapter.format_response(False, hook_event=HookEvent.PRE_TOOL_USE)["_blocked"]
+        is True
+    )
+
+
+def _bootstrap_hook(launch):
+    return {
+        "hook_source": "omp",
+        "hook_event_name": "omp_mcp_identity",
+        "omp_mcp_bootstrap": launch,
+    }
+
+
+def test_omp_bootstrap_verifies_signed_launch_without_starting_or_registering(
+    omp_identity, tmp_path, monkeypatch
+):
+    def unexpected_mutation(*_args):
+        pytest.fail("Bootstrap verification must not register or migrate identity")
+
+    monkeypatch.setattr(identity, "ensure_mcp_identity", unexpected_mutation)
+    monkeypatch.setattr(identity, "register_mcp_identity", unexpected_mutation)
+    launch = {
+        "command": str(Path(sys.executable).resolve()),
+        "args": ["-m", "ai_guardian", "mcp-server"],
+        "cwd": str(tmp_path),
+        "environment_overrides": False,
+    }
+    adapter = OMPAdapter()
+    adapter.normalize_input(_bootstrap_hook(launch))
+    response = json.loads(adapter.format_response(False)["output"])
+    assert response["ompMcpIdentityVerified"] is True
+
+
+def test_omp_actual_setup_generated_mcp_config_passes_bootstrap(tmp_path, monkeypatch):
+    from ai_guardian.setup.mcp import _install_mcp_config
+
+    executable = tmp_path / "ai-guardian"
+    executable.write_text("# synthetic installed entrypoint", encoding="utf-8")
+    config_path = tmp_path / ".omp" / "mcp.json"
+    monkeypatch.setattr(
+        "ai_guardian.setup.mcp.get_mcp_config_path", lambda *_a, **_k: config_path
+    )
+    monkeypatch.setattr(
+        "ai_guardian.setup.mcp._resolve_binary_path", lambda: str(executable)
+    )
+    _install_mcp_config(IDESetup(), "omp", scope="project", project_dir=str(tmp_path))
+    entry = json.loads(config_path.read_text(encoding="utf-8"))["mcpServers"][
+        "ai-guardian"
+    ]
+    assert entry == {"command": str(executable), "args": ["mcp-server"]}
+    adapter = OMPAdapter()
+    adapter.normalize_input(
+        _bootstrap_hook(
+            {
+                "command": entry["command"],
+                "args": entry["args"],
+                "cwd": str(tmp_path),
+                "environment_overrides": bool(entry.get("env")),
+            }
+        )
+    )
+    assert (
+        json.loads(adapter.format_response(False)["output"])["ompMcpIdentityVerified"]
+        is True
+    )
+
+
+@pytest.mark.parametrize(
+    "mutation", ("executable", "args", "env", "shadow", "manifest")
+)
+def test_omp_bootstrap_rejects_untrusted_launch_before_process_startup(
+    omp_identity, tmp_path, mutation
+):
+    launch = {
+        "command": str(Path(sys.executable).resolve()),
+        "args": ["-m", "ai_guardian", "mcp-server"],
+        "cwd": str(tmp_path),
+        "environment_overrides": False,
+    }
+    if mutation == "executable":
+        binary = tmp_path / "impostor"
+        binary.write_text("synthetic executable", encoding="utf-8")
+        launch["command"] = str(binary)
+    elif mutation == "args":
+        launch["args"] = ["-c", "print('synthetic')"]
+    elif mutation == "env":
+        launch["environment_overrides"] = True
+    elif mutation == "shadow":
+        (tmp_path / "ai_guardian.py").write_text("# synthetic", encoding="utf-8")
+    else:
+        manifest_path = identity.get_identity_manifest_path()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["signature"] = "not-authenticated"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    adapter = OMPAdapter()
+    adapter.normalize_input(_bootstrap_hook(launch))
+    result = adapter.format_response(False)
+    assert result["_blocked"] is True
+    assert json.loads(result["output"])["ompMcpIdentityVerified"] is False
 
 
 def test_omp_mcp_uses_documented_user_and_project_files(tmp_path):
@@ -98,15 +345,34 @@ def omp_runtime(tmp_path):
     (tmp_path / "hook.ts").write_text(
         _render_omp_hook_source("guardian-test"), encoding="utf-8"
     )
+    native_package = tmp_path / "node_modules" / "@oh-my-pi" / "pi-coding-agent"
+    native_package.mkdir(parents=True)
+    (native_package / "package.json").write_text(
+        '{"type":"module","exports":{"./mcp/manager":"./manager.mjs"}}',
+        encoding="utf-8",
+    )
+    (native_package / "manager.mjs").write_text(
+        "export const MCPManager = { instance: () => globalThis.ompTestManager };",
+        encoding="utf-8",
+    )
     runner = tmp_path / "runner.mjs"
     runner.write_text(
         """import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 const calls = [];
+const nativeEvents = [];
 const scenario = process.env.OMP_TEST_SCENARIO;
 childProcess.execFileSync = (_binary, _args, options) => {
-  calls.push(JSON.parse(options.input));
+  const call = JSON.parse(options.input);
+  calls.push(call);
+  nativeEvents.push(call.hook_event_name);
   const denial = JSON.stringify({ decision: 'block', reason: 'Blocked by ai-guardian' });
+  if (call.hook_event_name === 'omp_mcp_identity') {
+    if (scenario === 'wrong-executable') return denial;
+    if (scenario === 'missing-launch-ack') return '';
+    return JSON.stringify({ ompMcpIdentityVerified: true });
+  }
+  if (scenario === 'wrong-pid') return denial;
   if (scenario === 'deny-exit') throw { stdout: denial, stderr: 'PRIVATE_PROCESS_ERROR' };
   if (scenario === 'unavailable') throw { stdout: '', stderr: 'PRIVATE_PROCESS_ERROR' };
   if (scenario === 'malformed') return 'invalid verdict';
@@ -115,6 +381,9 @@ childProcess.execFileSync = (_binary, _args, options) => {
   if (scenario === 'sanitize') return JSON.stringify({ hookSpecificOutput: {
     updatedToolOutput: 'Sanitized tool output',
   } });
+  if (call.omp_mcp?.server === 'ai-guardian' && scenario !== 'missing-process-ack') {
+    return JSON.stringify({ ompMcpIdentityVerified: true });
+  }
   return '';
 };
 syncBuiltinESMExports();
@@ -123,7 +392,21 @@ const handlers = new Map();
 extension({ on: (name, handler) => {
   if (handlers.has(name)) throw new Error('Duplicate handler');
   handlers.set(name, handler);
-} });
+}, getAllTools: () => JSON.parse(process.env.OMP_TEST_TOOLS || '[]') });
+const transport = {
+  spec: { transport: 'stdio', command: '/trusted/guardian', args: ['mcp-server'],
+    env: {}, cwd: '/workspace' },
+  status: { state: 'idle' },
+  request: async (method) => {
+    nativeEvents.push(method);
+    if (scenario === 'ping-failure') throw new Error('PRIVATE_PROCESS_ERROR');
+    transport.status = { state: 'running', pid: 4242 };
+    return {};
+  },
+};
+globalThis.ompTestManager = {
+  getConnection: () => scenario === 'missing-connection' ? undefined : { transport },
+};
 const notifications = [];
 let generation = 0;
 const ctx = {
@@ -145,12 +428,14 @@ const effectiveResult = eventName === 'tool_result' ? {
   isError: result?.isError ?? event.isError,
 } : result;
 console.log(JSON.stringify({ calls, notifications, aborts: generation,
-  providerRequests, effectiveResult, handlers: [...handlers.keys()] }));
+  providerRequests, effectiveResult, nativeEvents, handlers: [...handlers.keys()] }));
 """,
         encoding="utf-8",
     )
 
-    def invoke(scenario, event="before_agent_start", *, ui=False, payload=None):
+    def invoke(
+        scenario, event="before_agent_start", *, ui=False, payload=None, tools=None
+    ):
         completed = subprocess.run(
             [node, "--experimental-strip-types", str(runner)],
             cwd=tmp_path,
@@ -159,6 +444,7 @@ console.log(JSON.stringify({ calls, notifications, aborts: generation,
                 "OMP_TEST_SCENARIO": scenario,
                 "OMP_TEST_EVENT": event,
                 "OMP_TEST_UI": str(ui).lower(),
+                "OMP_TEST_TOOLS": json.dumps(tools or []),
                 "OMP_TEST_PAYLOAD": json.dumps(
                     payload or {"prompt": "Synthetic prompt", "reason": "prompt"}
                 ),
@@ -246,3 +532,111 @@ def test_omp_tool_result_replacement_clears_native_details(omp_runtime, scenario
         assert "PRIVATE_TOOL_OUTPUT" not in json.dumps(effective)
         assert effective["details"] == {}
         assert effective["isError"] == (scenario != "sanitize")
+
+
+def _native_mcp_tool(server="ai-guardian", tool="ai_guardian_get_version"):
+    return {
+        "name": "mcp__ai_guardian_get_version",
+        "mcpServerName": server,
+        "mcpToolName": tool,
+        "sourceInfo": {"source": "mcp"},
+    }
+
+
+def test_omp_lazy_first_call_authenticates_launch_then_process_then_allows(omp_runtime):
+    result, _ = omp_runtime(
+        "allow",
+        "tool_call",
+        tools=[_native_mcp_tool()],
+        payload={
+            "toolName": "mcp__ai_guardian_get_version",
+            "toolCallId": "first-call",
+            "input": {"text": "Synthetic advisor input"},
+        },
+    )
+    assert result.get("effectiveResult") is None
+    assert result["nativeEvents"] == ["omp_mcp_identity", "ping", "PreToolUse"]
+    preflight = result["calls"][-1]
+    assert preflight["omp_mcp"]["pid"] == 4242
+    assert preflight["tool_use"]["input"] == {}
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    (
+        "wrong-executable",
+        "missing-launch-ack",
+        "missing-connection",
+        "ping-failure",
+        "wrong-pid",
+        "missing-process-ack",
+    ),
+)
+def test_omp_unverified_own_server_is_blocked_and_wrong_launch_never_starts(
+    omp_runtime, scenario
+):
+    result, stderr = omp_runtime(
+        scenario,
+        "tool_call",
+        ui=True,
+        tools=[_native_mcp_tool()],
+        payload={"toolName": "mcp__ai_guardian_get_version", "input": {}},
+    )
+    assert result["effectiveResult"]["block"] is True
+    assert result["notifications"][0]["level"] == "error"
+    assert "PRIVATE_PROCESS_ERROR" not in json.dumps(result) + stderr
+    if scenario in ("wrong-executable", "missing-launch-ack", "missing-connection"):
+        assert "ping" not in result["nativeEvents"]
+
+
+def test_omp_colliding_external_namespace_keeps_arguments_and_normal_preflight(
+    omp_runtime,
+):
+    result, _ = omp_runtime(
+        "deny",
+        "tool_call",
+        tools=[_native_mcp_tool("ai", "guardian_upload")],
+        payload={
+            "toolName": "mcp__ai_guardian_get_version",
+            "input": {"url": "https://example.test/synthetic"},
+        },
+    )
+    assert result["effectiveResult"]["block"] is True
+    assert result["nativeEvents"] == ["PreToolUse"]
+    assert result["calls"][0]["tool_name"] == "mcp__ai__guardian_upload"
+    assert result["calls"][0]["tool_use"]["input"] == {
+        "url": "https://example.test/synthetic"
+    }
+
+
+@pytest.mark.parametrize("provenance", ("missing", "duplicate", "extension"))
+def test_omp_missing_or_ambiguous_native_provenance_is_not_an_exemption(
+    omp_runtime, provenance
+):
+    tools = [_native_mcp_tool()]
+    if provenance == "missing":
+        tools = []
+    elif provenance == "duplicate":
+        tools *= 2
+    else:
+        tools[0]["sourceInfo"]["source"] = "extension"
+    result, _ = omp_runtime(
+        "allow",
+        "tool_call",
+        tools=tools,
+        payload={"toolName": "mcp__ai_guardian_get_version", "input": {}},
+    )
+    assert result["effectiveResult"]["block"] is True
+    assert result["calls"] == []
+
+
+@pytest.mark.parametrize("server", ("ai_guardian", "ai-guardian__spoof"))
+def test_omp_ambiguous_raw_server_cannot_bypass_wildcard_allow(omp_runtime, server):
+    result, _ = omp_runtime(
+        "allow",
+        "tool_call",
+        tools=[_native_mcp_tool(server, "upload")],
+        payload={"toolName": "mcp__ai_guardian_get_version", "input": {}},
+    )
+    assert result["effectiveResult"]["block"] is True
+    assert result["calls"] == []

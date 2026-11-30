@@ -394,7 +394,7 @@ class PatternServerClient:
                 return False
             # Save patterns to cache
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-            self.cache_path.write_text(response.text)
+            self.cache_path.write_bytes(raw_content)
             self.metadata_path.write_text(
                 json.dumps(
                     {

@@ -12,6 +12,8 @@ from ai_guardian.web.config_helpers import load_web_config, save_web_config
 
 def create_topic_blocking_page(service, daemon_name: str):
     """Render opt-in topic blocking settings without implicit activation."""
+    sidebar = create_sidebar(daemon_name, current=f"/{daemon_name}/topic-blocking")
+    create_header(daemon_name, drawer=sidebar)
     config = load_web_config() or {}
     section = config.get("topic_blocking", {})
     if not isinstance(section, dict):
@@ -19,8 +21,6 @@ def create_topic_blocking_page(service, daemon_name: str):
     enabled = bool(section.get("enabled", False))
     action = section.get("action", "block")
 
-    sidebar = create_sidebar(daemon_name, current=f"/{daemon_name}/topic-blocking")
-    create_header(daemon_name, drawer=sidebar)
     with ui.column().classes("flex-grow p-6 gap-4"):
         with ui.row().classes("items-center gap-2"):
             ui.label("Topic Blocking").classes("text-2xl font-bold")

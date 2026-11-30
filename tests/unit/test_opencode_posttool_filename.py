@@ -12,6 +12,14 @@ from ai_guardian.hook_events.post_tool_use import handle_post_tool_use
 from ai_guardian.scanners.scan_result import ScanResult
 
 
+@pytest.fixture(autouse=True)
+def _disable_unrelated_topic_policy(monkeypatch):
+    monkeypatch.setattr(
+        "ai_guardian.config.loaders._load_topic_blocking_config",
+        lambda: ({"enabled": False}, None),
+    )
+
+
 @pytest.mark.parametrize(
     ("opencode_version", "path_key"),
     [

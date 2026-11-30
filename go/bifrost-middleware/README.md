@@ -19,11 +19,14 @@ See `compatibility.json` for the machine-readable artifact contract.
 The verified LLM hooks inspect normalized content from provider-native and
 OAuth-backed requests without receiving provider credentials. Supported paths
 are chat, text completion, responses, and embedding requests, plus their
-non-streaming responses. The adapter sends only provider/model identifiers and
-the normalized input or output content; request parameters, fallbacks, raw
-request bodies, context headers, passthrough headers, OAuth configuration, and
-provider response headers are excluded. The daemon remains the scanning and
-policy authority.
+non-streaming responses. The adapter sends provider/model identifiers,
+normalized input or output content, Responses API instructions, and model-bound
+tool definitions. Transport authentication is excluded only at its known schema
+locations, including remote MCP tool authorization and headers. Application
+arguments and schema properties are never removed merely because their names
+resemble credentials. Fallbacks, raw request bodies, context headers,
+passthrough headers, OAuth configuration, and provider response headers remain
+excluded. The daemon remains the scanning and policy authority.
 
 ## Hook behavior
 
@@ -32,12 +35,24 @@ policy authority.
 | `Init` | Plugin load | Configures the daemon client from protected service environment variables. |
 | `GetName` | Plugin discovery | Returns `ai-guardian-bifrost`. |
 | `PreRequestHook` | Once per logical request | No-op; Bifrost treats errors from this hook as non-blocking, so enforcement occurs in `PreLLMHook`. |
-| `PreLLMHook` | Before each provider attempt | Sends bounded, credential-free request content to the daemon. Allows clean/paused results; terminally denies explicit blocks and, in fail-closed mode, daemon or protocol failures. |
-| `PostLLMHook` | After each non-streaming provider response | Scans bounded, credential-free output before delivery. Blocks findings and inspection failures; current code does not replace output with `redacted` text. |
+| `PreLLMHook` | Before each provider attempt | Sends bounded request content without transport credentials to the daemon. Allows clean, paused, or advisory results; terminally denies explicit blocks and, in fail-closed mode, daemon or protocol failures. |
+| `PostLLMHook` | After each provider response or streaming delta, before the send gate | Scans non-streaming output; pauses streaming delivery before its first chunk and checks the assembled response once at completion. Security denials return no application response. Current code does not replace output with `redacted` text. |
 | `PreMCPHook` | Before a generic MCP operation | Scans bounded tool, prompt, resource, completion, list, or ping metadata/content. Unknown operations fail closed. |
 | `PostMCPHook` | Before a generic MCP result is returned | Scans the result and preserves an existing MCP error only when inspection allows it. |
-| `HTTPTransportStreamChunkHook` | On every HTTP stream chunk | Pauses and buffers the stream, scans the assembled bounded response at end of stream, then resumes only after a clean verdict; denial clears the buffer and terminates the stream. |
+| `HTTPTransportStreamChunkHook` | On every HTTP stream chunk | Requires the upstream inspection to have approved delivery. Rejects mixed error/content chunks and forced buffer drains that occur without final approval. |
 | `Cleanup` | Plugin unload | Releases the active daemon client. |
+
+Streaming requires both the LLM and HTTP transport hooks and an active,
+clearable Bifrost stream gate. Incomplete, unsupported, cancelled, or denied
+streams do not release held content. Chat/text streams require a single choice
+because the pinned accumulator only assembles the first choice. Direct SDK
+stream consumers that bypass the HTTP delivery guard are not a verified path.
+The configured payload limit bounds incremental model-bound content and the
+final encoded scan envelope. Responses event metadata and full snapshots are
+not charged repeatedly to the incremental content budget. Replay storage has a
+separate limit of 64 times that payload limit, capped at 32 MiB, including
+repeated metadata, snapshots, and per-chunk overhead. This preserves
+many-small-delta streams without unbounded retention.
 
 `HTTPTransportPreAuthHook`, `HTTPTransportPreHook`, `HTTPTransportPostHook`,
 and `HTTPTransportResponseHeadersHook` are documented Bifrost hook names but are
@@ -90,8 +105,9 @@ accepts a daemon URL, token, or project mapping from an inference request.
 Failure handling follows the global `on_scan_error` value in
 `ai-guardian.json`: `"block"` blocks on daemon timeouts, unavailable
 connections, and malformed verdicts, while `"allow"` permits monitoring-only
-operation. `AI_GUARDIAN_BIFROST_FAILURE_MODE=fail_open` remains an explicit
-deployment override for hosts that do not share the config directory. Neither
+operation. `AI_GUARDIAN_BIFROST_FAILURE_MODE` remains an explicit deployment
+override for hosts that do not share the config directory; its `fail_closed`
+value enforces blocking even when the global policy permits scan errors. Neither
 setting can turn an explicit daemon security denial into an allow. Fail-open
 applies only after the daemon client has initialized successfully; invalid
 endpoint, token, or socket configuration still denies the hook invocation.
@@ -165,8 +181,9 @@ The plugin implements Bifrost's `PreMCPHook` and `PostMCPHook` for the generic
 MCP request/response pipeline. Tool calls, prompt reads, resource reads,
 completion requests, and list/ping envelopes are sent to the daemon as bounded,
 allowlisted JSON containing only operation metadata and content. Transport
-headers, cookies, authorization values, provider credentials, and raw error
-messages are never forwarded. Explicit daemon denials are terminal MCP
+headers, cookies, transport authorization values, provider credentials, and raw
+error messages are never forwarded. Application content remains inspectable
+regardless of property names. Explicit daemon denials are terminal MCP
 security errors; daemon pause responses are treated as authoritative pass-through
 decisions, while unavailable or malformed responses follow the configured
 failure policy.

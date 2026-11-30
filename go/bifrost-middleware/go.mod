@@ -2,7 +2,10 @@ module github.com/RedHatProductSecurity/ai-guardian/go/bifrost-middleware
 
 go 1.27.4
 
-require github.com/maximhq/bifrost/core v0.0.0-00010101000000-000000000000
+require (
+	github.com/maximhq/bifrost/core v0.0.0-00010101000000-000000000000
+	github.com/maximhq/bifrost/framework v0.0.0-00010101000000-000000000000
+)
 
 require (
 	github.com/bytedance/gopkg v0.1.3 // indirect

@@ -159,7 +159,7 @@ func (s *webSocketSession) evaluate(ctx context.Context, content string) webSock
 		}
 		return webSocketDecision{Code: "ai_guardian_unavailable", Message: "AI Guardian daemon unavailable"}
 	}
-	if verdict.Blocked {
+	if verdict.blocks() {
 		return webSocketDecision{Code: "ai_guardian_denied", Message: "AI Guardian denied the WebSocket payload"}
 	}
 	if err := validateVerdict(verdict); err != nil {

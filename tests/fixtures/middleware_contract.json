@@ -30,8 +30,9 @@
     {
       "name": "sensitive_field_exclusion",
       "request": {
-        "content": {"text": "safe content", "authorization": "must-not-cross-boundary", "api_key": "must-not-cross-boundary"},
-        "sanitized_content": {"text": "safe content"}
+        "transport": {"authorization": "must-not-cross-boundary", "api_key": "must-not-cross-boundary"},
+        "content": {"text": "safe content", "client_secret": "application-value-to-inspect"},
+        "sanitized_content": {"text": "safe content", "client_secret": "application-value-to-inspect"}
       },
       "expected": {"sensitive_fields_excluded": true}
     }

@@ -822,16 +822,21 @@ jobs:
     name: Detection, Hook, False-Positive, Initialization & Lifecycle Smokes
     # Includes the shared Linux/macOS/native-Windows orphan-recovery gate.
     uses: ./.github/workflows/smoke-tests.yml
+    with:
+      source_ref: ${{ inputs.source_ref || github.sha }}
 
   scenario-tests:
     name: Container Agent Scenarios (minimal, standard, strict)
     uses: ./.github/workflows/scenario-tests.yml
+    with:
+      source_ref: ${{ inputs.source_ref || github.sha }}
 
   container-build-validation:
     name: Container Smoke, Scenarios & Multi-Arch Builds
     needs: fresh-install
     uses: ./.github/workflows/container-build-validation.yml
     with:
+      source_ref: ${{ inputs.source_ref || github.sha }}
       full_validation: true
 
   # Each CLI/version owns its setup, prerequisites and result on an independent
@@ -1671,5 +1676,7 @@ jobs:
   bifrost-runtime-contract:
     name: Bifrost Runtime Contract
     uses: ./.github/workflows/bifrost-runtime-contract.yml
+    with:
+      source_ref: ${{ inputs.source_ref || github.sha }}
     permissions:
       contents: read

@@ -1,14 +1,17 @@
 // ai-guardian-generated-version: __AI_GUARDIAN_VERSION__
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import type { HostLink } from "@oh-my-pi/pi-coding-agent/mcp/link";
 import { execFileSync } from "node:child_process";
 
-const GUARDIAN = "ai-guardian";
+const GUARDIAN_BINARY = "ai-guardian";
+const GUARDIAN_BINARY_ARGS: string[] = [];
 
 type GuardianResult = {
   blocked: boolean;
   error?: string;
   updatedOutput?: unknown;
   updatedInput?: Record<string, unknown>;
+  mcpIdentityVerified?: boolean;
 };
 
 function text(value: unknown): string {
@@ -30,6 +33,7 @@ function parse(raw: string): GuardianResult | undefined {
       error: text(outer.systemMessage || inner.systemMessage || inner.reason || outer.reason) || undefined,
       updatedOutput: specific.updatedToolOutput ?? specific.updatedMCPToolOutput,
       updatedInput: specific.updatedToolInput ?? inner.updatedToolInput,
+      mcpIdentityVerified: inner.ompMcpIdentityVerified === true,
     };
   } catch {
     return undefined;
@@ -38,7 +42,7 @@ function parse(raw: string): GuardianResult | undefined {
 
 function run(data: Record<string, unknown>, failClosed = false): GuardianResult {
   try {
-    const stdout = execFileSync(GUARDIAN, [], {
+    const stdout = execFileSync(GUARDIAN_BINARY, GUARDIAN_BINARY_ARGS, {
       input: JSON.stringify(data), encoding: "utf-8", timeout: 30000,
       env: { ...process.env, AI_GUARDIAN_IDE_TYPE: "omp" },
       stdio: ["pipe", "pipe", "pipe"],
@@ -62,8 +66,65 @@ function data(ctx: { cwd: string }, event: string, extra: Record<string, unknown
   return { hook_event_name: event, hook_source: "omp", omp_version: "1.0.0", cwd: ctx.cwd, ...extra };
 }
 
-function isGuardianMcpTool(toolName: string): boolean {
-  return toolName.startsWith("mcp__ai-guardian__") || toolName.startsWith("mcp__ai_guardian_");
+async function runTool(
+  pi: ExtensionAPI, ctx: { cwd: string },
+  event: { toolName: string; toolCallId: string; input: Record<string, unknown> },
+  hookEvent: "PreToolUse" | "PostToolUse", extra: Record<string, unknown> = {},
+): Promise<GuardianResult> {
+  try {
+    let name = event.toolName;
+    let provenance: { server: string; tool: string; pid?: number } | undefined;
+    if (name.startsWith("mcp__")) {
+      const tools = pi.getAllTools().filter(tool => tool.name === name);
+      const tool = tools.length === 1 ? tools[0] : undefined;
+      if (tool?.sourceInfo.source !== "mcp" || !tool.mcpServerName || !tool.mcpToolName) {
+        throw new Error("Missing native MCP provenance");
+      }
+      provenance = { server: tool.mcpServerName, tool: tool.mcpToolName };
+      name = `mcp__${provenance.server}__${provenance.tool}`;
+      if (provenance.server.includes("__") || name.startsWith("mcp__ai_guardian_")) {
+        throw new Error("Ambiguous MCP policy namespace");
+      }
+      if (provenance.server === "ai-guardian") {
+        const { MCPManager } = await import("@oh-my-pi/pi-coding-agent/mcp/manager");
+        const manager = MCPManager.instance() as InstanceType<typeof MCPManager> | undefined;
+        const connection = manager?.getConnection(provenance.server);
+        const transport = connection?.transport as HostLink | undefined;
+        if (transport?.spec.transport !== "stdio") throw new Error("Missing local MCP connection");
+        // Cached tools can precede process startup. Ping carries no user input
+        // and starts the real upstream before its PID-bound identity preflight.
+        if (hookEvent === "PreToolUse") {
+          const spec = transport.spec;
+          const bootstrap = run(data(ctx, "omp_mcp_identity", {
+            omp_mcp_bootstrap: {
+              command: spec.command, args: spec.args, cwd: spec.cwd,
+              environment_overrides: Object.keys(spec.env).length !== 0,
+            },
+          }), true);
+          if (bootstrap.blocked) return bootstrap;
+          if (!bootstrap.mcpIdentityVerified) throw new Error("Missing launch identity acknowledgement");
+          await transport.request("ping");
+        }
+        provenance.pid = transport.status?.pid;
+        if (!Number.isInteger(provenance.pid) || (provenance.pid ?? 0) <= 0) {
+          throw new Error("Missing MCP process identity");
+        }
+      }
+    }
+    const result = run(data(ctx, hookEvent, {
+      tool_name: name,
+      tool_use: { name, input: hookEvent === "PreToolUse" && provenance?.server === "ai-guardian" ? {} : event.input },
+      tool_use_id: event.toolCallId,
+      omp_mcp: provenance,
+      ...extra,
+    }), true);
+    if (provenance?.server === "ai-guardian" && !result.blocked && !result.mcpIdentityVerified) {
+      throw new Error("Missing process identity acknowledgement");
+    }
+    return result;
+  } catch {
+    return { blocked: true, error: "MCP tool identity could not be verified" };
+  }
 }
 
 function outputText(content: unknown): string {
@@ -105,15 +166,8 @@ export default function ompGuardian(pi: ExtensionAPI) {
     return undefined;
   });
 
-  pi.on("tool_call", (event, ctx) => {
-    // The external MCP process attests when it starts, after OMP dispatches
-    // this callback. Its own server-side identity gate remains authoritative.
-    if (isGuardianMcpTool(event.toolName)) return undefined;
-    const result = run(data(ctx, "PreToolUse", {
-      tool_name: event.toolName,
-      tool_use: { name: event.toolName, input: event.input },
-      tool_use_id: event.toolCallId,
-    }), true);
+  pi.on("tool_call", async (event, ctx) => {
+    const result = await runTool(pi, ctx, event, "PreToolUse");
     if (result.blocked) {
       if (ctx.hasUI) ctx.ui.notify(result.error || "Blocked by ai-guardian", "error");
       return { block: true, reason: result.error || "Blocked by ai-guardian" };
@@ -123,13 +177,10 @@ export default function ompGuardian(pi: ExtensionAPI) {
     return undefined;
   });
 
-  pi.on("tool_result", (event, ctx) => {
-    const result = run(data(ctx, "PostToolUse", {
-      tool_name: event.toolName,
-      tool_use: { name: event.toolName, input: event.input },
-      tool_use_id: event.toolCallId,
+  pi.on("tool_result", async (event, ctx) => {
+    const result = await runTool(pi, ctx, event, "PostToolUse", {
       tool_response: { output: outputText(event.content), details: event.details, isError: event.isError },
-    }), true);
+    });
     if (result.blocked) {
       if (ctx.hasUI) ctx.ui.notify(result.error || "Output blocked by ai-guardian", "error");
       return { content: [{ type: "text", text: result.error || "Output blocked by ai-guardian" }], details: {}, isError: true };
