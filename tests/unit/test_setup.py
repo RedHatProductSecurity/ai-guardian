@@ -147,6 +147,7 @@ class TestIDESetup:
     def test_detect_ide_none(self, tmp_path, monkeypatch):
         """Test IDE detection when no IDE is installed."""
         monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("ai_guardian.setup.hooks.shutil.which", lambda _: None)
         (tmp_path / ".cursor" / "rules").mkdir(parents=True)
         setup = IDESetup()
 
@@ -341,11 +342,9 @@ class TestIDESetup:
             {
                 "gemini": {
                     "config_path": str(gemini_dir / "settings.json"),
-                    "executable": "gemini",
                 },
                 "antigravity": {
                     "config_path": str(gemini_dir / "config" / "hooks.json"),
-                    "executable": "agy",
                 },
             },
         ):
@@ -368,11 +367,9 @@ class TestIDESetup:
             {
                 "gemini": {
                     "config_path": str(gemini_dir / "settings.json"),
-                    "executable": "gemini",
                 },
                 "antigravity": {
                     "config_path": str(antigravity_config),
-                    "executable": "agy",
                 },
             },
         ):

@@ -1216,20 +1216,13 @@ class Doctor:
         any_installed = False
         kilo_needs_repair = False
 
-        for integration in SUPPORTED_IDE_REGISTRY:
+        for integration in sorted(
+            SUPPORTED_IDE_REGISTRY, key=lambda item: item.display_name.casefold()
+        ):
             ide_type = integration.key
             ide_name = integration.display_name
             raw_config_path = setup.get_config_path(ide_type)
-            cursor_layers = []
-            if ide_type == "cursor" and ide_type in detected:
-                cursor_layers = setup.get_cursor_config_layers()
-
-            installed = ide_type in detected and (
-                raw_config_path is None
-                or self._has_ide_install_evidence(
-                    setup, ide_type, raw_config_path, cursor_layers
-                )
-            )
+            installed = ide_type in detected
             if not installed:
                 results.append(f"{ide_name}: not installed")
                 integration_results.append(
@@ -1529,7 +1522,7 @@ class Doctor:
             integration_result["runtime_activation"] = runtime_activation_info(
                 runtime_integration,
                 verification_result,
-                detected=runtime_integration.key in detected,
+                detected=integration_result.get("installed") is True,
             )
 
         self._add_cli_runtime_info(integration_results, results)
@@ -1635,40 +1628,6 @@ class Doctor:
             result["message"] = f"{message}; {cli_message}" if message else cli_message
             results[index] = f"{result.get('display_name', result.get('name', ''))}: "
             results[index] += result["message"]
-
-    @staticmethod
-    def _has_ide_install_evidence(
-        setup, ide_type: str, raw_config_path: str, cursor_layers: List[Dict]
-    ) -> bool:
-        """Return whether a detected integration has local installation evidence."""
-        if ide_type in ("goose", "omp"):
-            return setup._ide_has_install_evidence(ide_type)
-        if ide_type == "cursor":
-            return any(
-                layer.get("exists")
-                or (
-                    layer.get("path")
-                    and Path(layer["path"]).expanduser().parent.is_dir()
-                )
-                for layer in cursor_layers
-            )
-
-        config_path = Path(raw_config_path).expanduser()
-        if config_path.exists():
-            return True
-
-        ide_config = setup.IDE_CONFIGS.get(ide_type, {})
-        executable = ide_config.get("executable")
-        if executable:
-            return shutil.which(executable) is not None
-
-        # Crush is project-local and its file is the installation evidence;
-        # treating the repository root as evidence would mark every project as
-        # an installed Crush integration.
-        if ide_type == "crush":
-            return False
-
-        return config_path.parent != Path(".") and config_path.parent.is_dir()
 
     @staticmethod
     def _hook_detail_without_name(detail: str, ide_name: str) -> str:

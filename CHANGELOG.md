@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and MCP identity/version evidence.
 
 ### Fixed
+- **Consistent IDE/CLI installation detection (#2923):** Share installation
+  evidence between setup, tray, and Doctor; recognize every registered CLI
+  executable alias without requiring existing configuration. Stale Kiro MCP
+  settings alone no longer trigger setup or unverified runtime activation.
+  Doctor lists integrations alphabetically by display name.
 - **Bifrost content and policy enforcement:** Honor explicit fail-closed
   overrides, preserve advisory finding actions, inspect Responses instructions
   and tool definitions, and exclude only transport authentication rather than

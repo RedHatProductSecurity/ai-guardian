@@ -25,6 +25,7 @@ from ai_guardian.tray.menu_builder import TrayMenuBuilder
 from ai_guardian.tray.proactive_prompt import (
     ProactivePromptDialog,
     ProactivePromptState,
+    sync_ide_setup_state,
 )
 from ai_guardian.ui.modal import UIUnavailable
 
@@ -138,7 +139,7 @@ def test_doctor_lists_complete_hook_inventory_without_false_failures():
     2. Doctor checks the canonical supported integration registry.
 
     Expected User Experience:
-    - Every public integration appears exactly once in canonical order.
+    - Every public integration appears exactly once, alphabetically by display name.
     - Each absent integration says ``Not installed`` and is neutral to the
       overall Hooks warning.
     - Human output has one integration per line, while JSON keeps structured
@@ -147,7 +148,12 @@ def test_doctor_lists_complete_hook_inventory_without_false_failures():
     with patch("ai_guardian.setup.IDESetup.list_detected_ides", return_value=[]):
         result = Doctor().check_hooks()
 
-    expected = [integration.key for integration in SUPPORTED_IDE_REGISTRY]
+    expected = [
+        integration.key
+        for integration in sorted(
+            SUPPORTED_IDE_REGISTRY, key=lambda item: item.display_name.casefold()
+        )
+    ]
     assert result.status == CheckStatus.WARN
     assert [item["ide"] for item in result.integrations] == expected
     assert all(item["message"] == "Not installed" for item in result.integrations)
@@ -160,6 +166,92 @@ def test_doctor_lists_complete_hook_inventory_without_false_failures():
     assert human.count("OpenCode") == 1
     assert ";" not in human
     assert [item["ide"] for item in structured] == expected
+    positions = [
+        human.index(f"[SKIP] {item['display_name']:<32s} Not installed")
+        for item in structured
+    ]
+    assert positions == sorted(positions)
+    assert "Runtime activation: Unverified" not in human
+
+
+@pytest.mark.parametrize("relocated_home", [False, True])
+def test_stale_kiro_settings_do_not_prompt_or_claim_runtime_activation(
+    tmp_path, monkeypatch, relocated_home
+):
+    """
+    USER EXPERIENCE: Kiro settings without Kiro -> no setup prompt or activation caveat.
+
+    Manual verification:
+    1. On a machine without Kiro or either CLI alias, retain its user settings.
+    2. Start the tray and open IDE/CLI Setup.
+    3. Run ``ai-guardian doctor`` and inspect the Kiro row.
+
+    Expected User Experience:
+    - Kiro's settings alone do not enable its setup action or automatic prompt.
+    - Doctor says ``Not installed`` without ``Runtime activation: Unverified``.
+    - Runtime activation stays separate from installation and configuration.
+    - The same behavior applies when KIRO_HOME relocates the MCP settings.
+    """
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.chdir(tmp_path)
+    if relocated_home:
+        kiro_home = home / "custom-kiro"
+        monkeypatch.setenv("KIRO_HOME", str(kiro_home))
+        settings = kiro_home / "settings" / "mcp.json"
+    else:
+        monkeypatch.delenv("KIRO_HOME", raising=False)
+        settings = home / ".kiro" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(IDESetup, "IDE_CONFIGS", {"kiro": IDESetup.IDE_CONFIGS["kiro"]})
+    monkeypatch.setattr("ai_guardian.setup.hooks.shutil.which", lambda _: None)
+    state = ProactivePromptState(tmp_path / "proactive_prompts.json")
+    setup = IDESetup()
+    with patch.object(setup, "verify_ide_setup") as verify:
+        snapshot = sync_ide_setup_state(state=state, setup=setup)
+    result = Doctor().check_hooks()
+    kiro = next(item for item in result.integrations if item["ide"] == "kiro")
+
+    assert setup.list_installed_ides() == []
+    assert snapshot["installed"] == snapshot["needs_setup"] == []
+    assert snapshot["tray_status"]["kiro"]["setup"] == "not_detected"
+    assert (
+        snapshot["tray_status"]["kiro"]["runtime_activation"]["status"]
+        == "not_detected"
+    )
+    verify.assert_not_called()
+    assert kiro["status"] == CheckStatus.SKIP.value
+    assert kiro["message"] == "Not installed"
+    assert kiro["installed"] is False
+    assert kiro["runtime_activation"]["status"] == "not_detected"
+    human = format_human(DoctorReport(checks=[result]))
+    assert "Not installed" in human
+    assert "Runtime activation: Unverified" not in human
+
+    tray = SimpleNamespace(_standalone=True, _targets=[])
+    monitor = TrayHealthMonitor(tray)
+    tray._health = monitor
+    monitor._ide_setup_snapshot = snapshot
+    assert monitor._get_unconfigured_ides() == []
+    with (
+        patch.object(monitor, "_refresh_ide_setup_state"),
+        patch("ai_guardian.tray.proactive_prompt.ProactivePromptDialog") as dialog,
+    ):
+        monitor._check_ide_setup_notification()
+    dialog.assert_not_called()
+
+    with patch("ai_guardian.tray.menu_builder.pystray") as pystray:
+        TrayMenuBuilder(tray)._build_ide_setup_menu_items()
+        row = next(
+            call
+            for call in pystray.MenuItem.call_args_list
+            if callable(call.args[0]) and call.args[0](None).strip() == "Kiro"
+        )
+        assert row.kwargs["enabled"](None) is False
 
 
 def test_doctor_reports_mcp_status_for_generic_local_clients(tmp_path):
@@ -239,7 +331,6 @@ def test_doctor_reports_chatgpt_plugin_health_without_claiming_hook_enforcement(
             "ai_guardian.setup.IDESetup.get_config_path",
             return_value=str(plugin_dir),
         ),
-        patch.object(Doctor, "_has_ide_install_evidence", return_value=True),
         patch("ai_guardian.setup.mcp.verify_mcp_config", return_value=verification),
     ):
         result = Doctor().check_hooks()

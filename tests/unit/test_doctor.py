@@ -615,7 +615,11 @@ class TestCheckHooks:
             assert "No IDEs detected" in result.message
 
             assert [item["ide"] for item in result.integrations] == [
-                integration.key for integration in SUPPORTED_IDE_REGISTRY
+                integration.key
+                for integration in sorted(
+                    SUPPORTED_IDE_REGISTRY,
+                    key=lambda item: item.display_name.casefold(),
+                )
             ]
             assert all(
                 item["status"] == CheckStatus.SKIP.value
@@ -1207,24 +1211,30 @@ class TestCheckHooks:
             f"{CODEX_COVERAGE_NOTE}" in result.message
         )
 
-    def test_missing_config_file_not_failure(self, _isolate_config_dir, tmp_path):
-        """IDE detected but config file missing → not FAIL (e.g. Crush on CI)."""
+    def test_missing_config_file_not_failure(
+        self, _isolate_config_dir, tmp_path, monkeypatch
+    ):
+        """Missing config and CLI → not installed, rather than a setup failure."""
         nonexistent = tmp_path / "nonexistent" / ".crush.json"
+        monkeypatch.setattr(
+            IDESetup, "IDE_CONFIGS", {"crush": IDESetup.IDE_CONFIGS["crush"]}
+        )
+        monkeypatch.setattr("ai_guardian.setup.hooks.shutil.which", lambda _: None)
 
         with mock.patch(
-            "ai_guardian.setup.IDESetup.list_detected_ides",
-            return_value=["crush"],
+            "ai_guardian.setup.IDESetup.get_config_path",
+            return_value=str(nonexistent),
         ):
-            with mock.patch(
-                "ai_guardian.setup.IDESetup.get_config_path",
-                return_value=str(nonexistent),
-            ):
-                doctor = Doctor()
-                result = doctor.check_hooks()
-                assert result.status != CheckStatus.FAIL
-                assert "not installed" in result.message
+            result = Doctor().check_hooks()
 
-    def test_mixed_configured_and_missing_config(self, _isolate_config_dir, tmp_path):
+        assert result.status == CheckStatus.WARN
+        crush = next(item for item in result.integrations if item["ide"] == "crush")
+        assert crush["message"] == "Not installed"
+        assert crush["runtime_activation"]["status"] == "not_detected"
+
+    def test_mixed_configured_and_missing_config(
+        self, _isolate_config_dir, tmp_path, monkeypatch
+    ):
         """One IDE configured + another with missing config → PASS, not FAIL."""
         claude_dir = tmp_path / ".claude"
         claude_dir.mkdir()
@@ -1277,16 +1287,18 @@ class TestCheckHooks:
         )
         nonexistent = tmp_path / ".crush.json"
 
-        def fake_config_path(ide_type):
+        def fake_config_path(ide_type, scope="user", project_dir=None):
             if ide_type == "claude":
                 return str(settings_path)
             return str(nonexistent)
 
+        monkeypatch.setattr(
+            IDESetup,
+            "IDE_CONFIGS",
+            {key: IDESetup.IDE_CONFIGS[key] for key in ("claude", "crush")},
+        )
         with (
-            mock.patch(
-                "ai_guardian.setup.IDESetup.list_detected_ides",
-                return_value=["claude", "crush"],
-            ),
+            mock.patch("ai_guardian.setup.hooks.shutil.which", return_value=None),
             mock.patch(
                 "ai_guardian.setup.IDESetup.get_config_path",
                 side_effect=fake_config_path,

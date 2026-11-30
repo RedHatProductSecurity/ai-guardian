@@ -34,6 +34,15 @@ IDE/CLI Setup menu, and the Console. Configuration health checks installed hook
 or plugin artifacts and applicable MCP registration. It does not prove that an
 already-running agent loaded those artifacts or invoked a callback.
 
+Doctor, automatic setup, and tray health checks share local installation
+evidence, including every registered CLI executable alias on `PATH` and
+integration-specific configuration or hook/plugin artifacts. Empty directories
+are not installation evidence. Kiro requires a detected `kiro-cli`/`kiro`
+executable or project hook scripts; user MCP settings alone do not identify an
+installed Kiro application. Absent CLI integrations show **Not installed** with
+runtime activation **Not detected**, not **Unverified**. Doctor lists integrations
+alphabetically by display name. Installation detection does not prove activation.
+
 OMP installation detection accepts its CLI on the doctor's PATH or recognized
 native user-profile files, independently of whether AI Guardian's hook has been
 installed. A fresh OMP installation without Guardian configuration needs setup;
