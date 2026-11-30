@@ -429,7 +429,6 @@ class IDESetup:
         "grok": {
             "name": "Grok Build",
             "mcp_client_name": "grok",
-            "executable": "grok",
             "config_path": "~/.grok/hooks/ai-guardian.json",
             "config_dir_env_var": "GROK_HOME",
             "config_filename": "ai-guardian.json",
@@ -554,7 +553,6 @@ class IDESetup:
         "gemini": {
             "name": "Google Gemini CLI",
             "mcp_client_name": "gemini-cli",
-            "executable": "gemini",
             "config_path": "~/.gemini/settings.json",
             "config_dir_env_var": "GEMINI_CLI_HOME",
             "config_filename": "settings.json",
@@ -612,7 +610,6 @@ class IDESetup:
         "antigravity": {
             "name": "Antigravity CLI",
             "mcp_client_name": "antigravity",
-            "executable": "agy",
             "config_path": "~/.gemini/config/hooks.json",
             "config_dir_env_var": None,
             "config_filename": "hooks.json",
@@ -831,7 +828,6 @@ class IDESetup:
         "goose": {
             "name": "Goose",
             "mcp_client_name": "goose",
-            "executable": "goose",
             "config_path": "~/.agents/plugins/ai-guardian-goose/hooks/hooks.json",
             "config_dir_env_var": "GOOSE_PATH_ROOT",
             "config_filename": "hooks.json",
@@ -2317,16 +2313,12 @@ class IDESetup:
 
     def detect_ide(self) -> Optional[str]:
         """
-        Auto-detect installed IDE based on config files.
+        Auto-detect installed IDE using shared local installation evidence.
 
         Returns:
             str or None: Detected IDE type or None if none or multiple are found
         """
-        detected_ides = [
-            ide_type
-            for ide_type in self.IDE_CONFIGS
-            if self._ide_has_install_evidence(ide_type)
-        ]
+        detected_ides = self.list_detected_ides()
 
         if not detected_ides:
             return None
@@ -2343,38 +2335,36 @@ class IDESetup:
         Returns:
             list: List of detected IDE types
         """
-        return [
-            ide_type
-            for ide_type in self.IDE_CONFIGS
-            if self._ide_has_install_evidence(ide_type)
-        ]
+        return self.list_installed_ides()
 
     def _ide_has_install_evidence(self, ide_type: str) -> bool:
         """Return whether an IDE has recognizable local installation evidence."""
-        raw_path = self.get_config_path(ide_type)
-        if not raw_path:
+        if ide_type == "goose" and platform.system() == "Windows":
             return False
-
-        config_path = Path(raw_path).expanduser()
 
         integration = get_ide_integration(ide_type)
         if (
-            ide_type == "kilo"
-            and integration is not None
+            integration is not None
+            and integration.cli_capable
             and any(
                 shutil.which(executable) for executable in integration.cli_executables
             )
         ):
             return True
 
+        raw_path = self.get_config_path(ide_type)
+        if not raw_path:
+            return False
+
+        config_path = Path(raw_path).expanduser()
+
         if ide_type == "goose":
             from ai_guardian.goose_support import goose_config_dir, goose_hook_path
 
-            return platform.system() != "Windows" and (
+            return (
                 config_path.is_file()
                 or goose_hook_path("project").is_file()
                 or (goose_config_dir() / "config.yaml").is_file()
-                or shutil.which("goose") is not None
             )
 
         if ide_type == "cursor":
@@ -2383,16 +2373,14 @@ class IDESetup:
                 for layer in self.get_cursor_config_layers()
             )
 
-        # Crush uses a project-local file. Its parent is always '.', so only
-        # the file itself is valid evidence.
+        # Crush's project root and empty config directories are not evidence.
         if ide_type == "crush":
             return config_path.is_file()
 
         if ide_type == "pi":
             agent_dir = config_path.parent
             return (
-                shutil.which("pi") is not None
-                or any(
+                any(
                     (agent_dir / filename).is_file()
                     for filename in ("settings.json", "mcp.json")
                 )
@@ -2405,15 +2393,13 @@ class IDESetup:
 
             return chatgpt_plugin_has_install_evidence()
 
-        executable = self.IDE_CONFIGS.get(ide_type, {}).get("executable")
-        if executable:
-            return config_path.is_file() or shutil.which(executable) is not None
-
         ide_config = self.IDE_CONFIGS.get(ide_type, {})
         if ide_config.get("config_filename") or config_path.suffix:
             return config_path.is_file()
 
-        if self._mcp_config_exists(ide_type):
+        # Kiro's user MCP settings may outlive the application. Unlike its CLI
+        # or project hook scripts, those settings alone are not install evidence.
+        if ide_type != "kiro" and self._mcp_config_exists(ide_type):
             return True
 
         if ide_config.get("plugin_file"):
@@ -2432,8 +2418,9 @@ class IDESetup:
         """List IDEs with evidence of an actual local installation.
 
         This companion to :meth:`list_detected_ides` is used by user-facing
-        setup notifications. It requires a real configuration file or another
-        IDE-specific installation artifact instead of an empty directory.
+        setup notifications and Doctor. It accepts registered CLI executables,
+        real configuration files, or IDE-specific installation artifacts instead
+        of empty directories. Kiro's user MCP settings alone are not evidence.
         Presence does not imply AI Guardian protection; hook and MCP
         verification checks that separately.
         """
