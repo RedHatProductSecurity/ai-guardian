@@ -931,9 +931,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chunks while preserving newest-first timestamp order, with a full-scan fallback
   for out-of-order legacy records. Resolve/unresolve still rewrite the file because
   resolution state is stored in each record.
-- **Betterleaks scanner pin:** Update Betterleaks from 1.3.1 to 1.9.0. The
-  upstream release includes the Linux x64 and arm64 assets required by container
-  builds and scanner-version validation.
+- **Betterleaks scanner pin:** Update Betterleaks from 1.3.1 to 1.10.1. The
+  newer upstream release publishes complete Linux x64 and arm64 checksum
+  metadata required by multi-architecture container builds.
 
 ### Fixed
 - **GitHub support Gist receipts (#2650):** Accept GitHub's documented ID-only

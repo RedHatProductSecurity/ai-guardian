@@ -126,7 +126,7 @@ def test_check_scanner_exists_retries_public_api_without_scoped_token(
     public_response.json.return_value = {
         "assets": [
             {
-                "name": "betterleaks_1.9.0_linux_x64.tar.gz",
+                "name": "betterleaks_1.10.1_linux_x64.tar.gz",
                 "browser_download_url": "https://github.com/test/betterleaks.tar.gz",
                 "size": 1024,
             }
@@ -135,7 +135,7 @@ def test_check_scanner_exists_retries_public_api_without_scoped_token(
     mock_get.side_effect = [forbidden_response, public_response]
 
     result = check_scanner_exists(
-        "betterleaks/betterleaks", "1.9.0", "betterleaks", platform="linux_x64"
+        "betterleaks/betterleaks", "1.10.1", "betterleaks", platform="linux_x64"
     )
 
     assert result["exists"] is True
