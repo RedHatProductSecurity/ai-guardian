@@ -2090,6 +2090,7 @@ def _install_mcp_config(
             if command[1:] == ["-m", "ai_guardian", "mcp-server"]:
                 # Match the signed owned runtime and retain its virtualenv.
                 command[0] = sys.executable
+                abs_path = f"{command[0]} -m ai_guardian"
             mcp_entry["command"] = command[0]
             mcp_entry["args"] = command[1:]
         else:

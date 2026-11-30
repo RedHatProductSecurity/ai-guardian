@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arguments separate in OMP registration, preserving launch authentication.
   Module-based OMP servers use the owned Python runtime bound into the signed
   setup identity rather than the separate quiet launcher used by other hooks.
+  Both fresh and unchanged registrations sign the emitted launch description.
   Doctor and setup discovery recognize OMP's executable or native profile before
   the Guardian hook is configured, without treating detection as activation.
 - **Topic blocking enforcement and settings:** Scan real PostToolUse results,

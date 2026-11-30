@@ -355,9 +355,29 @@ def test_omp_configuration_writes_openai_compatible_provider(
         hook = tmp_path / ".omp/agent/hooks/pre/ai-guardian.ts"
         hook.parent.mkdir(parents=True)
         hook.write_text("generated OMP hook", encoding="utf-8")
-        _install_mcp_config(IDESetup(), "omp")
-        generated.append(mcp_path.read_bytes())
-        assert identity._load_verified_manifest() is not None
+        for attempt in range(2):
+            if attempt:
+                identity.get_identity_manifest_path().unlink()
+            _install_mcp_config(IDESetup(), "omp")
+            manifest = identity._load_verified_manifest()
+            assert manifest is not None
+            expected_identity_command = expected_binary
+            runtime_field = "entrypoint"
+            if expected_args == ["-m", "ai_guardian", "mcp-server"]:
+                expected_identity_command += " -m ai_guardian"
+                runtime_field = "runtime_executable"
+            assert manifest["launch_command"] == expected_identity_command
+            assert (
+                Path(manifest[runtime_field]).resolve()
+                == Path(expected_binary).resolve()
+            )
+            assert manifest[f"{runtime_field}_sha256"] == identity._sha256_file(
+                Path(expected_binary)
+            )
+            if not attempt:
+                generated.append(mcp_path.read_bytes())
+            else:
+                assert mcp_path.read_bytes() == generated[0]
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", setup)
