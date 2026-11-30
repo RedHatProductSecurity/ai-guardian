@@ -34,6 +34,11 @@ IDE/CLI Setup menu, and the Console. Configuration health checks installed hook
 or plugin artifacts and applicable MCP registration. It does not prove that an
 already-running agent loaded those artifacts or invoked a callback.
 
+OMP installation detection accepts its CLI on the doctor's PATH or recognized
+native user-profile files, independently of whether AI Guardian's hook has been
+installed. A fresh OMP installation without Guardian configuration needs setup;
+it is not reported as absent, and installation evidence never proves activation.
+
 For a detected CLI, **Unverified** means AI Guardian has no host-provided runtime
 signal proving activation; it is not itself a configuration fault and does not
 mean the integration is necessarily inactive. **Verified** and **Failed** are

@@ -1641,7 +1641,7 @@ class Doctor:
         setup, ide_type: str, raw_config_path: str, cursor_layers: List[Dict]
     ) -> bool:
         """Return whether a detected integration has local installation evidence."""
-        if ide_type == "goose":
+        if ide_type in ("goose", "omp"):
             return setup._ide_has_install_evidence(ide_type)
         if ide_type == "cursor":
             return any(

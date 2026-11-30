@@ -1914,6 +1914,63 @@ def test_pi_cli_without_extension_is_detected_and_reported_as_unconfigured(
     assert "run ai-guardian setup --ide pi" in message
 
 
+@pytest.mark.parametrize("evidence", ("executable", "profile", "absent"))
+def test_doctor_distinguishes_omp_installation_from_guardian_activation(
+    tmp_path, monkeypatch, evidence
+):
+    """An OMP CLI/profile without Guardian is detected but never reported active."""
+    setup = IDESetup()
+    agent_dir = tmp_path / ".omp" / "agent"
+    if evidence == "profile":
+        agent_dir.mkdir(parents=True)
+        (agent_dir / "config.yml").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(
+        setup,
+        "IDE_CONFIGS",
+        {
+            "omp": {
+                **setup.IDE_CONFIGS["omp"],
+                "config_path": str(agent_dir / "hooks" / "pre"),
+            }
+        },
+    )
+    monkeypatch.setattr(
+        "ai_guardian.setup.mcp.get_mcp_config_path",
+        lambda *_args, **_kwargs: agent_dir / "mcp.json",
+    )
+    with (
+        patch("ai_guardian.setup.IDESetup", return_value=setup),
+        patch(
+            "ai_guardian.setup.hooks.shutil.which",
+            side_effect=lambda name: (
+                "/tools/omp" if name == "omp" and evidence == "executable" else None
+            ),
+        ),
+        patch(
+            "ai_guardian.cli_runtime.subprocess.run",
+            return_value=SimpleNamespace(stdout="19.3.0", stderr="", returncode=0),
+        ) as version_probe,
+    ):
+        result = Doctor().check_hooks()
+
+    omp = next(item for item in result.integrations if item["ide"] == "omp")
+    assert not (agent_dir / "hooks" / "pre").exists()
+    if evidence == "absent":
+        assert omp["installed"] is False
+        assert omp["status"] == "skip"
+        assert omp["runtime_activation"]["status"] == "not_detected"
+    else:
+        assert omp["installed"] is True
+        assert omp["status"] not in ("pass", "skip")
+        assert "not configured" in omp["message"].lower()
+        assert omp["runtime_activation"]["status"] == "unverified"
+    if evidence == "executable":
+        assert omp["cli"]["version"] == "19.3.0"
+        version_probe.assert_called_once()
+    else:
+        version_probe.assert_not_called()
+
+
 def test_pi_mcp_health_states_are_not_collapsed_to_missing():
     base = {
         "healthy": False,

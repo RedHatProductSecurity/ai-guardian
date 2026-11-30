@@ -413,6 +413,60 @@ class TestIDESetup:
         ):
             assert "kilo" in setup.list_installed_ides()
 
+    @pytest.mark.parametrize("executable", ("/tools/omp", r"C:\Tools\omp.exe"))
+    def test_omp_cli_is_detected_before_guardian_configuration(
+        self, tmp_path, executable
+    ):
+        setup = IDESetup()
+        hook_dir = tmp_path / ".omp" / "agent" / "hooks" / "pre"
+        with (
+            mock.patch.object(setup, "_mcp_config_exists", return_value=False),
+            mock.patch.object(
+                setup,
+                "IDE_CONFIGS",
+                {
+                    "omp": {
+                        **setup.IDE_CONFIGS["omp"],
+                        "config_path": str(hook_dir),
+                    }
+                },
+            ),
+            mock.patch(
+                "ai_guardian.setup.hooks.shutil.which",
+                side_effect=lambda name: executable if name == "omp" else None,
+            ),
+        ):
+            assert setup.list_detected_ides() == ["omp"]
+            assert setup.list_installed_ides() == ["omp"]
+            assert not hook_dir.exists()
+
+    @pytest.mark.parametrize("filename", ("config.yml", "models.yml", "mcp.json", None))
+    def test_omp_native_profile_evidence_is_distinct_from_an_empty_directory(
+        self, tmp_path, filename
+    ):
+        setup = IDESetup()
+        agent_dir = tmp_path / ".omp" / "agent"
+        agent_dir.mkdir(parents=True)
+        if filename:
+            (agent_dir / filename).write_text("{}", encoding="utf-8")
+        with (
+            mock.patch.object(setup, "_mcp_config_exists", return_value=False),
+            mock.patch.object(
+                setup,
+                "IDE_CONFIGS",
+                {
+                    "omp": {
+                        **setup.IDE_CONFIGS["omp"],
+                        "config_path": str(agent_dir / "hooks" / "pre"),
+                    }
+                },
+            ),
+            mock.patch("ai_guardian.setup.hooks.shutil.which", return_value=None),
+        ):
+            expected = ["omp"] if filename else []
+            assert setup.list_detected_ides() == expected
+            assert setup.list_installed_ides() == expected
+
     def test_list_installed_ides_detects_pi_agent_config_in_relocated_home(
         self, tmp_path, monkeypatch
     ):

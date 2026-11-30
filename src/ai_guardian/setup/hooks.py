@@ -2359,7 +2359,7 @@ class IDESetup:
 
         integration = get_ide_integration(ide_type)
         if (
-            ide_type == "kilo"
+            ide_type in ("kilo", "omp")
             and integration is not None
             and any(
                 shutil.which(executable) for executable in integration.cli_executables
@@ -2399,6 +2399,14 @@ class IDESetup:
                 or (config_path / "ai-guardian" / "index.ts").is_file()
                 or (config_path / "ai-guardian.ts").is_file()
             )
+
+        if ide_type == "omp":
+            agent_dir = config_path.parent.parent
+            if any(
+                (agent_dir / filename).is_file()
+                for filename in ("config.yml", "models.yml", "mcp.json")
+            ):
+                return True
 
         if ide_type == "chatgpt":
             from ai_guardian.setup.mcp import chatgpt_plugin_has_install_evidence
