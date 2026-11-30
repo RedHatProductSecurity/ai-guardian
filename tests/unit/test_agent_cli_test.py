@@ -309,10 +309,14 @@ def test_goose_smoke_uses_only_enforceable_cases_and_a_network_none_test_image()
     assert f"OPENAI_API_KEY={runner.MOCK_KEY}" in env
 
 
-def test_omp_configuration_writes_openai_compatible_provider(monkeypatch, tmp_path):
+@pytest.mark.parametrize("module_launcher", (False, True), ids=("platform", "module"))
+def test_omp_configuration_writes_openai_compatible_provider(
+    monkeypatch, tmp_path, module_launcher
+):
     from ai_guardian.hook_adapters import OMPAdapter
     from ai_guardian.mcp import identity
     from ai_guardian.setup.hooks import IDESetup
+    from ai_guardian.setup import mcp as mcp_setup
     from ai_guardian.setup.mcp import _install_mcp_config
 
     runner = _load(RUNNER_PATH, "agent_cli_omp_configuration")
@@ -320,6 +324,18 @@ def test_omp_configuration_writes_openai_compatible_provider(monkeypatch, tmp_pa
     monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("AI_GUARDIAN_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    if module_launcher:
+        monkeypatch.setattr(
+            mcp_setup,
+            "_resolve_binary_path",
+            lambda: f"{sys.executable} -m ai_guardian",
+        )
+    expected_binary = mcp_setup._resolve_binary_path()
+    suffix = " -m ai_guardian"
+    expected_args = ["mcp-server"]
+    if expected_binary.endswith(suffix):
+        expected_binary = expected_binary[: -len(suffix)]
+        expected_args = ["-m", "ai_guardian", "mcp-server"]
     setup_calls = []
     generated = []
     mcp_path = tmp_path / ".omp/agent/mcp.json"
@@ -376,8 +392,10 @@ def test_omp_configuration_writes_openai_compatible_provider(monkeypatch, tmp_pa
     assert mcp_path.read_bytes() == generated[0]
     entry = json.loads(generated[0])["mcpServers"]["ai-guardian"]
     assert Path(entry["command"]).is_absolute()
-    assert entry["args"] == ["mcp-server"]
+    assert entry["command"] == expected_binary
+    assert entry["args"] == expected_args
     assert not entry.get("env")
+    assert mcp_setup.verify_mcp_config("omp")["mcp_status"] == "healthy"
     adapter = OMPAdapter()
     adapter.normalize_input(
         {

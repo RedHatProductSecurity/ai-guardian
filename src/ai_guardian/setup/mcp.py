@@ -2085,7 +2085,12 @@ def _install_mcp_config(
             mcp_entry["enabled"] = True
     else:
         mcp_entry = dict(_MCP_SERVER_ENTRY)
-        mcp_entry["command"] = abs_path
+        if ide_type == "omp":
+            command = _resolved_mcp_command()
+            mcp_entry["command"] = command[0]
+            mcp_entry["args"] = command[1:]
+        else:
+            mcp_entry["command"] = abs_path
         if ide_type == "cursor":
             mcp_entry["type"] = "stdio"
 
