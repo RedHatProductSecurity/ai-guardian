@@ -34,6 +34,15 @@ IDE/CLI Setup menu, and the Console. Configuration health checks installed hook
 or plugin artifacts and applicable MCP registration. It does not prove that an
 already-running agent loaded those artifacts or invoked a callback.
 
+Doctor, automatic setup, and tray health checks share local installation
+evidence, including every registered CLI executable alias on `PATH` and
+integration-specific configuration or hook/plugin artifacts. Empty directories
+are not installation evidence. Kiro requires a detected `kiro-cli`/`kiro`
+executable or project hook scripts; user MCP settings alone do not identify an
+installed Kiro application. Absent CLI integrations show **Not installed** with
+runtime activation **Not detected**, not **Unverified**. Doctor lists integrations
+alphabetically by display name. Installation detection does not prove activation.
+
 For a detected CLI, **Unverified** means AI Guardian has no host-provided runtime
 signal proving activation; it is not itself a configuration fault and does not
 mean the integration is necessarily inactive. **Verified** and **Failed** are
