@@ -176,6 +176,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exposes high-privilege git and publishing operations.
 
 ### Documentation
+- Record the December 1 security-pattern review (#2931), with follow-ups for
+  four standalone credential families (#2943) and historical agent instruction
+  file coverage (#2944); distinguish architectural findings and research limits
+  from implemented scanner protections.
 - Add a screenshot-based guide for installing AI Guardian in Claude Code on the web.
 - Publish the 11-article AI Guardian walkthrough in the MkDocs navigation and documentation index, with verified setup, sandbox, SDK, and rollout guidance.
 - Audit documentation for 1.24.0, correct stale operational guidance, and expose
