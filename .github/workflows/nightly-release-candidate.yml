@@ -26,7 +26,21 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
+      build_date: ${{ steps.date.outputs.build_date }}
     steps:
+      - name: Resolve original workflow run UTC date
+        id: date
+        uses: actions/github-script@v9
+        with:
+          script: |
+            // created_at is unchanged on retries, unlike the attempt start time.
+            const { data: run } = await github.rest.actions.getWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: context.runId,
+            });
+            const buildDate = new Date(run.created_at).toISOString().slice(0, 10);
+            core.setOutput('build_date', buildDate);
       - name: Checkout main history
         uses: actions/checkout@v7
         with:
@@ -66,6 +80,7 @@ jobs:
     runs-on: ubuntu-26.04
     env:
       SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+      BUILD_DATE: ${{ needs.resolve-source.outputs.build_date }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout validated revision
@@ -98,7 +113,7 @@ jobs:
           print(re.search(r'version = "([^"]+)"', Path("pyproject.toml").read_text()).group(1))
           PY
           )
-          python "$RUNNER_TEMP/nightly_rc.py" check --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA"
+          python "$RUNNER_TEMP/nightly_rc.py" check --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA" --build-date "$BUILD_DATE"
       - name: Build candidate wheel
         if: steps.candidate.outputs.reuse == 'false'
         env:
@@ -116,7 +131,7 @@ jobs:
         env:
           BASE_VERSION: ${{ steps.candidate.outputs.base_version }}
         run: |
-          python "$RUNNER_TEMP/nightly_rc.py" provenance --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA"
+          python "$RUNNER_TEMP/nightly_rc.py" provenance --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA" --build-date "$BUILD_DATE"
       - name: Publish immutable RC release
         if: steps.candidate.outputs.reuse == 'false'
         env:
@@ -126,7 +141,7 @@ jobs:
           # Create-only: concurrent or partial releases must never be updated.
           gh release create "$RC_TAG" dist/*.whl dist/rc-provenance.json \
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease \
-            --title "Nightly RC: $BASE_VERSION" \
+            --title "Nightly RC: $BASE_VERSION ($BUILD_DATE)" \
             --notes "Nightly Release Candidate validated by Release Readiness. Source SHA: $SOURCE_SHA. Readiness: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   report-failure:

@@ -62,7 +62,13 @@ that exact SHA for every job. The workflow calls Release Readiness against the
 immutable revision, including the blocking multi-architecture container gate, and
 publishes a prerelease only when the readiness workflow succeeds.
 
-Each RC includes `rc-provenance.json` with the source SHA, the nightly workflow
+Nightly tags use `rc-{version}-nightly-{short_sha}-YYYY-MM-DD`, and release titles
+include the same date. The UTC date comes from the original workflow run's
+creation timestamp, so crossing midnight or retrying that run on a later day
+does not change its date. A new workflow run on a different UTC day has a distinct
+candidate identity, even for the same version and source SHA.
+
+Each RC includes `rc-provenance.json` with the `build_date`, source SHA, the nightly workflow
 run ID/attempt containing Release Readiness, and the wheel's SHA-256. Promotion
 checks out and verifies that SHA immediately before building
 and passes it as the release tag target, so later commits cannot silently replace
@@ -70,7 +76,7 @@ the tested source. Main pushes build wheels for CI artifacts only; they do not
 publish RC releases outside this gate.
 
 Promotion is create-only. A retry reuses an existing candidate only after
-verifying its tag's full source SHA, published prerelease state, complete asset
+verifying its tag's full source SHA, matching build date, published prerelease state, complete asset
 set, successful recorded workflow attempt, and wheel hash. Partial, mismatched,
 or unverifiable candidates stop promotion; retries do not overwrite assets or
 repair an incomplete release automatically.

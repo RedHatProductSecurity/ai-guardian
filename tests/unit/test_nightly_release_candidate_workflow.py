@@ -1,6 +1,8 @@
 """Contract tests for immutable nightly Release Candidate promotion."""
 
 import os
+import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +42,81 @@ def test_readiness_is_called_for_selected_sha_before_promotion():
     assert "resolve-source" in readiness["needs"]
     assert promote["needs"] == ["resolve-source", "readiness"]
     assert "needs.readiness.result == 'success'" in promote["if"]
+
+
+def test_one_resolved_date_reaches_lookup_provenance_and_release_title():
+    jobs = _workflow(WORKFLOW)["jobs"]
+    assert jobs["resolve-source"]["outputs"]["build_date"] == (
+        "${{ steps.date.outputs.build_date }}"
+    )
+    promote = jobs["promote"]
+    assert promote["env"]["BUILD_DATE"] == (
+        "${{ needs.resolve-source.outputs.build_date }}"
+    )
+    steps = promote["steps"]
+    check = next(step for step in steps if step.get("id") == "candidate")
+    provenance = next(step for step in steps if step["name"] == "Write RC provenance")
+    release = next(
+        step for step in steps if step["name"] == "Publish immutable RC release"
+    )
+    for step in (check, provenance):
+        assert '--build-date "$BUILD_DATE"' in step["run"]
+    assert '--title "Nightly RC: $BASE_VERSION ($BUILD_DATE)"' in release["run"]
+    assert release["env"]["RC_TAG"] == "${{ steps.candidate.outputs.rc_tag }}"
+    assert "gh release upload" not in release["run"]
+    assert "--clobber" not in release["run"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Workflow date step uses Node.js")
+@pytest.mark.parametrize("attempt", [1, 2])
+@pytest.mark.parametrize(
+    "created_at,expected",
+    [
+        ("2026-12-01T23:59:59Z", "2026-12-01"),
+        ("2028-03-01T00:30:00+02:00", "2028-02-29"),
+    ],
+)
+def test_run_date_is_utc_and_unchanged_on_retry(attempt, created_at, expected):
+    step = next(
+        step
+        for step in _workflow(WORKFLOW)["jobs"]["resolve-source"]["steps"]
+        if step.get("id") == "date"
+    )
+    # Simulate an attempt on a later day: only the original run timestamp counts.
+    harness = """
+      const assert = require('node:assert/strict');
+      const context = {repo: {owner: 'owner', repo: 'repo'}, runId: 42};
+      const github = {rest: {actions: {getWorkflowRun: async (args) => {
+        assert.deepEqual(args, {owner: 'owner', repo: 'repo', run_id: 42});
+        return {data: {created_at: CREATED_AT, run_attempt: ATTEMPT,
+                       run_started_at: '2030-01-01T00:00:00Z'}};
+      }}}};
+      const core = {setOutput: (key, value) => {
+        assert.equal(key, 'build_date');
+        assert.equal(value, EXPECTED);
+        console.log(value);
+      }};
+    """
+    harness = (
+        harness.replace("CREATED_AT", json.dumps(created_at))
+        .replace("ATTEMPT", str(attempt))
+        .replace("EXPECTED", json.dumps(expected))
+    )
+    result = subprocess.run(
+        [
+            "node",
+            "-e",
+            harness
+            + "\n(async () => {\n"
+            + step["with"]["script"]
+            + "\n})().catch(e => {console.error(e); process.exit(1);});",
+        ],
+        capture_output=True,
+        text=True,
+        env=os.environ | {"TZ": "Pacific/Honolulu"},
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == expected
 
 
 def test_promotion_verifies_sha_and_publishes_provenance():

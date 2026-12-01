@@ -9,16 +9,23 @@ import json
 import os
 import re
 import subprocess
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 
-def candidate_tag(version: str, source_sha: str) -> str:
+def candidate_tag(version: str, source_sha: str, build_date: str) -> str:
     if not re.fullmatch(r"[0-9a-f]{40}", source_sha):
         raise ValueError("A full source commit SHA is required")
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-dev|\.dev\d+)?", version):
         raise ValueError("Invalid candidate base version")
-    return f"rc-{version}-nightly-{source_sha[:12]}"
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", build_date):
+        raise ValueError("Build date must be a valid YYYY-MM-DD UTC date")
+    try:
+        date.fromisoformat(build_date)
+    except ValueError as error:
+        raise ValueError("Build date must be a valid YYYY-MM-DD UTC date") from error
+    return f"rc-{version}-nightly-{source_sha[:12]}-{build_date}"
 
 
 def _api(path: str, *, missing_ok: bool = False, raw: bool = False) -> Any:
@@ -33,9 +40,11 @@ def _api(path: str, *, missing_ok: bool = False, raw: bool = False) -> Any:
     return result.stdout if raw else json.loads(result.stdout)
 
 
-def verify_existing_candidate(repository: str, version: str, source_sha: str) -> bool:
+def verify_existing_candidate(
+    repository: str, version: str, source_sha: str, build_date: str
+) -> bool:
     """Return false only for a wholly absent candidate; never repair partial releases."""
-    tag = candidate_tag(version, source_sha)
+    tag = candidate_tag(version, source_sha, build_date)
     root = f"repos/{repository}"
     release = _api(f"{root}/releases/tags/{tag}", missing_ok=True)
     reference = _api(f"{root}/git/ref/tags/{tag}", missing_ok=True)
@@ -88,6 +97,7 @@ def verify_existing_candidate(repository: str, version: str, source_sha: str) ->
         "version": version,
         "rc_tag": tag,
         "source_sha": source_sha,
+        "build_date": build_date,
     }
     if any(provenance.get(key) != value for key, value in expected.items()):
         raise ValueError("Candidate provenance does not match the selected source")
@@ -130,6 +140,7 @@ def write_provenance(
     source_sha: str,
     run_id: str,
     attempt: str,
+    build_date: str,
 ) -> None:
     wheels = list(directory.glob("*.whl"))
     if len(wheels) != 1:
@@ -141,7 +152,8 @@ def write_provenance(
         "release_readiness_run_attempt": attempt,
         "release_readiness_url": f"https://github.com/{repository}/actions/runs/{run_id}",
         "repository": repository,
-        "rc_tag": candidate_tag(version, source_sha),
+        "rc_tag": candidate_tag(version, source_sha, build_date),
+        "build_date": build_date,
         "version": version,
         "artifacts": {
             wheels[0].name: hashlib.sha256(wheels[0].read_bytes()).hexdigest()
@@ -157,12 +169,13 @@ def main(argv=None) -> int:
     parser.add_argument("command", choices=("check", "provenance"))
     parser.add_argument("--base-version", required=True)
     parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--build-date", required=True)
     args = parser.parse_args(argv)
     repository = os.environ["GITHUB_REPOSITORY"]
-    tag = candidate_tag(args.base_version, args.source_sha)
+    tag = candidate_tag(args.base_version, args.source_sha, args.build_date)
     if args.command == "check":
         reuse = verify_existing_candidate(
-            repository, args.base_version, args.source_sha
+            repository, args.base_version, args.source_sha, args.build_date
         )
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             output.write(
@@ -181,6 +194,7 @@ def main(argv=None) -> int:
             args.source_sha,
             os.environ["GITHUB_RUN_ID"],
             os.environ["GITHUB_RUN_ATTEMPT"],
+            args.build_date,
         )
     return 0
 

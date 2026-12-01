@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proof that a host loaded or invoked AI Guardian.
 
 ### Fixed
+- **Dated nightly RC identities (#2933):** Append the original workflow run's UTC
+  date to nightly candidate tags and release titles, and verify the same date in
+  provenance. Retries retain that date and preserve create-only publication and
+  immutable-asset checks; stable releases are unchanged.
 - **Verified stable Bifrost assets (#2936):** Explicitly dispatch the pinned
   middleware build for the stable tag and commit, correlate and await its exact
   run, and verify both plugin architectures, source provenance, and the complete
