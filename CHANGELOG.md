@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and MCP identity/version evidence.
 
 ### Fixed
+- **Container release asset reliability:** Retry transient GitHub, GitLab, and
+  Astral downloads during normal and OpenShell image builds, and re-fetch
+  scanner assets together with their checksum metadata when a release mirror
+  returns mismatched bytes. Integrity verification remains fail-closed.
 - **CI packaging-test dependencies (#2916):** Install the declared development
   extra in the shared Linux/Windows test matrix so Hatch build-metadata tests
   can collect outside the isolated package-build environment.
