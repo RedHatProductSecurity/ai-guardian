@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Complete nightly release assets (#2935):** Build wheel/sdist, all four
+  OpenShell archives, and both pinned native Linux Bifrost plugins with sidecars
+  through shared stable/nightly builders. Verify the explicit inventory, native
+  targets, package metadata, complete checksums and source-bound provenance before
+  create-only prerelease publication or reuse. Keep RC-qualified native assets
+  and provenance immutable when promoting to stable.
 - **Stable release from a nightly RC (#2934):** Add `release.sh --rc NAME` with
   verified source/provenance selection, metadata-only stable preparation and
   retry-safe promotion of the original GitHub release ID. Preserve the original

@@ -203,6 +203,7 @@ def release(helper, monkeypatch, tmp_path, source_env):
                 path.name
                 in {
                     "checksums.txt",
+                    f"checksums-{TAG}.txt",
                     "bifrost-provenance.json",
                     "package-provenance.json",
                 }
@@ -296,33 +297,206 @@ def test_publish_package_existing_success_is_immutable(
     assert ("actions/runs/11/attempts/1", False) in release.calls
 
 
-def test_promoted_candidate_publication_reuses_release_and_preserves_rc_assets(
-    helper, release, package_build, monkeypatch, tmp_path
-):
+@pytest.fixture
+def promoted_release(helper, release, package_build, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "release-promotion.json").write_text('{"release_id":77}')
+    version = "1.24.0.dev0+nightly.aaaaaaaaaaaa"
     original = {
-        "ai_guardian-1.24.0.dev0+nightly.aaaaaaaaaaaa-py3-none-any.whl": b"nightly wheel",
-        "rc-provenance.json": b"original candidate provenance",
+        name.replace("1.24.0", version): b"nightly " + data
+        for name, data in PACKAGES.items()
     }
+    for target in ("x86_64-apple-darwin", "aarch64-apple-darwin"):
+        original[f"ai-guardian-openshell-middleware-{version}-{target}.tar.gz"] = (
+            b"nightly darwin archive"
+        )
+    for name in PLUGINS:
+        qualified = name.removesuffix(".so") + f"-{version}.so"
+        original[qualified] = b"nightly plugin " + qualified.encode()
+        original[f"{qualified}.sha256"] = manifest({qualified: original[qualified]})
+    for kind in ("package", "bifrost"):
+        original[f"{kind}-provenance-{version}.json"] = (
+            b"original nightly build provenance"
+        )
+    original["checksums.txt"] = manifest(original)
+    original["rc-provenance.json"] = b"original candidate provenance"
+    release.payloads.clear()
     release.payloads.update(original)
-    calls = []
+    state = SimpleNamespace(original=original, calls=[], error=None)
     command = helper.command
 
     def promote_command(*args):
+        if args == ("git", "show", f"{SHA}:release-promotion.json"):
+            return json.dumps(
+                {
+                    "release_id": 7,
+                    "artifacts": {
+                        name: hashlib.sha256(data).hexdigest()
+                        for name, data in original.items()
+                    },
+                }
+            ).encode()
         if args[0] == "python3" and Path(args[1]).name == "release_candidate.py":
-            calls.append(args)
+            state.calls.append(args)
+            if state.error:
+                raise ValueError(state.error)
+            if any(
+                release.payloads.get(name) != data for name, data in original.items()
+            ):
+                raise ValueError("Original candidate asset changed")
             return b"Verified promotion"
         return command(*args)
 
     monkeypatch.setattr(helper, "command", promote_command)
+    return state
+
+
+def test_promoted_candidate_publication_reuses_release_and_preserves_rc_assets(
+    helper, release, package_build, promoted_release, monkeypatch
+):
+    helper.publish_package(package_build.directory, TAG, SHA)
+    assert (
+        release.payloads["checksums.txt"] == promoted_release.original["checksums.txt"]
+    )
+    assert f"checksums-{TAG}.txt" not in release.payloads
+    monkeypatch.setenv("GITHUB_RUN_ID", "22")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    helper.publish(release.directory, TAG, SHA, ATTEMPT)
+    helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert len(promoted_release.calls) == 2
+    assert all(
+        call[2:] == ("promote", "--tag", TAG, "--source-sha", SHA)
+        for call in promoted_release.calls
+    )
+    assert package_build.creates == []
+    assert all(
+        release.payloads[name] == data
+        for name, data in promoted_release.original.items()
+    )
+    assert release.payloads[f"checksums-{TAG}.txt"] == manifest(
+        {
+            name: data
+            for name, data in release.payloads.items()
+            if name != f"checksums-{TAG}.txt"
+        }
+    )
+    assert not any("--clobber" in args for _, _, args in release.uploads)
+    before = dict(release.payloads)
+    uploads = list(release.uploads)
+    monkeypatch.setenv("GITHUB_RUN_ID", "11")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
     helper.publish_package(package_build.directory, TAG, SHA)
     helper.finalize(TAG, SHA, 22, ATTEMPT)
-    assert len(calls) == 1
-    assert calls[0][2:] == ("promote", "--tag", TAG, "--source-sha", SHA)
-    assert package_build.creates == []
-    assert all(release.payloads[name] == data for name, data in original.items())
-    assert all(name.encode() in release.payloads["checksums.txt"] for name in original)
+    assert release.payloads == before
+    assert release.uploads == uploads
+
+
+@pytest.mark.parametrize("stage", ["package", "finalize"])
+def test_promoted_publication_rechecks_original_assets_before_upload(
+    helper, release, package_build, promoted_release, stage
+):
+    release.payloads["checksums.txt"] = b"changed original manifest"
+    with pytest.raises(ValueError, match="Original candidate asset changed"):
+        if stage == "package":
+            helper.publish_package(package_build.directory, TAG, SHA)
+        else:
+            helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert release.uploads == []
+
+
+@pytest.mark.parametrize("foreign", [b"foreign stable manifest", manifest(PACKAGES)])
+def test_promoted_finalize_rejects_foreign_stable_manifest(
+    helper, release, package_build, promoted_release, foreign
+):
+    helper.publish_package(package_build.directory, TAG, SHA)
+    release.payloads.update(release.bifrost)
+    release.payloads["bifrost-provenance.json"] = json.dumps(
+        release.records["bifrost-provenance.json"]
+    ).encode()
+    release.payloads[f"checksums-{TAG}.txt"] = foreign
+    release.uploads.clear()
+    with pytest.raises(ValueError, match="checksum manifest"):
+        helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert release.uploads == []
+    assert (
+        release.payloads["checksums.txt"] == promoted_release.original["checksums.txt"]
+    )
+
+
+def test_promoted_finalize_recovers_failed_manifest_creation_without_clobber(
+    helper, release, package_build, promoted_release, monkeypatch
+):
+    helper.publish_package(package_build.directory, TAG, SHA)
+    release.payloads.update(release.bifrost)
+    release.payloads["bifrost-provenance.json"] = json.dumps(
+        release.records["bifrost-provenance.json"]
+    ).encode()
+    command = helper.command
+    before = dict(release.payloads)
+
+    def failed_upload(*args):
+        if args[:3] == ("gh", "release", "upload"):
+            assert Path(args[4]).name == f"checksums-{TAG}.txt"
+            assert "--clobber" not in args
+            raise RuntimeError("synthetic stable manifest upload failure")
+        return command(*args)
+
+    monkeypatch.setattr(helper, "command", failed_upload)
+    with pytest.raises(RuntimeError, match="stable manifest upload failure"):
+        helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert release.payloads == before
+    monkeypatch.setattr(helper, "command", command)
+    helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert release.payloads[f"checksums-{TAG}.txt"] == manifest(before)
+    assert all(release.payloads[name] == data for name, data in before.items())
+    assert not any("--clobber" in args for _, _, args in release.uploads)
+
+
+@pytest.mark.parametrize("name", ["foreign-plugin.so", "foreign-provenance.json"])
+def test_promoted_finalize_rejects_unrecorded_assets(
+    helper, release, package_build, promoted_release, name
+):
+    helper.publish_package(package_build.directory, TAG, SHA)
+    release.payloads.update(release.bifrost)
+    release.payloads["bifrost-provenance.json"] = json.dumps(
+        release.records["bifrost-provenance.json"]
+    ).encode()
+    release.payloads[name] = b"unrecorded foreign asset"
+    # A working-tree edit must not expand the committed promotion inventory.
+    Path("release-promotion.json").write_text(
+        json.dumps({"artifacts": {name: "0" * 64}})
+    )
+    release.uploads.clear()
+    with pytest.raises(ValueError, match="Unexpected release assets"):
+        helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert release.uploads == []
+    assert f"checksums-{TAG}.txt" not in release.payloads
+
+
+@pytest.mark.parametrize("change", ["release_id", "original_asset"])
+def test_promoted_finalize_rejects_changes_after_promotion_gate(
+    helper, release, package_build, promoted_release, monkeypatch, change
+):
+    helper.publish_package(package_build.directory, TAG, SHA)
+    release.payloads.update(release.bifrost)
+    release.payloads["bifrost-provenance.json"] = json.dumps(
+        release.records["bifrost-provenance.json"]
+    ).encode()
+    verify = helper.verify_promotion
+
+    def changed_after_gate(tag, sha):
+        record = verify(tag, sha)
+        if change == "original_asset":
+            release.payloads["checksums.txt"] = b"changed after the gate"
+        else:
+            record["release_id"] += 1
+        return record
+
+    monkeypatch.setattr(helper, "verify_promotion", changed_after_gate)
+    release.uploads.clear()
+    with pytest.raises(ValueError, match="changed during finalization"):
+        helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert release.uploads == []
 
 
 def test_promoted_candidate_never_falls_back_to_replacement_creation(
@@ -334,6 +508,8 @@ def test_promoted_candidate_never_falls_back_to_replacement_creation(
     command = helper.command
 
     def promote_command(*args):
+        if args == ("git", "show", f"{SHA}:release-promotion.json"):
+            return b'{"release_id":77,"artifacts":{}}'
         if args[0] == "python3" and Path(args[1]).name == "release_candidate.py":
             return b"synthetic interrupted promotion"
         return command(*args)
@@ -595,6 +771,16 @@ def test_finalize_writes_complete_sorted_manifest_and_reuses_it(helper, release)
     assert b"  checksums.txt\n" not in expected
     helper.finalize(TAG, SHA, 22, ATTEMPT)
     assert len(release.uploads) == 1
+
+
+@pytest.mark.parametrize("name", ["foreign-plugin.so", "rc-provenance.json"])
+def test_finalize_rejects_unexpected_assets_before_upload(helper, release, name):
+    release.payloads[name] = b"foreign asset"
+    before = dict(release.payloads)
+    with pytest.raises(ValueError, match="Unexpected release assets"):
+        helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert release.uploads == []
+    assert release.payloads == before
 
 
 @pytest.mark.parametrize(

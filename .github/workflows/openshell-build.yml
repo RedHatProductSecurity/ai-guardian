@@ -1,0 +1,120 @@
+name: Build OpenShell Middleware
+
+on:
+  workflow_call:
+    inputs:
+      source_ref:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      archive_version:
+        description: Archive version; blank uses the source release tag
+        default: ""
+        type: string
+      rust_version:
+        description: Cargo SemVer; blank uses the source release tag
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    env:
+      SOURCE_SHA: ${{ inputs.source_ref }}
+      TARGET: ${{ inputs.target }}
+      ARCHIVE_VERSION: ${{ inputs.archive_version }}
+      RUST_VERSION: ${{ inputs.rust_version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 0
+      - name: Verify exact build source
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Restore exact-source archive on retry
+        id: restore
+        if: github.run_attempt > 1
+        env:
+          ARTIFACT_NAME: openshell-middleware-${{ inputs.source_ref }}-${{ inputs.archive_version || 'source' }}-${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          NAMES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.expired == false) | .name')
+          while IFS= read -r name; do
+            if [[ "$name" == "$ARTIFACT_NAME" ]]; then
+              gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir dist
+              echo "restored=true" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done <<< "$NAMES"
+      - name: Set up Rust
+        if: steps.restore.outputs.restored != 'true'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "$TARGET"
+      - name: Install Linux ARM linker
+        if: steps.restore.outputs.restored != 'true' && inputs.target == 'aarch64-unknown-linux-gnu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gcc-aarch64-linux-gnu
+      - name: Verify release and middleware versions
+        if: steps.restore.outputs.restored != 'true'
+        run: |
+          VERSION="${RUST_VERSION:-${GITHUB_REF_NAME#v}}"
+          python3 scripts/sync_rust_middleware_version.py \
+            --repo . --version "$VERSION" --check
+          python3 scripts/check_openshell_compatibility.py
+      - name: Stamp candidate Rust build metadata
+        if: steps.restore.outputs.restored != 'true' && inputs.archive_version != ''
+        run: |
+          python3 scripts/sync_rust_middleware_version.py \
+            --repo . --version "${RUST_VERSION}+nightly.${SOURCE_SHA:0:12}"
+      - name: Run Rust middleware tests
+        if: steps.restore.outputs.restored != 'true' && inputs.target == 'x86_64-unknown-linux-gnu'
+        run: cargo test --locked --manifest-path rust/openshell-middleware/Cargo.toml
+      - name: Build release binary
+        if: steps.restore.outputs.restored != 'true'
+        run: |
+          if [[ "$TARGET" == "aarch64-unknown-linux-gnu" ]]; then
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+            export CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
+            export AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar
+          fi
+          cargo build --locked --release --target "$TARGET" \
+            --manifest-path rust/openshell-middleware/Cargo.toml
+          BINARY="rust/openshell-middleware/target/${TARGET}/release/ai-guardian-openshell-middleware"
+          test -x "$BINARY"
+          file "$BINARY"
+      - name: Package release asset
+        if: steps.restore.outputs.restored != 'true'
+        run: |
+          VERSION="${ARCHIVE_VERSION:-${GITHUB_REF_NAME#v}}"
+          ASSET="ai-guardian-openshell-middleware-${VERSION}-${TARGET}"
+          BINARY="rust/openshell-middleware/target/${TARGET}/release/ai-guardian-openshell-middleware"
+          mkdir -p "dist/${ASSET}"
+          install -m 0755 "$BINARY" "dist/${ASSET}/ai-guardian-openshell-middleware"
+          cp rust/openshell-middleware/README.md LICENSE "dist/${ASSET}/"
+          tar -C dist -czf "dist/${ASSET}.tar.gz" "$ASSET"
+          rm -rf "dist/${ASSET}"
+          tar -tzf "dist/${ASSET}.tar.gz"
+      - name: Upload release asset
+        if: steps.restore.outputs.restored != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: openshell-middleware-${{ inputs.source_ref }}-${{ inputs.archive_version || 'source' }}-${{ inputs.target }}
+          path: dist/ai-guardian-openshell-middleware-*.tar.gz
+          if-no-files-found: error
+          retention-days: 7

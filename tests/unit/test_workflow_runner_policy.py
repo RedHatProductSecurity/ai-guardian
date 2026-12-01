@@ -148,16 +148,20 @@ def test_publish_workflow_builds_validated_openshell_release_targets():
         "x86_64-apple-darwin": "macos-latest",
         "aarch64-apple-darwin": "macos-latest",
     }
-    build_steps = "\n".join(step.get("run", "") for step in build_job["steps"])
+    assert build_job["uses"] == "./.github/workflows/openshell-build.yml"
+    builder = yaml.safe_load((WORKFLOW_DIR / "openshell-build.yml").read_text())
+    build_steps = "\n".join(
+        step.get("run", "") for step in builder["jobs"]["build"]["steps"]
+    )
     assert "cargo build --locked --release --target" in build_steps
     assert "cargo test --locked" in build_steps
     assert "check_openshell_compatibility.py" in build_steps
     assert "sync_rust_middleware_version.py" in build_steps
 
     publish_job = workflow["jobs"]["publish"]
-    assert publish_job["needs"] == "build_openshell_middleware"
+    assert set(publish_job["needs"]) == {"build_python", "build_openshell_middleware"}
     publish_text = workflow_path.read_text(encoding="utf-8")
-    assert "actions/upload-artifact@v7" in publish_text
+    assert "actions/upload-artifact@v7" in json.dumps(builder)
     assert "actions/download-artifact@v8" in publish_text
     assert "sha256sum *.tar.gz *.whl > checksums.txt" in publish_text
     assert "dist/*.tar.gz" in publish_text
@@ -216,6 +220,10 @@ def test_publish_keeps_middleware_archives_out_of_pypi_packages():
     assert f"--directory {asset_dir}" in release["run"]
     assert '--tag "$GITHUB_REF_NAME" --source-sha "$GITHUB_SHA"' in release["run"]
     assert release["env"]["GH_TOKEN"] == "${{ github.token }}"
+    builder = yaml.safe_load(
+        (WORKFLOW_DIR / "python-distributions-build.yml").read_text()
+    )
+    steps = builder["jobs"]["build"]["steps"]
     restore = next(step for step in steps if step.get("id") == "restore-distributions")
     saved = next(
         step
@@ -223,13 +231,13 @@ def test_publish_keeps_middleware_archives_out_of_pypi_packages():
         if step.get("name")
         == "Preserve original release distributions for failed-job retries"
     )
-    assert restore["with"]["name"] == saved["with"]["name"]
-    assert restore["with"]["path"] == "dist"
+    assert restore["env"]["ARTIFACT_NAME"] == saved["with"]["name"]
+    assert "--dir dist" in restore["run"]
     assert saved["with"]["path"] == "dist/"
     build = next(
         step for step in steps if step.get("name") == "Build distribution packages"
     )
-    assert build["if"] == "steps.restore-distributions.outcome != 'success'"
+    assert build["if"] == "steps.restore-distributions.outputs.restored != 'true'"
 
 
 @pytest.mark.skipif(
@@ -286,7 +294,7 @@ def test_release_checksum_script_preserves_all_assets_and_python_only_dist(tmp_p
     reason="Linux release checksum commands require POSIX sha256sum",
 )
 def test_plugin_checksum_verifies_sibling_release_downloads(tmp_path):
-    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-build.yml").read_text())
     checksum = next(
         step
         for step in workflow["jobs"]["build"]["steps"]
@@ -313,7 +321,7 @@ def test_plugin_checksum_verifies_sibling_release_downloads(tmp_path):
 def test_plugin_workspace_resolves_both_zero_modules_from_the_same_pinned_source(
     tmp_path,
 ):
-    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-build.yml").read_text())
     builder = next(
         step
         for step in workflow["jobs"]["build"]["steps"]
@@ -373,11 +381,15 @@ def test_bifrost_release_dispatch_is_correlated_and_serialized():
         "group": "${{ github.workflow }}-${{ github.ref }}",
         "cancel-in-progress": False,
     }
-    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["permissions"] == {"contents": "read", "actions": "read"}
     assert workflow["env"]["SOURCE_SHA"] == "${{ inputs.source_sha }}"
     assert workflow["env"]["RELEASE_ATTEMPT_ID"] == "${{ inputs.release_attempt_id }}"
     assert workflow["env"]["RELEASE_TAG"] == "${{ github.ref_name }}"
     for job in workflow["jobs"].values():
+        if "uses" in job:
+            assert job["uses"] == "./.github/workflows/bifrost-build.yml"
+            assert job["with"]["source_ref"] == "${{ github.sha }}"
+            continue
         assert job["steps"][0]["with"]["ref"] == "${{ github.sha }}"
         for step in job["steps"]:
             assert "${{ inputs." not in step.get("run", "")
@@ -439,7 +451,7 @@ def test_bifrost_metadata_drives_only_the_qualified_native_matrix(
     tmp_path, field, value
 ):
     """Run the real metadata gate, rejecting drift before producing build inputs."""
-    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-build.yml").read_text())
     metadata_job = workflow["jobs"]["metadata"]
     assert metadata_job["outputs"]["matrix"] == (
         "${{ steps.compatibility.outputs.matrix }}"

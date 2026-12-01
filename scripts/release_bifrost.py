@@ -359,6 +359,24 @@ def package_names(tag: str, sha: str, assets: dict) -> set[str]:
     )
 
 
+def verify_promotion(tag: str, sha: str) -> dict | None:
+    """Reverify the recorded release ID and immutable RC bytes on every retry."""
+    if not Path("release-promotion.json").exists():
+        return None
+    command(
+        "python3",
+        str(Path(__file__).with_name("release_candidate.py")),
+        "promote",
+        "--tag",
+        tag,
+        "--source-sha",
+        sha,
+    )
+    # Read the same immutable source record checked by the promotion gate, not
+    # an uncommitted working-tree copy that could expand the allowed inventory.
+    return json.loads(command("git", "show", f"{sha}:release-promotion.json"))
+
+
 def publish_package(directory: Path, tag: str, sha: str) -> None:
     validate_target(tag, sha)
     if (
@@ -385,21 +403,12 @@ def publish_package(directory: Path, tag: str, sha: str) -> None:
         checksums(payloads).splitlines()
     ):
         raise ValueError("Package/OpenShell checksum mismatch")
-    payloads["checksums.txt"] = files["checksums.txt"]
     resolve_tag(tag, sha)
-    promotion = Path("release-promotion.json").exists()
-    if promotion:
-        # Reverify the recorded release ID and immutable RC assets on retries;
-        # a missing promoted release must never take the create-new fallback.
-        command(
-            "python3",
-            str(Path(__file__).with_name("release_candidate.py")),
-            "promote",
-            "--tag",
-            tag,
-            "--source-sha",
-            sha,
-        )
+    promotion = verify_promotion(tag, sha) is not None
+    # The original candidate manifest is immutable. Finalization creates a
+    # separate stable manifest after both stable builders have published.
+    if not promotion:
+        payloads["checksums.txt"] = files["checksums.txt"]
     existing = api(f"releases/tags/{tag}", missing_ok=True)
     if existing is None:
         if promotion:
@@ -423,7 +432,7 @@ def publish_package(directory: Path, tag: str, sha: str) -> None:
         )
     else:
         _, assets = release_assets(tag, sha)
-        if "checksums.txt" in assets:
+        if not promotion and "checksums.txt" in assets:
             current = download(assets["checksums.txt"])
             if current != payloads["checksums.txt"]:
                 # Package publication initializes the manifest only. Preserve a
@@ -446,18 +455,36 @@ def publish_package(directory: Path, tag: str, sha: str) -> None:
 
 
 def finalize(tag: str, sha: str, run_id: int, attempt_id: str) -> None:
+    promotion_record = verify_promotion(tag, sha)
+    promotion = promotion_record is not None
+    manifest_name = f"checksums-{tag}.txt" if promotion else "checksums.txt"
     release, assets = release_assets(tag, sha)
+    if (
+        promotion_record is not None
+        and release.get("id") != promotion_record["release_id"]
+    ):
+        raise ValueError("Promoted release ID changed during finalization")
     plugins = plugin_names(compatibility(sha))
     bifrost = plugins | {f"{name}.sha256" for name in plugins}
     packages = package_names(tag, sha, assets)
     required = (
         packages | bifrost | {"package-provenance.json", "bifrost-provenance.json"}
     )
+    if promotion_record is not None:
+        required |= set(promotion_record["artifacts"])
     if not required <= assets.keys():
         raise ValueError(
             f"Release assets missing: {', '.join(sorted(required - assets.keys()))}"
         )
+    unexpected = assets.keys() - (required | {manifest_name})
+    if unexpected:
+        raise ValueError(f"Unexpected release assets: {', '.join(sorted(unexpected))}")
     payloads = {name: download(asset) for name, asset in assets.items()}
+    if promotion_record is not None and any(
+        hashlib.sha256(payloads[name]).hexdigest() != digest
+        for name, digest in promotion_record["artifacts"].items()
+    ):
+        raise ValueError("Original candidate assets changed during finalization")
     verify_provenance(
         json.loads(payloads["package-provenance.json"]),
         "publish.yml",
@@ -480,20 +507,20 @@ def finalize(tag: str, sha: str, run_id: int, attempt_id: str) -> None:
     for name in plugins:
         if payloads[f"{name}.sha256"] != checksums({name: payloads[name]}):
             raise ValueError(f"Bifrost checksum mismatch: {name}")
-    previous = payloads.pop("checksums.txt", None)
+    previous = payloads.pop(manifest_name, None)
     manifest = checksums(payloads)
-    # Only the package publisher's initial manifest or this exact final manifest
-    # may be replaced. A foreign/partial manifest needs investigation, not repair.
+    # Only a normal release's package-only manifest may be expanded. Promotions
+    # create a separate final manifest and never replace any existing inventory.
     initial = checksums({name: payloads[name] for name in packages})
     if previous != manifest:
-        if previous is not None and sorted(previous.splitlines()) != sorted(
-            initial.splitlines()
+        if previous is not None and (
+            promotion or sorted(previous.splitlines()) != sorted(initial.splitlines())
         ):
             raise ValueError(
                 "Existing checksum manifest is neither package-only nor verified final inventory"
             )
         with tempfile.TemporaryDirectory(prefix="ai-guardian-release-") as temporary:
-            path = Path(temporary) / "checksums.txt"
+            path = Path(temporary) / manifest_name
             path.write_bytes(manifest)
             command(
                 "gh",
@@ -508,8 +535,8 @@ def finalize(tag: str, sha: str, run_id: int, attempt_id: str) -> None:
     final_release, final_assets = release_assets(tag, sha)
     if (
         final_release.get("id") != release.get("id")
-        or set(final_assets) != set(assets) | {"checksums.txt"}
-        or download(final_assets["checksums.txt"]) != manifest
+        or set(final_assets) != set(assets) | {manifest_name}
+        or download(final_assets[manifest_name]) != manifest
     ):
         raise ValueError(
             "Final release inventory/checksum manifest changed during verification"
@@ -663,7 +690,7 @@ def orchestrate(tag: str, sha: str, state_path: Path, timeout: int) -> None:
     state["verified"] = True
     save_state(state_path, state)
     print(
-        f"Verified {tag}: Bifrost plugins, package/OpenShell assets, provenance, and complete checksums.txt"
+        f"Verified {tag}: Bifrost plugins, package/OpenShell assets, provenance, and complete release checksum manifest"
     )
 
 
@@ -700,7 +727,7 @@ def main(argv: list[str] | None = None) -> int:
             publish_package(args.directory, args.tag, args.source_sha)
         elif not args.execute:
             print(
-                f"[dry-run] Dispatch {WORKFLOW} --ref {args.tag} with exact release SHA; correlate and await its run; verify existing release assets and finalize complete checksums.txt (no publication dispatched)"
+                f"[dry-run] Dispatch {WORKFLOW} --ref {args.tag} with exact release SHA; correlate and await its run; verify existing release assets and finalize the complete release checksum manifest (no publication dispatched)"
             )
         else:
             authorize(args.tag[1:], args.confirm_version)

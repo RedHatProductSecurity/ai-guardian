@@ -86,10 +86,13 @@ GitHub release ID, RC provenance, readiness run and original artifact hashes to
 the stable target. The stable-tag publisher verifies that relationship and
 updates the existing release **by ID** before production PyPI publication. It
 changes the release name/tag and clears prerelease status, never creates a
-replacement release. The nightly wheel and `rc-provenance.json` remain unchanged
-as historical evidence, not stable installation artifacts. Stable wheel/sdist,
+replacement release. All original nightly assets and `rc-provenance.json` remain
+unchanged as historical evidence, not stable installation artifacts. Stable wheel/sdist,
 Rust/OpenShell, Bifrost and normal/OpenShell container images are rebuilt normally;
-the final combined checksum inventory also covers the retained RC assets.
+the final combined checksum inventory also covers the retained RC assets. For an
+RC promotion, this stable manifest is named `checksums-vX.Y.Z.txt`, preserving the
+original RC's immutable `checksums.txt`. Ordinary stable releases continue to use
+`checksums.txt`.
 
 TestPyPI, authorization/version confirmation, required CI, Read the Docs
 activation/default/stable/latest verification, announcements, optional NotebookLM
@@ -102,8 +105,10 @@ assets. Do not rerun the full release script after publication starts.
 
 The `Nightly Release Candidate` workflow runs daily at 02:23 UTC and can also be
 started manually for a selected full commit SHA. The selected revision must be a
-commit reachable from `main`; scheduled runs select `origin/main` and then retain
-that exact SHA for every job. The workflow calls Release Readiness against the
+commit reachable from `main`; scheduled runs select the original workflow
+trigger's main commit and retain that exact SHA across all jobs and retries,
+even if `main` advances. Manual runs without an explicit SHA also require the
+main workflow ref. The workflow calls Release Readiness against the
 immutable revision, including the blocking multi-architecture container gate, and
 publishes a prerelease only when the readiness workflow succeeds.
 
@@ -113,18 +118,58 @@ creation timestamp, so crossing midnight or retrying that run on a later day
 does not change its date. A new workflow run on a different UTC day has a distinct
 candidate identity, even for the same version and source SHA.
 
-Each RC includes `rc-provenance.json` with the `build_date`, source SHA, the nightly workflow
-run ID/attempt containing Release Readiness, and the wheel's SHA-256. Promotion
-checks out and verifies that SHA immediately before building
-and passes it as the release tag target, so later commits cannot silently replace
+Each RC contains the same supported downloadable artifact types as a stable release:
+
+- One Python wheel and one source distribution, with matching package metadata.
+- Four OpenShell middleware archives: Linux x86_64/ARM64 GNU and macOS
+  x86_64/ARM64. Every archive contains the executable, README and Apache license.
+- Two Linux glibc Bifrost plugins, for amd64 and arm64, with individual `.sha256`
+  sidecars. These use the same pinned Bifrost revision/Go toolchain, native build,
+  module tests and `plugin.Open` smoke validation as stable releases. Darwin and
+  Windows Bifrost plugins are not supported.
+- Package/OpenShell and Bifrost build provenance, `checksums.txt`, and
+  `rc-provenance.json`.
+
+Python distributions and OpenShell archive names use the normalized base version
+plus `+nightly.<short_sha>` (for example `1.24.0.dev0+nightly.0123456789ab`).
+Bifrost names retain their upstream/toolchain/platform identity and append that
+same candidate version before `.so`; the two build-provenance filenames also
+include it. This distinguishes nightly binaries and records from later stable
+rebuilds without replacing the original candidate's bytes. Rust source/lockfile
+validation first checks the selected source's SemVer base, not Python's `.dev0`
+spelling. Nightly builds then synchronize both Cargo version fields to the
+equivalent source-qualified SemVer (for example
+`1.24.0-dev+nightly.0123456789ab`), which the middleware reports at runtime.
+
+`rc-provenance.json` records the `build_date`, exact source SHA, normalized
+artifact version, explicit complete inventory, platform/architecture and pinned
+Bifrost inputs, the nightly workflow run ID/attempt containing readiness and all
+required builders, and every artifact's SHA-256. The two build-provenance records
+bind their respective inventories to that source and run. `checksums.txt` covers
+all distributions, plugins, sidecars and build-provenance files; RC provenance
+hashes that manifest too. Neither file hashes itself, avoiding a circular digest.
+The same build-only workflows serve nightly and stable orchestration;
+nightly never invokes stable publication. Promotion checks out and verifies the
+selected SHA immediately before building and passes it as the release tag target,
+so later commits cannot silently replace
 the tested source. Main pushes build wheels for CI artifacts only; they do not
 publish RC releases outside this gate.
 
 Nightly candidate publication is create-only. A retry reuses an existing candidate only after
 verifying its tag's full source SHA, matching build date, published prerelease state, complete asset
-set, successful recorded workflow attempt, and wheel hash. Partial, mismatched,
+set, successful recorded workflow attempt, and all artifact hashes, package
+metadata, archive contents and native targets. Legacy wheel-only candidates are
+not complete candidates under this contract. Partial, mismatched,
 or unverifiable candidates stop promotion; retries do not overwrite assets or
 repair an incomplete release automatically.
+
+Intermediate CI artifacts are keyed by the exact source revision (and Python
+build version). Retrying jobs reuses only that source's successful build outputs,
+without replacing immutable uploaded artifacts or mixing later main revisions.
+
+Every required artifact build and validation must succeed before the create-only
+prerelease publication step. Nightly builds do not publish to production PyPI,
+move stable/latest container tags, or change documentation defaults.
 
 If readiness fails, is cancelled, or cannot complete, no RC is published. The
 workflow creates or updates one open `nightly-rc-failure` issue with the failing

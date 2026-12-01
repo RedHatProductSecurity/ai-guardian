@@ -65,7 +65,7 @@ def test_rc_preview_uses_verified_source_and_keeps_all_tasks(release_sandbox):
     assert f"Verified nightly RC: {name}" in result.stdout
     assert "Candidate source:    " + "a" * 40 in result.stdout
     assert "Stable identity:     v1.2.3 (same GitHub release ID)" in result.stdout
-    assert "retain original nightly wheel/provenance unchanged" in result.stdout
+    assert "retain all original nightly assets unchanged" in result.stdout
     assert "TestPyPI/PyPI, docs export/RTD" in result.stdout
     assert not _release_mutations(commands)
     assert all(
@@ -133,8 +133,19 @@ def test_publication_promotes_before_pypi_and_rebuilds_stable_distributions():
         next(s for s in steps if s["name"] == "Checkout code")["with"]["fetch-depth"]
         == 0
     )
+    builder = yaml.safe_load(
+        (REPO_ROOT / ".github/workflows/python-distributions-build.yml").read_text()
+    )
     assert (
-        next(s for s in steps if s["name"] == "Build distribution packages")["run"]
+        workflow["jobs"]["build_python"]["uses"]
+        == "./.github/workflows/python-distributions-build.yml"
+    )
+    assert (
+        next(
+            s
+            for s in builder["jobs"]["build"]["steps"]
+            if s.get("name") == "Build distribution packages"
+        )["run"]
         == "python -m build"
     )
 
@@ -934,7 +945,7 @@ def test_preview_describes_bifrost_publication_without_dispatching_it(release_sa
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Dispatch bifrost-middleware.yml against v1.2.3" in result.stdout
-    assert "finalize checksums.txt" in result.stdout
+    assert "finalize the release checksum manifest" in result.stdout
     assert not any("bifrost-middleware.yml" in command for command in commands)
     assert not any(
         command[0] == "python3" and Path(command[1]).name == "release_bifrost.py"

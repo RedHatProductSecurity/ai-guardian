@@ -331,7 +331,7 @@ if [[ -n "$RC_NAME" ]]; then
     echo "  Verified nightly RC: $RC_NAME"
     echo "  Candidate source:    $RC_SOURCE_SHA"
     echo "  Stable identity:     $TAG_NAME (same GitHub release ID)"
-    echo "  Artifacts: retain original nightly wheel/provenance unchanged; rebuild stable Python, Rust, Bifrost and both container variants"
+    echo "  Artifacts: retain all original nightly assets unchanged; rebuild stable Python, Rust, Bifrost and both container variants"
     echo "  Tags: retain $RC_NAME at its original SHA; create $TAG_NAME at a metadata-only child commit"
     echo "  Tasks: required CI, TestPyPI/PyPI, docs export/RTD, announcement, optional NotebookLM and merge-back remain enabled"
 fi
@@ -906,7 +906,7 @@ set_rtd_default_version() {
 
 if $DRY_RUN; then
     echo "[dry-run] gh run watch (publish workflow)"
-    echo "[dry-run] Dispatch bifrost-middleware.yml against ${TAG_NAME} and its resolved release commit; correlate the release attempt, await builds/tests/uploads, verify all release assets, and finalize checksums.txt"
+    echo "[dry-run] Dispatch bifrost-middleware.yml against ${TAG_NAME} and its resolved release commit; correlate the release attempt, await builds/tests/uploads, verify all release assets, and finalize the release checksum manifest"
     echo "[dry-run] gh run watch (build-container workflow)"
     echo "[dry-run] pip install --dry-run ai-guardian==${NEW_VERSION}"
     echo "[dry-run] python3 ${CONTAINER_VERIFIER} ${NORMAL_CONTAINER_IMAGE} ${OPENSHELL_CONTAINER_IMAGE}"
