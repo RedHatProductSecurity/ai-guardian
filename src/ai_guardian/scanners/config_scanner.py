@@ -143,10 +143,12 @@ class ConfigFileScanner:
     DEFAULT_CONFIG_FILES = [
         "CLAUDE.md",
         "AGENTS.md",
+        "GEMINI.md",
         ".cursorrules",
         ".aider.conf.yml",
         ".github/CLAUDE.md",
         ".github/copilot-instructions.md",
+        ".github/instructions/*.instructions.md",
         ".junie/guidelines.md",
         ".kiro/steering/*.md",
         ".windsurf/rules",
@@ -331,9 +333,10 @@ class ConfigFileScanner:
 
         # Convert to Path for easier manipulation
         path = Path(file_path)
-        filename = path.name
         # Normalize to forward slashes for cross-platform pattern matching
         norm_path = str(path).replace("\\", "/")
+        # Path on POSIX does not treat Windows separators as delimiters.
+        filename = norm_path.rsplit("/", 1)[-1]
 
         for pattern in self._config_file_patterns:
             norm_pattern = pattern.replace("\\", "/")

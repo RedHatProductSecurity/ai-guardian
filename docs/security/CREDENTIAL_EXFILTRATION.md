@@ -309,9 +309,15 @@ AI Guardian automatically scans these config files:
 
 - `CLAUDE.md` - Claude AI configuration
 - `AGENTS.md` - Agent-specific instructions
+- `GEMINI.md` - Gemini CLI instructions
 - `.cursorrules` - Cursor IDE rules
 - `.aider.conf.yml` - Aider configuration
 - `.github/CLAUDE.md` - GitHub-specific Claude config
+- `.github/instructions/NAME.instructions.md` - GitHub Copilot path-specific instructions, including nested files
+
+Path-specific Copilot files are recognized only below `.github/instructions/`.
+Regression tests cover representative legitimate instructions and keep them
+allowed; no corpus-wide false-positive rate is claimed.
 
 ### Action Modes
 

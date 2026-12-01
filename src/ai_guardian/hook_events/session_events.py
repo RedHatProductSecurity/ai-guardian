@@ -256,10 +256,30 @@ def _run_bootstrap_scan(cwd: str, config=None) -> list:
     cwd_path = _Path(cwd)
     results = []
 
+    config_paths = []
+    seen_paths = set()
     for pattern in scanner.DEFAULT_CONFIG_FILES:
-        file_path = cwd_path / pattern
-        if not file_path.is_file():
-            continue
+        path_patterns = [pattern]
+        # Path.glob() treats * as one directory level. Add a recursive form so
+        # documented nested instruction files are covered during bootstrap too.
+        if any(char in pattern for char in "*?[") and "/" in pattern:
+            parent, basename = pattern.rsplit("/", 1)
+            if "**" not in parent:
+                path_patterns.append(f"{parent}/**/{basename}")
+
+        for path_pattern in path_patterns:
+            candidates = (
+                cwd_path.glob(path_pattern)
+                if any(char in path_pattern for char in "*?[")
+                else (cwd_path / path_pattern,)
+            )
+            for file_path in candidates:
+                if not file_path.is_file() or file_path in seen_paths:
+                    continue
+                seen_paths.add(file_path)
+                config_paths.append(file_path)
+
+    for file_path in config_paths:
         try:
             content = file_path.read_text(encoding="utf-8", errors="replace")
         except OSError:
