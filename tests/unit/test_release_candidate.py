@@ -474,9 +474,7 @@ def test_real_git_rejects_non_metadata_or_uncommitted_record(git_source, change)
     else:
         if change == "new-file":
             (source.root / "new.py").write_text("value = 1\n")
-        elif change == "mode":
-            (source.root / rc.RECORD).chmod(0o755)
-        else:
+        elif change != "mode":
             path = source.root / "src/ai_guardian/__init__.py"
             path.write_text(
                 path.read_text().replace("VALUE = 1", "VALUE = 2")
@@ -484,6 +482,10 @@ def test_real_git_rejects_non_metadata_or_uncommitted_record(git_source, change)
                 else '__version__ = "1.25.0"\nVALUE = 1\n'
             )
         source.git("add", ".")
+        if change == "mode":
+            # Windows does not propagate filesystem chmod into Git's index.
+            source.git("update-index", "--chmod=+x", rc.RECORD)
+            assert source.git("ls-files", "--stage", rc.RECORD).startswith("100755 ")
         source.git("commit", "--amend", "--no-edit", "-q")
     with pytest.raises(ValueError):
         rc.validate_source(source.record, source.git("rev-parse", "HEAD"))
