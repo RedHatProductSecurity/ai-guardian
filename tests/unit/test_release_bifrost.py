@@ -296,6 +296,54 @@ def test_publish_package_existing_success_is_immutable(
     assert ("actions/runs/11/attempts/1", False) in release.calls
 
 
+def test_promoted_candidate_publication_reuses_release_and_preserves_rc_assets(
+    helper, release, package_build, monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "release-promotion.json").write_text('{"release_id":77}')
+    original = {
+        "ai_guardian-1.24.0.dev0+nightly.aaaaaaaaaaaa-py3-none-any.whl": b"nightly wheel",
+        "rc-provenance.json": b"original candidate provenance",
+    }
+    release.payloads.update(original)
+    calls = []
+    command = helper.command
+
+    def promote_command(*args):
+        if args[0] == "python3" and Path(args[1]).name == "release_candidate.py":
+            calls.append(args)
+            return b"Verified promotion"
+        return command(*args)
+
+    monkeypatch.setattr(helper, "command", promote_command)
+    helper.publish_package(package_build.directory, TAG, SHA)
+    helper.finalize(TAG, SHA, 22, ATTEMPT)
+    assert len(calls) == 1
+    assert calls[0][2:] == ("promote", "--tag", TAG, "--source-sha", SHA)
+    assert package_build.creates == []
+    assert all(release.payloads[name] == data for name, data in original.items())
+    assert all(name.encode() in release.payloads["checksums.txt"] for name in original)
+
+
+def test_promoted_candidate_never_falls_back_to_replacement_creation(
+    helper, release, package_build, monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "release-promotion.json").write_text('{"release_id":77}')
+    release.release = None
+    command = helper.command
+
+    def promote_command(*args):
+        if args[0] == "python3" and Path(args[1]).name == "release_candidate.py":
+            return b"synthetic interrupted promotion"
+        return command(*args)
+
+    monkeypatch.setattr(helper, "command", promote_command)
+    with pytest.raises(ValueError, match="refusing replacement creation"):
+        helper.publish_package(package_build.directory, TAG, SHA)
+    assert package_build.creates == []
+
+
 def test_package_retry_preserves_verified_combined_manifest(
     helper, release, package_build, monkeypatch
 ):

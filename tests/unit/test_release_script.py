@@ -46,6 +46,99 @@ def test_release_script_has_valid_bash_syntax():
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize("arguments", [["--rc"], ["--rc", "--execute"]])
+def test_rc_option_requires_a_candidate_name(arguments):
+    result = subprocess.run(
+        ["bash", str(RELEASE_SCRIPT), *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "--rc requires a candidate name" in result.stderr
+
+
+def test_rc_preview_uses_verified_source_and_keeps_all_tasks(release_sandbox):
+    name = "rc-1.2.3-dev-nightly-aaaaaaaaaaaa-2026-12-01"
+    result, commands = release_sandbox("--rc", name, rc_name=name)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"Verified nightly RC: {name}" in result.stdout
+    assert "Candidate source:    " + "a" * 40 in result.stdout
+    assert "Stable identity:     v1.2.3 (same GitHub release ID)" in result.stdout
+    assert "retain original nightly wheel/provenance unchanged" in result.stdout
+    assert "TestPyPI/PyPI, docs export/RTD" in result.stdout
+    assert not _release_mutations(commands)
+    assert all(
+        _option_value(c, "--ref") == name for c in _workflow_dispatches(commands)
+    )
+
+
+def test_rc_execute_prepares_exact_source_without_merging_main(release_sandbox):
+    name = "rc-1.2.3-dev-nightly-aaaaaaaaaaaa-2026-12-01"
+    result, commands = release_sandbox("--execute", "--rc", name, rc_name=name)
+    assert result.returncode == 0, result.stdout + result.stderr
+    checkout = ["git", "checkout", "-b", "release-1.2", "a" * 40]
+    assert checkout in commands
+    assert ["git", "merge", "main", "--no-edit"] not in commands
+    record_index = next(
+        i
+        for i, c in enumerate(commands)
+        if c[0] == "python3"
+        and Path(c[1]).name == "release_candidate.py"
+        and c[2] == "record"
+    )
+    assert commands.index(checkout) < record_index
+    assert ["git", "add", "release-promotion.json"] in commands
+    assert ["git", "rm", "--ignore-unmatch", "release-promotion.json"] in commands
+    assert "Optional NotebookLM Refresh" in result.stdout
+    assert "Post-Release Merge Back" in result.stdout
+
+
+def test_invalid_rc_stops_before_ci_or_release_mutations(release_sandbox):
+    name = "rc-1.2.3-dev-nightly-aaaaaaaaaaaa-2026-12-01"
+    result, commands = release_sandbox(
+        "--execute", "--rc", name, rc_name=name, rc_invalid=True
+    )
+    assert result.returncode != 0
+    assert "Nightly RC verification failed" in result.stderr
+    assert not _workflow_dispatches(commands)
+    assert not _release_mutations(commands)
+
+
+def test_rc_release_keeps_automatic_changelog_preparation(release_sandbox):
+    name = "rc-1.2.3-dev-nightly-aaaaaaaaaaaa-2026-12-01"
+    result, commands = release_sandbox(
+        "--execute", "--rc", name, rc_name=name, empty_changelog=True
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ["git-cliff", "--unreleased", "--strip", "header"] in commands
+    assert "CHANGELOG.md Unreleased section populated from git history" in result.stdout
+
+
+def test_publication_promotes_before_pypi_and_rebuilds_stable_distributions():
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/publish.yml").read_text())
+    steps = workflow["jobs"]["publish"]["steps"]
+    promotion = next(
+        s
+        for s in steps
+        if s["name"] == "Verify stable package metadata and promote selected RC"
+    )
+    publish = next(
+        s for s in steps if s.get("uses", "").startswith("pypa/gh-action-pypi-publish")
+    )
+    assert steps.index(promotion) < steps.index(publish)
+    assert "scripts/release_candidate.py promote" in promotion["run"]
+    assert "version != tag[1:]" in promotion["run"]
+    assert (
+        next(s for s in steps if s["name"] == "Checkout code")["with"]["fetch-depth"]
+        == 0
+    )
+    assert (
+        next(s for s in steps if s["name"] == "Build distribution packages")["run"]
+        == "python -m build"
+    )
+
+
 def test_release_script_help_and_docs_verification_contract():
     """Releases advertise their CLI and verify versioned documentation."""
     help_result = subprocess.run(
@@ -173,6 +266,8 @@ def test_release_readiness_covers_announcement_cli_without_publication():
         == "Verify release announcement CLI and mocked publication contracts"
     )
     assert "announce-release --help" in step["run"]
+    assert "scripts/release_candidate.py --help" in step["run"]
+    assert "tests/unit/test_release_candidate.py" in step["run"]
     assert (
         "tests/unit/test_release_helper.py tests/unit/test_release_script.py"
         in step["run"]
@@ -301,7 +396,11 @@ if program == "git":
         if args[1] == "--git-path":
             print(Path.cwd() / ".git" / args[2])
         elif args[1] == "HEAD":
-            print(os.environ.get("RELEASE_HEAD_SHA", "same-commit"))
+            print(os.environ.get("RELEASE_RC_SHA") or os.environ.get("RELEASE_HEAD_SHA", "same-commit"))
+        elif args[1] == "FETCH_HEAD^{commit}":
+            print(os.environ["RELEASE_RC_SHA"])
+        elif ":" in args[1] and os.environ.get("RELEASE_RC_SHA"):
+            print("tool-object")
         elif args[1] == "origin/main":
             print(os.environ.get("RELEASE_MAIN_SHA", "same-commit"))
         elif args[1] == "--verify" and args[2].endswith("^{commit}"):
@@ -318,6 +417,12 @@ if program == "git":
         print("v1.2.2")
     elif args[:2] == ["ls-remote", "--exit-code"]:
         sys.exit(1)
+    elif args[:2] == ["ls-remote", "--heads"]:
+        pass
+    elif args[0] == "show-ref":
+        sys.exit(1)
+    elif args[0] == "hash-object":
+        print("tool-object")
     elif args[:3] == ["diff", "--name-only", "--diff-filter=U"]:
         conflicts = json.loads(os.environ["RELEASE_MERGE_CONFLICTS"])
         commands = [
@@ -336,7 +441,7 @@ if program == "git":
             sys.exit(1)
     elif args[0] in ("diff", "merge-base"):
         sys.exit(1)
-    elif args[0] not in ("status", "fetch", "checkout", "merge", "add", "commit", "push", "tag", "pull"):
+    elif args[0] not in ("status", "fetch", "checkout", "merge", "add", "commit", "push", "tag", "pull", "rm"):
         raise AssertionError(args)
 elif program == "gh":
     workflow_ids = json.loads(os.environ["RELEASE_WORKFLOW_RUN_IDS"])
@@ -437,8 +542,8 @@ elif program == "gh":
             display_title += "; release_validation=true"
         display_title += "]"
         details = {
-            "headSha": "same-commit",
-            "headBranch": os.environ.get("RELEASE_CURRENT_BRANCH", "main"),
+            "headSha": os.environ.get("RELEASE_RC_SHA") or "same-commit",
+            "headBranch": os.environ.get("RELEASE_RC_NAME") or os.environ.get("RELEASE_CURRENT_BRANCH", "main"),
             "event": "workflow_dispatch",
             "status": status,
             "conclusion": outcomes.get(workflow, "success") if status == "completed" else None,
@@ -462,6 +567,19 @@ elif program == "python3":
         os.execv(sys.executable, [sys.executable, *args])
     elif Path(args[0]).name == "release_ci_gate.py":
         os.execv(sys.executable, [sys.executable, *args, "--poll-attempts", "1"])
+    elif Path(args[0]).name == "release_candidate.py":
+        if os.environ.get("RELEASE_RC_INVALID") == "true":
+            print("Candidate hash mismatch", file=sys.stderr)
+            sys.exit(1)
+        plan = {"source_sha": os.environ["RELEASE_RC_SHA"], "release_id": 77}
+        if args[1] == "inspect":
+            print(json.dumps(plan))
+        elif args[1] == "record":
+            Path("release-promotion.json").write_text(json.dumps(plan))
+        elif args[1] == "validate":
+            pass
+        else:
+            raise AssertionError(args)
     elif Path(args[0]).name == "release_bifrost.py":
         assert args[1] == "release"
         assert args[args.index("--tag") + 1] == "v1.2.3"
@@ -665,6 +783,8 @@ elif program not in ("curl", "git-cliff", "sleep"):
         calculated_version="1.2.3",
         notebooklm_outcome="updated",
         bifrost_outcome="success",
+        rc_name="",
+        rc_invalid=False,
         answers="y\ny\n",
     ):
         if empty_changelog:
@@ -682,6 +802,9 @@ elif program not in ("curl", "git-cliff", "sleep"):
             "RELEASE_REPO_ROOT": str(tmp_path),
             "RELEASE_CALCULATED_VERSION": calculated_version,
             "RELEASE_HEAD_SHA": head_sha,
+            "RELEASE_RC_NAME": rc_name,
+            "RELEASE_RC_SHA": "a" * 40 if rc_name else "",
+            "RELEASE_RC_INVALID": str(rc_invalid).lower(),
             "RELEASE_MAIN_SHA": main_sha,
             "RELEASE_REMOTE_BRANCH_SHA": remote_branch_sha,
             "RELEASE_WORKFLOW_RUN_IDS": json.dumps(WORKFLOW_RUN_IDS),

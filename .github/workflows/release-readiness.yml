@@ -631,7 +631,8 @@ jobs:
       - name: Verify release announcement CLI and mocked publication contracts
         run: |
           python scripts/release_helper.py announce-release --help
-          python -m pytest tests/unit/test_release_helper.py tests/unit/test_release_script.py -q
+          python scripts/release_candidate.py --help
+          python -m pytest tests/unit/test_release_helper.py tests/unit/test_release_script.py tests/unit/test_release_candidate.py -q
 
       - name: Verify optional NotebookLM refresh CLI and mocked replacement contracts
         run: |

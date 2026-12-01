@@ -387,8 +387,25 @@ def publish_package(directory: Path, tag: str, sha: str) -> None:
         raise ValueError("Package/OpenShell checksum mismatch")
     payloads["checksums.txt"] = files["checksums.txt"]
     resolve_tag(tag, sha)
+    promotion = Path("release-promotion.json").exists()
+    if promotion:
+        # Reverify the recorded release ID and immutable RC assets on retries;
+        # a missing promoted release must never take the create-new fallback.
+        command(
+            "python3",
+            str(Path(__file__).with_name("release_candidate.py")),
+            "promote",
+            "--tag",
+            tag,
+            "--source-sha",
+            sha,
+        )
     existing = api(f"releases/tags/{tag}", missing_ok=True)
     if existing is None:
+        if promotion:
+            raise ValueError(
+                "Promoted release is missing; refusing replacement creation"
+            )
         command(
             "gh",
             "release",
