@@ -290,6 +290,25 @@ class TestContainerLaunchers:
         assert '"@github/copilot@${COPILOT_VERSION}"' not in dockerfile
         assert "copilot --version" not in dockerfile
 
+    def test_openshell_apt_retries_are_bounded_and_fail_closed(self):
+        dockerfile = OPENSHELL_DOCKERFILE.read_text(encoding="utf-8")
+        apt_layer = next(
+            instruction
+            for instruction in dockerfile.split("\n\n")
+            if "RUN apt-get update" in instruction
+        ).replace("\\\n", " ")
+        update, install, *_ = apt_layer.split("&&")
+
+        for command in (update, install):
+            assert "-o Acquire::Retries=5" in command
+            assert "-o Acquire::http::Timeout=30" in command
+            assert "-o Acquire::https::Timeout=30" in command
+        assert "--error-on=any" in update
+        assert "apt-get install --no-install-recommends --yes" in install
+        assert "||" not in apt_layer
+        assert "--fix-missing" not in apt_layer
+        assert "rm -rf /var/lib/apt/lists/*" in apt_layer
+
     def test_openshell_image_preserves_base_user_groups(self):
         dockerfile = OPENSHELL_DOCKERFILE.read_text(encoding="utf-8")
 
