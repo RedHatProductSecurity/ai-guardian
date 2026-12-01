@@ -1029,12 +1029,14 @@ class TestChecksumVerification:
             with pytest.raises(RuntimeError, match="Checksum verification is required"):
                 installer.install_from_download("secretlint", "13.0.5")
 
-    @mock.patch("ai_guardian.scanners.installer.time.sleep")
+    @mock.patch("ai_guardian.scanners.installer.time")
     @mock.patch("ai_guardian.scanners.installer.ScannerInstaller._download_checksums")
     @mock.patch("ai_guardian.scanners.installer.ScannerInstaller._download_with_retry")
     def test_install_retries_mismatched_asset_and_checksum_pair(
-        self, mock_download, mock_checksums, mock_sleep
+        self, mock_download, mock_checksums, mock_time
     ):
+        # Background workers must retain the real process-wide sleep function.
+        assert not isinstance(time.sleep, mock.Mock)
         first_payload = b"stale release asset"
         verified_payload = b"verified release asset"
         filename = "secretlint-13.0.5-linux-x64"
@@ -1055,7 +1057,7 @@ class TestChecksumVerification:
 
         assert mock_download.call_count == 2
         assert mock_checksums.call_count == 2
-        mock_sleep.assert_called_once_with(2)
+        mock_time.sleep.assert_called_once_with(2)
 
     @pytest.mark.parametrize(
         ("platform_arch", "expected_asset"),
