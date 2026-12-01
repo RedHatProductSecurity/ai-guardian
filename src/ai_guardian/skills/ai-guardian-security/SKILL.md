@@ -155,12 +155,14 @@ When the user asks to send diagnostic info to support:
 
 **Step 1 — Prepare:** Call `prepare_support_bundle()`. This creates sanitized copies in a temp directory.
 
-The default destination is a local ZIP under `~/support-bundles`. Creating the ZIP
+The default destination exports a local folder under `~/support-bundles` and
+returns `delivery_status: local_only` with its `destination` path. Local export
 does not authenticate, upload, or send data to support. Public GitHub Discussions
 in `RedHatProductSecurity/ai-guardian` are opt-in: Bug Reports (`bug-reports`,
 default) or Q&A (`q-a`) only. Preparation does not publish anything. Warn that the repository is
 public and sanitization is not a guarantee of confidentiality. Empty/missing
-destinations use GitHub; explicitly saved local/S3/GCS/email exports are preserved.
+destinations use the local folder default; explicitly saved local/S3/GCS/email
+and GitHub destinations are preserved.
 The tray's Contact supports action respects saved export settings. With GitHub,
 the native user selects Create ZIP only (default) or Gist + Discussion from the
 Destination dropdown, then clicks Next to open its review page. Next is disabled
@@ -208,7 +210,10 @@ self-authorize either step. A missing desktop or cancelled review never creates
 a Discussion, but cancelling after upload does not delete the Gist.
 Never read protected contents to help with this flow.
 
-**Step 4 — Follow up:** For `delivery_status: zip_only`, show `zip_path` and explain
+**Step 4 — Follow up:** For `delivery_status: local_only`, show `destination` and
+explain that it is a local folder, not a ZIP, and nothing was uploaded or sent to
+support. Do not read the protected exported files; later sharing is the user's
+separate action. For `delivery_status: zip_only`, show `zip_path` and explain
 that nothing was uploaded or sent to support, the ZIP is not encrypted, and later
 sharing is the user's separate action. Do not treat local ZIP creation as delivery.
 On GitHub success, show `discussion_url` and `gist_url`, and tell the user

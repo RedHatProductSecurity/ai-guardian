@@ -516,9 +516,20 @@ evidence of a false positive.
 
 **Analysis:**
 ```bash
-jq -r '.violation_type' ~/.local/state/ai-guardian/violations.jsonl | \
+jq -r '
+  .violation_type |
+  if . == "secret_detected" or . == "image_secret_detected" or . == "pii_detected"
+  then "sensitive_finding"
+  else .
+  end
+' ~/.local/state/ai-guardian/violations.jsonl | \
   sort | uniq -c | sort -nr
 ```
+
+Upgrades do not rewrite legacy JSONL records. This query normalizes the three
+legacy sensitive type names before counting and leaves all other types unchanged.
+Raw logs and violation exports can still contain fields stored by older writers;
+history-view redaction does not sanitize those files in place.
 
 **Results:**
 ```
@@ -587,8 +598,10 @@ List mode supports `--type` and `--limit`. ID lookup includes resolved records
 and defaults to labeled text with nested fields indented; `--json` emits only the
 record as valid JSON. JSON list mode emits an array (including `[]` when there
 are no matches). Both detail formats use persisted record fields, so handle them
-with the same care as an exported violation log. Sensitive findings remain
-minimized in persisted records and do not include matched values or snippets.
+with the same care as an exported violation log. Newly written sensitive
+findings are minimized and do not include matched values or snippets, but legacy
+records retain their stored fields. Neither ID-detail output nor CLI JSON output
+applies the privacy projection used by the human-readable list summary.
 
 ---
 

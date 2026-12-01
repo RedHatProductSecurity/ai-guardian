@@ -1119,11 +1119,30 @@ The GitHub Actions workflow will automatically publish to PyPI and create a rele
 
 #### 6. Cherry-pick to Main
 
+Open a follow-up PR based on current `main`. Carry the fix (if it is not already
+present) and the new `1.0.1` changelog section, preserving `main`'s Unreleased
+entries and any newer release history. Synchronize the active stable references
+in `README.md`, `container/Dockerfile`, `container/Dockerfile.openshell`, and
+`container/README.md` to the latest stable release. If `main` already records a
+newer stable release, do not regress those references to `1.0.1`.
+
+Do not cherry-pick the release-branch version bumps or replace the entire
+changelog with its release-branch copy. Keep `main`'s next development versions
+in the Python package and Rust middleware.
+
 ```bash
-# Cherry-pick the fix to main (if not already there)
 git checkout main
-git cherry-pick <commit-sha-of-the-fix>  # Only the fix commit, not version bumps
-git push origin main
+git pull --ff-only origin main
+git checkout -b backport-v1.0.1-to-main
+git cherry-pick <commit-sha-of-the-fix>  # Skip if the fix is already on main
+# Copy the 1.0.1 changelog section without discarding Unreleased or newer entries.
+# Use 1.0.1 below only if it is still the latest stable release.
+python3 scripts/sync_release_versions.py --stable-version 1.0.1
+python3 scripts/sync_release_versions.py --check
+git add CHANGELOG.md README.md container/Dockerfile container/Dockerfile.openshell container/README.md
+git commit -m "docs: carry v1.0.1 release history and stable references to main"
+git push -u origin backport-v1.0.1-to-main
+gh pr create --base main --title "Backport v1.0.1 release metadata" --body "Carry the fix, released changelog section, and latest stable references without release-version bumps."
 ```
 
 ### Fallback: Hotfix Branch from Tag
@@ -1227,13 +1246,22 @@ The GitHub Actions workflow will automatically publish to PyPI and create a rele
 
 #### 6. Merge Back and Clean Up
 
-```bash
-# Cherry-pick the fix to main (NOT merge the version bumps)
-git checkout main
-git cherry-pick <commit-sha-of-the-fix>  # Only the fix commit, not version bumps
-git push origin main
+Follow [Cherry-pick to Main](#6-cherry-pick-to-main) above: open a PR carrying the
+fix, the `1.0.1` changelog section, and active stable README/container references.
+Preserve the next development package and Rust versions on `main`, and retain
+any newer stable release already recorded there. Do not merge the hotfix branch
+or cherry-pick its version-bump commits. Run
+`python3 scripts/sync_release_versions.py --check` on the follow-up branch before
+merging it into `main`.
 
-# Delete hotfix branch
+After that PR merges, delete the hotfix branch when it is no longer needed:
+
+```bash
+git checkout main
+git pull --ff-only origin main
+
+# Delete only after confirming its fixes and release metadata are preserved.
+# Cherry-picked branches may require a separate, reviewed local cleanup.
 git branch -d hotfix-1.0.1
 git push origin --delete hotfix-1.0.1
 ```

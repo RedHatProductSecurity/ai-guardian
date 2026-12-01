@@ -164,7 +164,8 @@ Supported scanner sections can load remote patterns in addition to bundled
 rules. Remote bundles are a supply-chain dependency: endpoint trust and the
 configured SHA-256 pin must be verified before use. The examples below show
 section structure, not a deployment-ready trusted server configuration. See
-[Configuration](CONFIGURATION.md) for the full pattern-server contract.
+[Pattern Server configuration](PATTERN_SERVER.md#configuration-options) for the
+supported fields and bundle-integrity requirements.
 
 ### Secret Scanning
 

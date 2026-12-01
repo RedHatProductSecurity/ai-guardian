@@ -67,6 +67,18 @@ topic. Each topic requires a `name` and nonempty `patterns` list; its optional
 `action` overrides the section's action, and `message` overrides the finding's
 message. Omitted per-topic actions inherit the section's action (default `block`).
 
+The topic scanner returns the following action-specific results:
+
+| Action | `should_block` | Message behavior |
+| --- | --- | --- |
+| `block` | `true` | Returns the configured topic message, or the default topic finding message, as `error_message`. |
+| `ask` | `true` | Returns the same finding message; the initial result is blocking pending a supported approval flow, not an automatic allow. |
+| `warn` | `false` | Returns the finding message without requesting a block. Visibility depends on the host's notification support. |
+| `log` | `false` | Returns an empty `error_message`; the finding remains available for violation recording. |
+
+These are topic-scanner results, not a guarantee of an interactive prompt on
+every host. Other security checks can still block the operation.
+
 Exceptions apply before topic matching: `ignore_files` and `ignore_tools` are
 file/tool globs, and a match in any `allowlist_patterns` regex skips topic scanning
 for the entire content, not just one topic. All three lists default to empty.

@@ -1314,7 +1314,8 @@ may be needed inside the container.
 The ai-guardian daemon starts automatically with a REST listener inside the
 container. Port `63152` is not a NiceGUI page, and startup does not launch a
 separate browser console server. Run `ai-guardian console` on the host and
-connect to the discovered sandbox daemon.
+select the discovered sandbox daemon from the Web Console's daemon picker to
+connect; the command does not select a target automatically.
 
 For a normal container, use `podman port NAME` or `docker port NAME` to obtain
 the published host port, then check `/api/health` on that endpoint. The examples'
