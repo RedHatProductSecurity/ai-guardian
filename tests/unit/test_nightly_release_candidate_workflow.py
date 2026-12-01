@@ -40,7 +40,14 @@ def test_readiness_is_called_for_selected_sha_before_promotion():
     assert readiness["uses"] == "./.github/workflows/release-readiness.yml"
     assert "source_ref" in readiness["with"]
     assert "resolve-source" in readiness["needs"]
-    assert promote["needs"] == ["resolve-source", "readiness"]
+    assert set(promote["needs"]) == {
+        "resolve-source",
+        "prepare",
+        "readiness",
+        "build-python",
+        "build-openshell",
+        "build-bifrost",
+    }
     assert "needs.readiness.result == 'success'" in promote["if"]
 
 
@@ -54,7 +61,9 @@ def test_one_resolved_date_reaches_lookup_provenance_and_release_title():
         "${{ needs.resolve-source.outputs.build_date }}"
     )
     steps = promote["steps"]
-    check = next(step for step in steps if step.get("id") == "candidate")
+    check = next(
+        step for step in jobs["prepare"]["steps"] if step.get("id") == "candidate"
+    )
     provenance = next(step for step in steps if step["name"] == "Write RC provenance")
     release = next(
         step for step in steps if step["name"] == "Publish immutable RC release"
@@ -62,7 +71,7 @@ def test_one_resolved_date_reaches_lookup_provenance_and_release_title():
     for step in (check, provenance):
         assert '--build-date "$BUILD_DATE"' in step["run"]
     assert '--title "Nightly RC: $BASE_VERSION ($BUILD_DATE)"' in release["run"]
-    assert release["env"]["RC_TAG"] == "${{ steps.candidate.outputs.rc_tag }}"
+    assert promote["env"]["RC_TAG"] == "${{ needs.prepare.outputs.rc_tag }}"
     assert "gh release upload" not in release["run"]
     assert "--clobber" not in release["run"]
 
@@ -126,18 +135,23 @@ def test_promotion_verifies_sha_and_publishes_provenance():
     release = next(
         step for step in steps if step["name"] == "Publish immutable RC release"
     )
-    check = next(step for step in steps if step.get("id") == "candidate")
+    check = next(
+        step
+        for step in workflow["jobs"]["prepare"]["steps"]
+        if step.get("id") == "candidate"
+    )
 
     assert 'test "$(git rev-parse HEAD)" = "$SOURCE_SHA"' in text
     assert '"$RUNNER_TEMP/nightly_rc.py" check' in check["run"]
     assert "gh release create" in release["run"]
     assert '--target "$SOURCE_SHA"' in release["run"]
-    assert "dist/rc-provenance.json" in release["run"]
+    assert 'gh release create "$RC_TAG" dist/*' in release["run"]
     assert "softprops/" not in text
-    for name in ("Build candidate wheel", "Write RC provenance", release["name"]):
-        step = next(step for step in steps if step.get("name") == name)
-        assert step["if"] == "steps.candidate.outputs.reuse == 'false'"
-        assert steps.index(step) > steps.index(check)
+    for name in ("build-python", "build-openshell", "build-bifrost"):
+        job = workflow["jobs"][name]
+        assert job["if"] == "needs.prepare.outputs.reuse == 'false'"
+        assert set(job["needs"]) == {"resolve-source", "prepare", "readiness"}
+        assert f"needs.{name}.result == 'success'" in workflow["jobs"]["promote"]["if"]
 
 
 def test_failure_report_is_always_run_and_deduplicates_open_issue():
@@ -180,7 +194,11 @@ def test_main_push_wheel_build_no_longer_publishes_an_unqualified_rc():
     ("path", "job", "step_name"),
     [
         (BUILD_WHEEL, "build", "Build wheel with version suffix"),
-        (WORKFLOW, "promote", "Build candidate wheel"),
+        (
+            ROOT / ".github/workflows/python-distributions-build.yml",
+            "build",
+            "Build distribution packages",
+        ),
         (
             ROOT / ".github/workflows/publish-early-bird.yml",
             "publish",
@@ -201,6 +219,12 @@ def test_development_builds_supply_source_context_even_when_detached(
         assert definition["env"]["SOURCE_SHA"] == selected_source
         assert env["AI_GUARDIAN_BUILD_BRANCH"] == "main"
         assert env["AI_GUARDIAN_BUILD_COMMIT"] == selected_source
+    if path.name == "python-distributions-build.yml":
+        assert (
+            env["AI_GUARDIAN_BUILD_BRANCH"]
+            == "${{ inputs.development && 'main' || github.ref_name }}"
+        )
+        assert env["AI_GUARDIAN_BUILD_COMMIT"] == "${{ inputs.source_ref }}"
 
 
 def test_readiness_verifies_first_version_line_and_about_metadata_parity():
@@ -397,3 +421,280 @@ def test_historical_source_loads_verifier_from_immutable_workflow_revision(tmp_p
         step for step in steps if step.get("name") == "Write RC provenance"
     )
     assert '"$RUNNER_TEMP/nightly_rc.py" provenance' in provenance["run"]
+
+
+def test_full_candidate_build_graph_is_read_only_and_exact_sha():
+    jobs = _workflow(WORKFLOW)["jobs"]
+    selected = "${{ needs.resolve-source.outputs.source_sha }}"
+    for name in ("build-python", "build-openshell", "build-bifrost"):
+        job = jobs[name]
+        assert job["permissions"] == {"contents": "read", "actions": "read"}
+        assert job["with"]["source_ref"] == selected
+        child = _workflow(ROOT / job["uses"][2:])
+        assert child["permissions"] == {"contents": "read", "actions": "read"}
+        for definition in child["jobs"].values():
+            assert "continue-on-error" not in definition
+            for step in definition["steps"]:
+                if step.get("uses", "").startswith("actions/checkout@"):
+                    settings = step["with"]
+                    if "repository" not in settings:
+                        assert settings["ref"] == "${{ inputs.source_ref }}"
+                text = step.get("run", "")
+                assert "release_bifrost.py" not in text
+                assert "gh release" not in text
+        assert "pypa/gh-action-pypi-publish" not in json.dumps(child)
+    assert jobs["build-python"]["with"]["development"] is True
+    assert (
+        jobs["build-python"]["with"]["version"]
+        == jobs["build-openshell"]["with"]["archive_version"]
+    )
+    assert (
+        jobs["build-openshell"]["with"]["rust_version"]
+        == "${{ needs.prepare.outputs.base_version }}"
+    )
+
+
+def test_candidate_and_stable_use_identical_builders_and_openshell_matrix():
+    nightly = _workflow(WORKFLOW)["jobs"]
+    stable = _workflow(ROOT / ".github/workflows/publish.yml")["jobs"]
+    assert (
+        nightly["build-openshell"]["strategy"]
+        == stable["build_openshell_middleware"]["strategy"]
+    )
+    assert (
+        nightly["build-openshell"]["uses"]
+        == stable["build_openshell_middleware"]["uses"]
+    )
+    assert nightly["build-python"]["uses"] == stable["build_python"]["uses"]
+    bifrost = _workflow(ROOT / ".github/workflows/bifrost-middleware.yml")["jobs"]
+    assert nightly["build-bifrost"]["uses"] == bifrost["build"]["uses"]
+
+
+@pytest.mark.parametrize(
+    "base, expected", [("1.24.0-dev", "1.24.0.dev0"), ("1.24.0", "1.24.0")]
+)
+def test_archive_version_is_normalized_python_version_not_rust_semver(
+    tmp_path, base, expected
+):
+    step = next(
+        s
+        for s in _workflow(WORKFLOW)["jobs"]["prepare"]["steps"]
+        if s.get("id") == "version"
+    )
+    program = step["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    output = tmp_path / "outputs"
+    result = subprocess.run(
+        [sys.executable, "-c", program],
+        env=os.environ
+        | {"BASE_VERSION": base, "SOURCE_SHA": "a" * 40, "GITHUB_OUTPUT": str(output)},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert output.read_text() == f"rc_version={expected}+nightly.aaaaaaaaaaaa\n"
+
+
+def test_candidate_downloads_all_builder_payloads_before_pinned_provenance():
+    steps = _workflow(WORKFLOW)["jobs"]["promote"]["steps"]
+    downloads = [
+        s for s in steps if s.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    assert len(downloads) == 3
+    assert all(s["with"]["path"] == "dist" for s in downloads)
+    assert {s["with"].get("pattern", s["with"].get("name")) for s in downloads} == {
+        "release-python-distributions-${{ needs.resolve-source.outputs.source_sha }}-${{ needs.prepare.outputs.rc_version }}",
+        "openshell-middleware-${{ needs.resolve-source.outputs.source_sha }}-${{ needs.prepare.outputs.rc_version }}-*",
+        "ai-guardian-bifrost-v*-go*-linux-*-${{ needs.resolve-source.outputs.source_sha }}",
+    }
+    provenance = next(s for s in steps if s.get("name") == "Write RC provenance")
+    release = next(s for s in steps if s.get("name") == "Publish immutable RC release")
+    assert all(
+        steps.index(s) < steps.index(provenance) < steps.index(release)
+        for s in downloads
+    )
+    assert '"$RUNNER_TEMP/nightly_rc.py" provenance' in provenance["run"]
+    assert "gh release upload" not in release["run"]
+    assert "--clobber" not in release["run"]
+
+
+@pytest.mark.parametrize(
+    "filename, job",
+    [
+        ("python-distributions-build.yml", "build"),
+        ("openshell-build.yml", "build"),
+        ("bifrost-build.yml", "build"),
+    ],
+)
+def test_shared_builders_restore_only_exact_source_artifacts_without_overwrite(
+    filename, job
+):
+    steps = _workflow(ROOT / ".github/workflows" / filename)["jobs"][job]["steps"]
+    restore = next(s for s in steps if s.get("id", "").startswith("restore"))
+    upload = next(
+        s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    assert restore["if"] == "github.run_attempt > 1"
+    assert "continue-on-error" not in restore
+    assert restore["env"]["ARTIFACT_NAME"] == upload["with"]["name"]
+    assert "inputs.source_ref" in restore["env"]["ARTIFACT_NAME"]
+    assert upload["if"] == f"steps.{restore['id']}.outputs.restored != 'true'"
+    assert upload["with"].get("overwrite", False) is False
+    if filename != "bifrost-build.yml":
+        assert (
+            "inputs.version" in restore["env"]["ARTIFACT_NAME"]
+            or "inputs.archive_version" in restore["env"]["ARTIFACT_NAME"]
+        )
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Nightly source resolution uses Bash"
+)
+@pytest.mark.parametrize(
+    "ref,requested,accepted",
+    [
+        ("refs/heads/main", "", True),
+        ("refs/heads/feature", "", False),
+        ("refs/tags/v1.24.0", "", False),
+        ("refs/heads/feature", "a" * 40, True),
+    ],
+)
+def test_default_source_remains_original_trigger_sha_when_main_advances_on_retry(
+    tmp_path,
+    ref,
+    requested,
+    accepted,
+):
+    step = next(
+        s
+        for s in _workflow(WORKFLOW)["jobs"]["resolve-source"]["steps"]
+        if s.get("id") == "source"
+    )
+    git = tmp_path / "git"
+    git.write_text(
+        '#!/bin/sh\nif [ "$1" = rev-parse ]; then printf "%s\\n" "$CURRENT_MAIN"; fi\n'
+    )
+    git.chmod(0o755)
+    output = tmp_path / "outputs"
+    env = os.environ | {
+        "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+        "REQUESTED_SHA": requested,
+        "GITHUB_SHA": "a" * 40,
+        "GITHUB_REF": ref,
+        "CURRENT_MAIN": "b" * 40,
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_RUN_ATTEMPT": "2",
+    }
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True
+    )
+    assert (result.returncode == 0) is accepted, result.stderr
+    if accepted:
+        assert output.read_text() == "source_sha=" + "a" * 40 + "\n"
+    else:
+        assert "blank source_sha requires the main workflow ref" in result.stderr
+        assert not output.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Artifact restore uses Bash and gh")
+@pytest.mark.parametrize(
+    "filename",
+    ["python-distributions-build.yml", "openshell-build.yml", "bifrost-build.yml"],
+)
+@pytest.mark.parametrize(
+    "mode,accepted,restored",
+    [
+        ("missing", True, False),
+        ("found", True, True),
+        ("api-failed", False, False),
+        ("download-failed", False, False),
+    ],
+)
+def test_retry_restore_distinguishes_absence_from_api_and_download_failures(
+    tmp_path, filename, mode, accepted, restored
+):
+    steps = _workflow(ROOT / ".github/workflows" / filename)["jobs"]["build"]["steps"]
+    restore = next(s for s in steps if s.get("id", "").startswith("restore"))
+    gh = tmp_path / "gh"
+    gh.write_text("""#!/bin/bash
+if [[ "$1" == api ]]; then
+  [[ "$MODE" != api-failed ]] || exit 1
+  if [[ "$MODE" != missing ]]; then printf '%s\\n' "$ARTIFACT_NAME"; fi
+else
+  printf '%s\\n' "$*" >> "$CAPTURE"
+  [[ "$MODE" != download-failed ]] || exit 1
+fi
+""")
+    gh.chmod(0o755)
+    output = tmp_path / "outputs"
+    capture = tmp_path / "download"
+    env = os.environ | {
+        "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+        "MODE": mode,
+        "ARTIFACT_NAME": "exact-source-artifact",
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_REPOSITORY": "owner/repo",
+        "GITHUB_RUN_ID": "42",
+        "MODULE_DIR": "go/bifrost-middleware",
+        "CAPTURE": str(capture),
+    }
+    result = subprocess.run(
+        ["bash", "-e", "-c", restore["run"]],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert (result.returncode == 0) is accepted, result.stderr
+    assert output.exists() is restored
+    if restored:
+        assert output.read_text() == "restored=true\n"
+    if mode in {"found", "download-failed"}:
+        assert (
+            "run download 42 --repo owner/repo --name exact-source-artifact"
+            in capture.read_text()
+        )
+    else:
+        assert not capture.exists()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Rust build version stamping uses Bash"
+)
+def test_rust_candidate_stamps_semver_metadata_only_after_base_version_check(tmp_path):
+    steps = _workflow(ROOT / ".github/workflows/openshell-build.yml")["jobs"]["build"][
+        "steps"
+    ]
+    check = next(
+        s for s in steps if s.get("name") == "Verify release and middleware versions"
+    )
+    stamp = next(
+        s for s in steps if s.get("name") == "Stamp candidate Rust build metadata"
+    )
+    build = next(s for s in steps if s.get("name") == "Build release binary")
+    assert steps.index(check) < steps.index(stamp) < steps.index(build)
+    assert '--version "$VERSION" --check' in check["run"]
+    assert "inputs.archive_version != ''" in stamp["if"]
+    rust = tmp_path / "rust/openshell-middleware"
+    rust.mkdir(parents=True)
+    (rust / "Cargo.toml").write_text(
+        '[package]\nname = "ai-guardian-openshell-middleware"\nversion = "1.24.0-dev"\n'
+    )
+    (rust / "Cargo.lock").write_text(
+        '[[package]]\nname = "ai-guardian-openshell-middleware"\nversion = "1.24.0-dev"\n'
+    )
+    script = stamp["run"].replace(
+        "scripts/sync_rust_middleware_version.py",
+        str(ROOT / "scripts/sync_rust_middleware_version.py"),
+    )
+    result = subprocess.run(
+        ["bash", "-e", "-c", script],
+        cwd=tmp_path,
+        env=os.environ | {"RUST_VERSION": "1.24.0-dev", "SOURCE_SHA": "a" * 40},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    for name in ("Cargo.toml", "Cargo.lock"):
+        assert (
+            'version = "1.24.0-dev+nightly.aaaaaaaaaaaa"' in (rust / name).read_text()
+        )

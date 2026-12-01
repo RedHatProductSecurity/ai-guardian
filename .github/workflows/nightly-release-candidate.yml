@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Full commit SHA on main to validate; blank selects current main
+        description: Full commit SHA on main to validate; blank selects the original main trigger revision
         required: false
         type: string
         default: ""
@@ -52,9 +52,14 @@ jobs:
           REQUESTED_SHA: ${{ inputs.source_sha || '' }}
         run: |
           set -euo pipefail
+          if [[ -z "$REQUESTED_SHA" && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "A blank source_sha requires the main workflow ref" >&2
+            exit 1
+          fi
           git fetch --no-tags origin main
           MAIN_SHA=$(git rev-parse origin/main)
-          SOURCE_SHA="${REQUESTED_SHA:-$MAIN_SHA}"
+          # GITHUB_SHA is the original trigger commit, unchanged on retries.
+          SOURCE_SHA="${REQUESTED_SHA:-$GITHUB_SHA}"
           if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "source_sha must be a full 40-character commit SHA" >&2
             exit 1
@@ -73,11 +78,18 @@ jobs:
       release_attempt_id: nightly-${{ github.run_id }}
     secrets: inherit
 
-  promote:
-    name: Promote validated RC
-    needs: [resolve-source, readiness]
-    if: ${{ needs.readiness.result == 'success' }}
+  prepare:
+    name: Verify existing immutable RC before building
+    needs: resolve-source
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.candidate.outputs.reuse }}
+      base_version: ${{ steps.candidate.outputs.base_version }}
+      rc_tag: ${{ steps.candidate.outputs.rc_tag }}
+      rc_version: ${{ steps.version.outputs.rc_version }}
     env:
       SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
       BUILD_DATE: ${{ needs.resolve-source.outputs.build_date }}
@@ -114,32 +126,126 @@ jobs:
           PY
           )
           python "$RUNNER_TEMP/nightly_rc.py" check --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA" --build-date "$BUILD_DATE"
-      - name: Build candidate wheel
-        if: steps.candidate.outputs.reuse == 'false'
-        env:
-          AI_GUARDIAN_BUILD_OWNER: ${{ github.repository_owner }}
-          AI_GUARDIAN_BUILD_BRANCH: main
-          AI_GUARDIAN_BUILD_COMMIT: ${{ needs.resolve-source.outputs.source_sha }}
-        run: |
-          set -euo pipefail
-          VERSION_SUFFIX="+nightly.${SOURCE_SHA:0:12}"
-          python -c "from pathlib import Path; import re; p=Path('pyproject.toml'); s=p.read_text(); p.write_text(re.sub(r'version = \"([^\"]+)\"', r'version = \"\\1${VERSION_SUFFIX}\"', s, count=1))"
-          python -m pip install build
-          python -m build --wheel
-      - name: Write RC provenance
-        if: steps.candidate.outputs.reuse == 'false'
+      - name: Resolve normalized candidate version
+        id: version
         env:
           BASE_VERSION: ${{ steps.candidate.outputs.base_version }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          version = re.sub(r'-dev$', '.dev0', os.environ['BASE_VERSION'])
+          version += '+nightly.' + os.environ['SOURCE_SHA'][:12]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('rc_version=' + version, file=output)
+          PY
+
+  build-python:
+    name: Build candidate Python distributions
+    needs: [resolve-source, prepare, readiness]
+    if: needs.prepare.outputs.reuse == 'false'
+    uses: ./.github/workflows/python-distributions-build.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      source_ref: ${{ needs.resolve-source.outputs.source_sha }}
+      version: ${{ needs.prepare.outputs.rc_version }}
+      development: true
+
+  build-openshell:
+    name: Build candidate OpenShell (${{ matrix.target }})
+    needs: [resolve-source, prepare, readiness]
+    if: needs.prepare.outputs.reuse == 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-26.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-26.04
+          - target: x86_64-apple-darwin
+            runner: macos-latest
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+    uses: ./.github/workflows/openshell-build.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      source_ref: ${{ needs.resolve-source.outputs.source_sha }}
+      target: ${{ matrix.target }}
+      runner: ${{ matrix.runner }}
+      archive_version: ${{ needs.prepare.outputs.rc_version }}
+      rust_version: ${{ needs.prepare.outputs.base_version }}
+
+  build-bifrost:
+    name: Build candidate native Bifrost plugins
+    needs: [resolve-source, prepare, readiness]
+    if: needs.prepare.outputs.reuse == 'false'
+    uses: ./.github/workflows/bifrost-build.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      source_ref: ${{ needs.resolve-source.outputs.source_sha }}
+
+  promote:
+    name: Promote validated RC
+    needs: [resolve-source, prepare, readiness, build-python, build-openshell, build-bifrost]
+    if: >-
+      needs.readiness.result == 'success' && needs.prepare.outputs.reuse == 'false' &&
+      needs.build-python.result == 'success' && needs.build-openshell.result == 'success' &&
+      needs.build-bifrost.result == 'success'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    env:
+      SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+      BUILD_DATE: ${{ needs.resolve-source.outputs.build_date }}
+      BASE_VERSION: ${{ needs.prepare.outputs.base_version }}
+      RC_TAG: ${{ needs.prepare.outputs.rc_tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout validated revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve-source.outputs.source_sha }}
+      - name: Verify immutable promotion source
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Load verifier from the executing workflow revision
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/nightly_rc.py?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/nightly_rc.py"
+      - name: Download Python distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: release-python-distributions-${{ needs.resolve-source.outputs.source_sha }}-${{ needs.prepare.outputs.rc_version }}
+          path: dist
+      - name: Download OpenShell archives
+        uses: actions/download-artifact@v8
+        with:
+          pattern: openshell-middleware-${{ needs.resolve-source.outputs.source_sha }}-${{ needs.prepare.outputs.rc_version }}-*
+          path: dist
+          merge-multiple: true
+      - name: Download Bifrost plugins and sidecars
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ai-guardian-bifrost-v*-go*-linux-*-${{ needs.resolve-source.outputs.source_sha }}
+          path: dist
+          merge-multiple: true
+      - name: Write RC provenance
         run: |
           python "$RUNNER_TEMP/nightly_rc.py" provenance --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA" --build-date "$BUILD_DATE"
       - name: Publish immutable RC release
-        if: steps.candidate.outputs.reuse == 'false'
-        env:
-          RC_TAG: ${{ steps.candidate.outputs.rc_tag }}
-          BASE_VERSION: ${{ steps.candidate.outputs.base_version }}
         run: |
           # Create-only: concurrent or partial releases must never be updated.
-          gh release create "$RC_TAG" dist/*.whl dist/rc-provenance.json \
+          gh release create "$RC_TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease \
             --title "Nightly RC: $BASE_VERSION ($BUILD_DATE)" \
             --notes "Nightly Release Candidate validated by Release Readiness. Source SHA: $SOURCE_SHA. Readiness: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

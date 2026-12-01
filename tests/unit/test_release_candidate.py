@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts import nightly_rc, release_candidate as rc
+from tests.unit.test_nightly_rc import make_candidate_files
 
 BASE = "1.24.0-dev"
 VERSION = "1.24.0"
@@ -20,20 +21,13 @@ WHEEL = "ai_guardian-1.24.0.dev0+nightly.aaaaaaaaaaaa-py3-none-any.whl"
 
 
 @pytest.fixture
-def candidate(monkeypatch):
-    provenance = {
-        "repository": rc.REPOSITORY,
-        "version": BASE,
-        "rc_tag": TAG,
-        "source_sha": SOURCE,
-        "build_date": "2026-12-01",
-        "release_readiness_run_id": "42",
-        "release_readiness_run_ids": ["42"],
-        "release_readiness_run_attempt": "2",
-        "release_readiness_url": f"https://github.com/{rc.REPOSITORY}/actions/runs/42",
-        "artifacts": {WHEEL: hashlib.sha256(b"wheel").hexdigest()},
-    }
-    payloads = {WHEEL: b"wheel", "rc-provenance.json": json.dumps(provenance).encode()}
+def candidate(monkeypatch, tmp_path_factory):
+    directory = tmp_path_factory.mktemp("candidate-assets")
+    make_candidate_files(directory, BASE, SOURCE)
+    nightly_rc.write_provenance(
+        directory, rc.REPOSITORY, BASE, SOURCE, "42", "2", "2026-12-01"
+    )
+    payloads = {path.name: path.read_bytes() for path in directory.iterdir()}
     entries = [
         {"id": i, "name": name, "state": "uploaded", "size": len(payload)}
         for i, (name, payload) in enumerate(payloads.items(), 1)
@@ -85,7 +79,9 @@ def candidate(monkeypatch):
 def test_inspect_records_original_hashes_and_is_read_only(candidate):
     assert rc.inspect(TAG, VERSION) == candidate.record
     assert candidate.record["release_id"] == 123
-    assert set(candidate.record["artifacts"]) == {WHEEL, "rc-provenance.json"}
+    assert set(candidate.record["artifacts"]) == set(
+        nightly_rc.expected_artifacts(BASE, SOURCE)
+    ) | {"rc-provenance.json"}
     assert not any("patch" in kwargs for _, kwargs in candidate.calls)
 
 
@@ -128,9 +124,9 @@ def test_original_candidate_validation(candidate, change):
         candidate.responses["releases/assets/1"] = b"other"
     elif change == "extra":
         candidate.entries.append(
-            {"id": 3, "name": "other.txt", "state": "uploaded", "size": 1}
+            {"id": 999, "name": "other.txt", "state": "uploaded", "size": 1}
         )
-        candidate.responses["releases/assets/3"] = b"x"
+        candidate.responses["releases/assets/999"] = b"x"
     elif change == "missing":
         candidate.entries.pop()
     else:
@@ -162,7 +158,25 @@ def test_supported_candidate_base_versions(candidate, base):
     record = candidate.record
     record["rc_tag"] = nightly_rc.candidate_tag(base, SOURCE, "2026-12-01")
     record["provenance"]["version"] = base
+    record["artifacts"] = {
+        name: "0" * 64 for name in nightly_rc.expected_artifacts(base, SOURCE)
+    } | {"rc-provenance.json": record["artifacts"]["rc-provenance.json"]}
     assert rc.validate_record(record) is record
+
+
+@pytest.mark.parametrize("change", ["wheel-only", "missing-checksums", "extra"])
+def test_record_requires_exact_expanded_inventory(candidate, change):
+    hashes = candidate.record["artifacts"]
+    if change == "wheel-only":
+        candidate.record["artifacts"] = {
+            name: hashes[name] for name in (WHEEL, "rc-provenance.json")
+        }
+    elif change == "missing-checksums":
+        del hashes["checksums.txt"]
+    else:
+        hashes["unexpected.tar.gz"] = "0" * 64
+    with pytest.raises(ValueError, match="hash inventory"):
+        rc.validate_record(candidate.record)
 
 
 def test_extra_record_fields_rejected(candidate):
@@ -175,6 +189,26 @@ def test_original_provenance_must_equal_record(candidate):
     candidate.record["provenance"]["build_date"] = "2026-11-30"
     with pytest.raises(ValueError, match="provenance changed"):
         rc.verify_original(candidate.record, candidate.release, rc.assets(123), False)
+
+
+def test_rehashed_invalid_manifest_is_rejected(candidate):
+    record = candidate.record
+    provenance = record["provenance"]
+    for name, payload in (
+        ("checksums.txt", b"invalid checksum manifest\n"),
+        ("rc-provenance.json", None),
+    ):
+        if payload is None:
+            payload = json.dumps(provenance).encode()
+        digest = hashlib.sha256(payload).hexdigest()
+        asset = next(item for item in candidate.entries if item["name"] == name)
+        candidate.responses[f"releases/assets/{asset['id']}"] = payload
+        asset["size"] = len(payload)
+        record["artifacts"][name] = digest
+        if name != "rc-provenance.json":
+            provenance["artifacts"][name] = digest
+    with pytest.raises(ValueError):
+        rc.verify_original(record, candidate.release, rc.assets(123), False)
 
 
 def test_annotated_candidate_tag_requires_full_sha(candidate):
@@ -391,6 +425,10 @@ def git_source(candidate, tmp_path, monkeypatch):
     record = copy.deepcopy(candidate.record)
     record["source_sha"] = source
     record["rc_tag"] = nightly_rc.candidate_tag(BASE, source, "2026-12-01")
+    record["artifacts"] = {
+        name.replace(SOURCE[:12], source[:12]): digest
+        for name, digest in record["artifacts"].items()
+    }
     record["provenance"]["source_sha"] = source
     record["provenance"]["rc_tag"] = record["rc_tag"]
     for name, text in files.items():

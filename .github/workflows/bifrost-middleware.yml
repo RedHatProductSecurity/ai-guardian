@@ -8,18 +8,18 @@ on:
       - "docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md"
       - "docs/BIFROST_COMPATIBILITY.md"
       - "docs/MIDDLEWARE_CONTRACT.md"
-      - "go/bifrost-middleware/README.md"
       - "scripts/release_bifrost.py"
       - ".github/workflows/bifrost-middleware.yml"
+      - ".github/workflows/bifrost-build.yml"
   push:
     paths:
       - "go/bifrost-middleware/**"
       - "docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md"
       - "docs/BIFROST_COMPATIBILITY.md"
       - "docs/MIDDLEWARE_CONTRACT.md"
-      - "go/bifrost-middleware/README.md"
       - "scripts/release_bifrost.py"
       - ".github/workflows/bifrost-middleware.yml"
+      - ".github/workflows/bifrost-build.yml"
   workflow_dispatch:
     inputs:
       source_sha:
@@ -39,212 +39,36 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
-  GO_VERSION: "1.27.4"
-  BIFROST_VERSION: "2.6.0"
-  BIFROST_REVISION: "172617bb045c6f43d697843c115e64f0155ed143"
-  MODULE_DIR: "go/bifrost-middleware"
   RELEASE_TAG: ${{ github.ref_name }}
   SOURCE_SHA: ${{ inputs.source_sha }}
   RELEASE_ATTEMPT_ID: ${{ inputs.release_attempt_id }}
 
 jobs:
   metadata:
-    name: Validate compatibility metadata
+    name: Validate release source
     runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.compatibility.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-
       - name: Validate release source
         if: ${{ inputs.release_attempt_id != '' }}
         run: |
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
           python3 scripts/release_bifrost.py validate-source --tag "$RELEASE_TAG" --source-sha "$SOURCE_SHA" --attempt-id "$RELEASE_ATTEMPT_ID"
 
-      - name: Validate pinned metadata
-        id: compatibility
-        working-directory: ${{ env.MODULE_DIR }}
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          metadata = json.loads(Path("compatibility.json").read_text())
-          assert metadata["bifrost"]["version"] == os.environ["BIFROST_VERSION"]
-          assert metadata["bifrost"]["revision"] == os.environ["BIFROST_REVISION"]
-          assert metadata["toolchain"]["go"] == os.environ["GO_VERSION"]
-          assert metadata["bifrost"]["build_mode"] == "dynamic-plugin"
-          native = {
-              "amd64": {"runner": "ubuntu-24.04", "goamd64": "v1", "goarm64": ""},
-              "arm64": {"runner": "ubuntu-24.04-arm", "goamd64": "", "goarm64": "v8.0"},
-          }
-          platforms = metadata["platforms"]
-          assert len(platforms) == len(native)
-          assert {item["architecture"] for item in platforms} == set(native)
-          matrix = []
-          for item in platforms:
-              arch = item["architecture"]
-              assert item["os"] == "linux" and item["libc"] == "glibc"
-              artifact = (
-                  f"ai-guardian-bifrost-v{os.environ['BIFROST_VERSION']}"
-                  f"-go{os.environ['GO_VERSION']}-linux-{arch}.so"
-              )
-              assert item["artifact"] == artifact
-              matrix.append({"goarch": arch, "artifact": artifact, **native[arch]})
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              print("matrix=" + json.dumps({"include": matrix}), file=output)
-          PY
-
-      - name: Check module declaration
-        run: grep -Fq 'go 1.27.4' "${MODULE_DIR}/go.mod"
-
   build:
-    name: Build plugin (${{ matrix.goarch }})
     needs: metadata
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.metadata.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Check out pinned Bifrost source
-        uses: actions/checkout@v7
-        with:
-          repository: maximhq/bifrost
-          ref: ${{ env.BIFROST_REVISION }}
-          path: .bifrost
-          fetch-depth: 1
-
-      - name: Set up pinned Go toolchain
-        uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          check-latest: true
-          cache-dependency-path: ${{ env.MODULE_DIR }}/go.sum
-
-      - name: Verify toolchain
-        run: test "$(go version | awk '{print $3}')" = "go${GO_VERSION}"
-
-      - name: Verify Bifrost revision metadata
-        working-directory: ${{ env.MODULE_DIR }}
-        run: |
-          test "$(python -c 'import json; print(json.load(open("compatibility.json"))["bifrost"]["revision"])')" = "${BIFROST_REVISION}"
-          test "$(python -c 'import json; print(json.load(open("compatibility.json"))["bifrost"]["version"])')" = "${BIFROST_VERSION}"
-          grep -Fq "go ${GO_VERSION}" "${GITHUB_WORKSPACE}/.bifrost/core/go.mod"
-
-      - name: Create shared Bifrost workspace
-        run: |
-          python - <<'PY'
-          import os
-          from pathlib import Path
-
-          root = Path(os.environ["GITHUB_WORKSPACE"]) / ".bifrost"
-          modules = sorted(path.parent for path in root.rglob("go.mod"))
-          modules.append(Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["MODULE_DIR"])
-          workspace = Path(os.environ["RUNNER_TEMP"]) / "bifrost-ai-guardian.work"
-          lines = [f"go {os.environ['GO_VERSION']}", "", "use ("]
-          lines.extend(f"\t{path}" for path in modules)
-          lines.append(")")
-          for module in ("core", "framework"):
-              lines.append(f"replace github.com/maximhq/bifrost/{module} v0.0.0-00010101000000-000000000000 => {root / module}")
-          workspace.write_text("\n".join(lines) + "\n")
-          print(workspace)
-          PY
-
-      - name: Verify module graph is unchanged
-        working-directory: ${{ env.MODULE_DIR }}
-        env:
-          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian.work
-        run: |
-          git diff --exit-code -- go.mod go.sum
-
-      - name: Test plugin module
-        working-directory: ${{ env.MODULE_DIR }}
-        env:
-          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian.work
-        run: go test -mod=readonly ./...
-
-      - name: Build shared object
-        working-directory: ${{ env.MODULE_DIR }}
-        env:
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: "1"
-          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian.work
-          GOAMD64: ${{ matrix.goamd64 }}
-          GOARM64: ${{ matrix.goarm64 }}
-        run: |
-          mkdir -p dist
-          go build -mod=readonly -trimpath -buildmode=plugin -o "dist/${{ matrix.artifact }}" .
-          file "dist/${{ matrix.artifact }}"
-
-      - name: Write plugin checksum
-        working-directory: ${{ env.MODULE_DIR }}/dist
-        run: sha256sum "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256"
-
-      - name: Build and run plugin load smoke test
-        env:
-          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian.work
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: "1"
-          GOAMD64: ${{ matrix.goamd64 }}
-          GOARM64: ${{ matrix.goarm64 }}
-        run: |
-          loader_dir="${RUNNER_TEMP}/bifrost-plugin-loader"
-          mkdir -p "$loader_dir"
-          cat > "$loader_dir/go.mod" <<EOF
-          module bifrost-plugin-loader
-
-          go ${GO_VERSION}
-
-          require github.com/maximhq/bifrost/core v1.16.0
-          EOF
-          cat > "$loader_dir/main.go" <<'EOF'
-          package main
-
-          import (
-              "fmt"
-              "os"
-              "plugin"
-
-              _ "github.com/maximhq/bifrost/core/schemas"
-          )
-
-          func main() {
-              if len(os.Args) != 2 {
-                  panic("usage: plugin-loader plugin.so")
-              }
-              if _, err := plugin.Open(os.Args[1]); err != nil {
-                  panic(err)
-              }
-              fmt.Println("plugin load successful")
-          }
-          EOF
-          go work use "$loader_dir"
-          go build -mod=readonly -trimpath -o "$loader_dir/plugin-loader" "$loader_dir"
-          "$loader_dir/plugin-loader" "${MODULE_DIR}/dist/${{ matrix.artifact }}"
-
-      - name: Upload CI artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: ai-guardian-bifrost-v${{ env.BIFROST_VERSION }}-go${{ env.GO_VERSION }}-linux-${{ matrix.goarch }}
-          path: ${{ env.MODULE_DIR }}/dist/
-          if-no-files-found: error
+    uses: ./.github/workflows/bifrost-build.yml
+    with:
+      source_ref: ${{ github.sha }}
 
   release:
     name: Publish GitHub Release assets
     needs: [metadata, build]
-    # Metadata validates the exact stable tag, source SHA, and checked-out HEAD.
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_attempt_id != '' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
     permissions:
@@ -255,12 +79,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-
       - uses: actions/download-artifact@v8
         with:
-          pattern: ai-guardian-bifrost-v${{ env.BIFROST_VERSION }}-go${{ env.GO_VERSION }}-linux-*
+          pattern: ai-guardian-bifrost-v*-go*-linux-*-${{ github.sha }}
           path: release-assets
           merge-multiple: true
-
       - name: Publish release assets
         run: python3 scripts/release_bifrost.py publish --tag "$RELEASE_TAG" --source-sha "$SOURCE_SHA" --attempt-id "$RELEASE_ATTEMPT_ID" --directory release-assets

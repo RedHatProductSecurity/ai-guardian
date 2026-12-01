@@ -12,6 +12,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  build_python:
+    uses: ./.github/workflows/python-distributions-build.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      source_ref: ${{ github.sha }}
+
   build_openshell_middleware:
     name: Build OpenShell middleware (${{ matrix.target }})
     # Test tags publish only to TestPyPI and do not create a GitHub release.
@@ -29,91 +37,24 @@ jobs:
             runner: macos-latest
           - target: aarch64-apple-darwin
             runner: macos-latest
-    runs-on: ${{ matrix.runner }}
+    uses: ./.github/workflows/openshell-build.yml
+    with:
+      source_ref: ${{ github.sha }}
+      target: ${{ matrix.target }}
+      runner: ${{ matrix.runner }}
     permissions:
       contents: read
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          rustup target add "${{ matrix.target }}"
-
-      - name: Install Linux ARM linker
-        if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes gcc-aarch64-linux-gnu
-
-      - name: Verify release and middleware versions
-        env:
-          RELEASE_VERSION: ${{ github.ref_name }}
-        run: |
-          VERSION="${RELEASE_VERSION#v}"
-          python3 scripts/sync_rust_middleware_version.py \
-            --repo . \
-            --version "$VERSION" \
-            --check
-          python3 scripts/check_openshell_compatibility.py
-
-      - name: Run Rust middleware tests
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: cargo test --locked --manifest-path rust/openshell-middleware/Cargo.toml
-
-      - name: Build release binary
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          if [[ "$TARGET" == "aarch64-unknown-linux-gnu" ]]; then
-            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
-            export CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
-            export AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar
-          fi
-          cargo build --locked --release --target "$TARGET" \
-            --manifest-path rust/openshell-middleware/Cargo.toml
-
-          BINARY="rust/openshell-middleware/target/${TARGET}/release/ai-guardian-openshell-middleware"
-          test -x "$BINARY"
-          file "$BINARY"
-
-      - name: Package release asset
-        env:
-          TARGET: ${{ matrix.target }}
-          RELEASE_VERSION: ${{ github.ref_name }}
-        run: |
-          VERSION="${RELEASE_VERSION#v}"
-          ASSET="ai-guardian-openshell-middleware-${VERSION}-${TARGET}"
-          BINARY="rust/openshell-middleware/target/${TARGET}/release/ai-guardian-openshell-middleware"
-
-          mkdir -p "dist/${ASSET}"
-          install -m 0755 "$BINARY" "dist/${ASSET}/ai-guardian-openshell-middleware"
-          cp rust/openshell-middleware/README.md LICENSE "dist/${ASSET}/"
-          tar -C dist -czf "dist/${ASSET}.tar.gz" "$ASSET"
-          rm -rf "dist/${ASSET}"
-          tar -tzf "dist/${ASSET}.tar.gz"
-
-      - name: Upload release asset
-        uses: actions/upload-artifact@v7
-        with:
-          name: openshell-middleware-${{ matrix.target }}
-          path: dist/ai-guardian-openshell-middleware-*.tar.gz
-          if-no-files-found: error
-          retention-days: 7
+      actions: read
 
   publish:
     name: Build and Publish
     runs-on: ubuntu-26.04
-    needs: build_openshell_middleware
+    needs: [build_python, build_openshell_middleware]
     # A skipped binary job is expected for TestPyPI tags and manual runs. A
     # failed production binary build must prevent package/release publication.
     if: >-
       always() &&
+      needs.build_python.result == 'success' &&
       (needs.build_openshell_middleware.result == 'success' ||
       needs.build_openshell_middleware.result == 'skipped')
     environment: ${{ contains(github.ref, '-test') && 'testpypi' || 'production' }}
@@ -148,11 +89,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install build twine
-
       - name: Verify stable package metadata and promote selected RC
         if: steps.target.outputs.create_release == 'true'
         env:
@@ -175,38 +111,17 @@ jobs:
               --tag "$GITHUB_REF_NAME" --source-sha "$GITHUB_SHA"
           fi
 
-      - name: Restore original release distributions on retry
-        id: restore-distributions
-        if: github.run_attempt > 1 && steps.target.outputs.create_release == 'true'
-        continue-on-error: true
+      - name: Download Python distributions
         uses: actions/download-artifact@v8
         with:
-          name: release-python-distributions
+          name: release-python-distributions-${{ github.sha }}-source
           path: dist
-
-      - name: Build distribution packages
-        if: steps.restore-distributions.outcome != 'success'
-        run: python -m build
-
-      - name: Check distribution packages
-        run: |
-          twine check dist/*
-          ls -la dist/
-
-      - name: Preserve original release distributions for failed-job retries
-        if: steps.target.outputs.create_release == 'true' && steps.restore-distributions.outcome != 'success'
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-python-distributions
-          path: dist/
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Download OpenShell middleware release assets
         if: steps.target.outputs.create_release == 'true'
         uses: actions/download-artifact@v8
         with:
-          pattern: openshell-middleware-*
+          pattern: openshell-middleware-${{ github.sha }}-source-*
           path: release-assets
           merge-multiple: true
 

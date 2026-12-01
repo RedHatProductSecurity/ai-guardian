@@ -5,13 +5,214 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
 import subprocess
+import tarfile
+import zipfile
 from datetime import date
+from email.parser import BytesParser
 from pathlib import Path
 from typing import Any
+
+OPENSHELL_TARGETS = {
+    "x86_64-unknown-linux-gnu": ("linux", "amd64"),
+    "aarch64-unknown-linux-gnu": ("linux", "arm64"),
+    "x86_64-apple-darwin": ("darwin", "amd64"),
+    "aarch64-apple-darwin": ("darwin", "arm64"),
+}
+BIFROST_VERSION = "2.6.0"
+BIFROST_REVISION = "172617bb045c6f43d697843c115e64f0155ed143"
+GO_VERSION = "1.27.4"
+
+
+def artifact_version(version: str, source_sha: str) -> str:
+    candidate_tag(version, source_sha, "2000-01-01")
+    return re.sub(r"-dev$", ".dev0", version) + f"+nightly.{source_sha[:12]}"
+
+
+def expected_artifacts(version: str, source_sha: str) -> dict[str, dict[str, str]]:
+    """Explicit release contract, also used by selection and build parity tests."""
+    version = artifact_version(version, source_sha)
+    inventory = {
+        f"ai_guardian-{version}-py3-none-any.whl": {
+            "kind": "wheel",
+            "platform": "any",
+            "architecture": "any",
+        },
+        f"ai_guardian-{version}.tar.gz": {
+            "kind": "sdist",
+            "platform": "any",
+            "architecture": "source",
+        },
+        "checksums.txt": {
+            "kind": "checksums",
+            "platform": "any",
+            "architecture": "any",
+        },
+        f"package-provenance-{version}.json": {
+            "kind": "package-provenance",
+            "platform": "any",
+            "architecture": "any",
+        },
+        f"bifrost-provenance-{version}.json": {
+            "kind": "bifrost-provenance",
+            "platform": "linux",
+            "architecture": "any",
+        },
+    }
+    for target, (platform, architecture) in OPENSHELL_TARGETS.items():
+        inventory[f"ai-guardian-openshell-middleware-{version}-{target}.tar.gz"] = {
+            "kind": "openshell",
+            "platform": platform,
+            "architecture": architecture,
+            "target": target,
+        }
+    for architecture in ("amd64", "arm64"):
+        name = f"ai-guardian-bifrost-v{BIFROST_VERSION}-go{GO_VERSION}-linux-{architecture}-{version}.so"
+        metadata = {
+            "kind": "bifrost",
+            "platform": "linux",
+            "architecture": architecture,
+            "libc": "glibc",
+            "go": GO_VERSION,
+            "bifrost_revision": BIFROST_REVISION,
+        }
+        inventory[name] = metadata
+        inventory[name + ".sha256"] = metadata | {"kind": "bifrost-checksum"}
+    return inventory
+
+
+def checksums(payloads: dict[str, bytes]) -> bytes:
+    return "".join(
+        f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+        for name, data in sorted(payloads.items())
+    ).encode()
+
+
+def _validate_binary(data: bytes, metadata: dict[str, str]) -> None:
+    architecture = metadata["architecture"]
+    if metadata["platform"] == "linux":
+        machine = 62 if architecture == "amd64" else 183
+        valid = (
+            len(data) >= 20
+            and data[:6] == b"\x7fELF\x02\x01"
+            and int.from_bytes(data[18:20], "little") == machine
+        )
+    else:
+        machine = 0x01000007 if architecture == "amd64" else 0x0100000C
+        valid = (
+            len(data) >= 8
+            and data[:4] == b"\xcf\xfa\xed\xfe"
+            and int.from_bytes(data[4:8], "little") == machine
+        )
+    if not valid:
+        raise ValueError(
+            "Candidate binary does not match its declared platform/architecture"
+        )
+
+
+def _validate_package_metadata(data: bytes, version: str) -> None:
+    metadata = BytesParser().parsebytes(data)
+    if metadata.get_all("Name") != ["ai-guardian"] or metadata.get_all("Version") != [
+        version
+    ]:
+        raise ValueError("Candidate package metadata version/name mismatch")
+
+
+def validate_artifacts(
+    payloads: dict[str, bytes], provenance: dict, version: str, source_sha: str
+) -> None:
+    inventory = expected_artifacts(version, source_sha)
+    if set(payloads) != set(inventory) or any(not data for data in payloads.values()):
+        raise ValueError("Candidate assets are incomplete or unexpected")
+    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in payloads.items()}
+    if provenance.get("artifacts") != hashes:
+        raise ValueError("Candidate artifacts do not match their recorded SHA-256")
+    if provenance.get("asset_metadata") != inventory or provenance.get(
+        "artifact_version"
+    ) != artifact_version(version, source_sha):
+        raise ValueError("Candidate artifact target/version metadata mismatch")
+    if payloads["checksums.txt"] != checksums(
+        {name: data for name, data in payloads.items() if name != "checksums.txt"}
+    ):
+        raise ValueError("Candidate checksum manifest is incomplete or incorrect")
+    normalized = artifact_version(version, source_sha)
+    for name, metadata in inventory.items():
+        data = payloads[name]
+        kind = metadata["kind"]
+        if kind == "wheel":
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                expected = f"ai_guardian-{normalized}.dist-info/METADATA"
+                if [
+                    n for n in archive.namelist() if n.endswith(".dist-info/METADATA")
+                ] != [expected] or archive.testzip() is not None:
+                    raise ValueError("Candidate wheel metadata inventory mismatch")
+                _validate_package_metadata(archive.read(expected), normalized)
+        elif kind in {"sdist", "openshell"}:
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+                root = name.removesuffix(".tar.gz")
+                required = (
+                    [f"{root}/PKG-INFO"]
+                    if kind == "sdist"
+                    else [
+                        f"{root}/{part}"
+                        for part in (
+                            "ai-guardian-openshell-middleware",
+                            "README.md",
+                            "LICENSE",
+                        )
+                    ]
+                )
+                for member_name in required:
+                    matches = [m for m in archive.getmembers() if m.name == member_name]
+                    if len(matches) != 1 or not matches[0].isfile():
+                        raise ValueError(
+                            "Candidate archive required content missing or duplicated"
+                        )
+                    stream = archive.extractfile(matches[0])
+                    assert stream is not None
+                    content = stream.read()
+                    if not content:
+                        raise ValueError(
+                            "Candidate archive contains empty required content"
+                        )
+                    if kind == "sdist":
+                        _validate_package_metadata(content, normalized)
+                    elif member_name.endswith("/ai-guardian-openshell-middleware"):
+                        if not matches[0].mode & 0o111:
+                            raise ValueError("Candidate middleware is not executable")
+                        _validate_binary(content, metadata)
+        elif kind == "bifrost":
+            _validate_binary(data, metadata)
+            if payloads[name + ".sha256"] != checksums({name: data}):
+                raise ValueError("Candidate plugin checksum mismatch")
+        elif kind in {"package-provenance", "bifrost-provenance"}:
+            record = json.loads(data)
+            kinds = (
+                {"wheel", "sdist", "openshell"}
+                if kind == "package-provenance"
+                else {"bifrost", "bifrost-checksum"}
+            )
+            expected_build = {
+                "repository": provenance.get("repository"),
+                "source_sha": source_sha,
+                "version": normalized,
+                "run_id": provenance.get("release_readiness_run_id"),
+                "run_attempt": provenance.get("release_readiness_run_attempt"),
+                "artifacts": {
+                    n: hashes[n] for n, m in inventory.items() if m["kind"] in kinds
+                },
+                "asset_metadata": {
+                    n: m for n, m in inventory.items() if m["kind"] in kinds
+                },
+            }
+            if record != expected_build:
+                raise ValueError(
+                    "Candidate build provenance source/target/hash mismatch"
+                )
 
 
 def candidate_tag(version: str, source_sha: str, build_date: str) -> str:
@@ -72,14 +273,16 @@ def verify_existing_candidate(
             "Candidate is not a published prerelease with the expected tag"
         )
     assets = release.get("assets", [])
+    if not isinstance(assets, list) or any(
+        not isinstance(asset, dict) or not isinstance(asset.get("name"), str)
+        for asset in assets
+    ):
+        raise ValueError("Candidate assets are incomplete or unexpected")
     by_name = {asset["name"]: asset for asset in assets}
-    wheels = [
-        name for name in by_name if re.fullmatch(r"ai_guardian-[-\w.+]+\.whl", name)
-    ]
     if (
-        len(wheels) != 1
-        or len(assets) != 2
-        or set(by_name) != {wheels[0], "rc-provenance.json"}
+        len(assets) != len(by_name)
+        or set(by_name)
+        != set(expected_artifacts(version, source_sha)) | {"rc-provenance.json"}
         or any(asset.get("state") != "uploaded" for asset in assets)
     ):
         raise ValueError("Candidate assets are incomplete or unexpected")
@@ -92,6 +295,8 @@ def verify_existing_candidate(
         return payload
 
     provenance = json.loads(download("rc-provenance.json"))
+    if not isinstance(provenance, dict):
+        raise ValueError("Candidate provenance does not match the selected source")
     expected = {
         "repository": repository,
         "version": version,
@@ -122,14 +327,12 @@ def verify_existing_candidate(
         or run.get("repository", {}).get("full_name") != repository
     ):
         raise ValueError("Candidate readiness run attempt is not a verified success")
-    wheel = wheels[0]
-    digest = provenance.get("artifacts", {}).get(wheel, "")
-    if (
-        set(provenance.get("artifacts", {})) != {wheel}
-        or not re.fullmatch(r"[0-9a-f]{64}", digest)
-        or hashlib.sha256(download(wheel)).hexdigest() != digest
-    ):
-        raise ValueError("Candidate wheel does not match its recorded SHA-256")
+    validate_artifacts(
+        {name: download(name) for name in by_name if name != "rc-provenance.json"},
+        provenance,
+        version,
+        source_sha,
+    )
     return True
 
 
@@ -142,9 +345,57 @@ def write_provenance(
     attempt: str,
     build_date: str,
 ) -> None:
-    wheels = list(directory.glob("*.whl"))
-    if len(wheels) != 1:
-        raise ValueError("Expected exactly one candidate wheel")
+    inventory = expected_artifacts(version, source_sha)
+    normalized = artifact_version(version, source_sha)
+    generated = {
+        name
+        for name, metadata in inventory.items()
+        if metadata["kind"] in {"checksums", "package-provenance", "bifrost-provenance"}
+    }
+    files = {
+        item.name: item.read_bytes() for item in directory.iterdir() if item.is_file()
+    }
+    # Shared builders emit canonical plugin names; preserve those binaries under
+    # candidate-qualified names so stable promotion never needs to replace them.
+    renames = {
+        name.replace(f"-{normalized}.so", ".so"): name
+        for name, metadata in inventory.items()
+        if metadata["kind"] == "bifrost"
+    }
+    consumed = set()
+    for original, qualified in renames.items():
+        if original in files:
+            if qualified in files or files.get(original + ".sha256") != checksums(
+                {original: files[original]}
+            ):
+                raise ValueError("Candidate builder plugin inventory/checksum mismatch")
+            files[qualified] = files.pop(original)
+            files.pop(original + ".sha256")
+            files[qualified + ".sha256"] = checksums({qualified: files[qualified]})
+            consumed.update({original, original + ".sha256"})
+    if set(files) != set(inventory) - generated:
+        raise ValueError("Expected exactly one complete candidate artifact inventory")
+    for filename, kinds in (
+        (f"package-provenance-{normalized}.json", {"wheel", "sdist", "openshell"}),
+        (f"bifrost-provenance-{normalized}.json", {"bifrost", "bifrost-checksum"}),
+    ):
+        build_record = {
+            "repository": repository,
+            "source_sha": source_sha,
+            "version": artifact_version(version, source_sha),
+            "run_id": run_id,
+            "run_attempt": attempt,
+            "artifacts": {
+                n: hashlib.sha256(files[n]).hexdigest()
+                for n, m in inventory.items()
+                if m["kind"] in kinds
+            },
+            "asset_metadata": {
+                n: m for n, m in inventory.items() if m["kind"] in kinds
+            },
+        }
+        files[filename] = (json.dumps(build_record, indent=2) + "\n").encode()
+    files["checksums.txt"] = checksums(files)
     record = {
         "source_sha": source_sha,
         "release_readiness_run_id": run_id,
@@ -155,10 +406,17 @@ def write_provenance(
         "rc_tag": candidate_tag(version, source_sha, build_date),
         "build_date": build_date,
         "version": version,
+        "artifact_version": artifact_version(version, source_sha),
+        "asset_metadata": inventory,
         "artifacts": {
-            wheels[0].name: hashlib.sha256(wheels[0].read_bytes()).hexdigest()
+            name: hashlib.sha256(data).hexdigest() for name, data in files.items()
         },
     }
+    validate_artifacts(files, record, version, source_sha)
+    for name, payload in files.items():
+        (directory / name).write_bytes(payload)
+    for name in consumed:
+        (directory / name).unlink()
     (directory / "rc-provenance.json").write_text(
         json.dumps(record, indent=2) + "\n", encoding="utf-8"
     )

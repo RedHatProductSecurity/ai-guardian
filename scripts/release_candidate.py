@@ -161,18 +161,12 @@ def validate_record(record: Any) -> dict:
     ):
         raise ValueError("Candidate version or short SHA does not match")
     hashes = record["artifacts"]
-    wheels = [
-        name
-        for name in hashes
-        if isinstance(name, str) and re.fullmatch(r"ai_guardian-[-\w.+]+\.whl", name)
-    ]
-    if (
-        len(wheels) != 1
-        or set(hashes) != {wheels[0], "rc-provenance.json"}
-        or any(
-            not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
-            for value in hashes.values()
-        )
+    names = set(nightly_rc.expected_artifacts(base, record["source_sha"])) | {
+        "rc-provenance.json"
+    }
+    if set(hashes) != names or any(
+        not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+        for value in hashes.values()
     ):
         raise ValueError("Invalid original asset hash inventory")
     return record
@@ -212,11 +206,6 @@ def verify_original(record: dict, release: dict, found: dict, stable: bool) -> N
         "rc_tag": record["rc_tag"],
         "source_sha": record["source_sha"],
         "build_date": build_date,
-        "artifacts": {
-            name: digest
-            for name, digest in expected.items()
-            if name != "rc-provenance.json"
-        },
     }
     if any(provenance.get(key) != value for key, value in identity.items()):
         raise ValueError("Original provenance does not match selected candidate")
@@ -244,6 +233,12 @@ def verify_original(record: dict, release: dict, found: dict, stable: bool) -> N
     ):
         raise ValueError("Candidate readiness run attempt is not a verified success")
     resolve_tag(record["rc_tag"], record["source_sha"])
+    nightly_rc.validate_artifacts(
+        {name: data for name, data in payloads.items() if name != "rc-provenance.json"},
+        provenance,
+        base,
+        record["source_sha"],
+    )
 
 
 def inspect(rc: str, version: str) -> dict:
