@@ -77,6 +77,45 @@ the repository metadata is a compatibility contract, not a claim that a
 prebuilt `.so` is distributable. A compatible Bifrost executable or container
 may be required for deployment and is a separate release artifact decision.
 
+### Download Release Assets
+
+Open the [AI Guardian GitHub releases](https://github.com/RedHatProductSecurity/ai-guardian/releases),
+select the intended completed stable release, and expand **Assets**. Download the
+Bifrost `.so` and its matching `.so.sha256` file from that same release. These are
+separate release assets, not files installed by `pip install ai-guardian` or
+included in GitHub's automatically generated source archives.
+
+For the current pinned Bifrost `v2.6.0` / Go `1.27.4` matrix:
+
+| Bifrost Host Platform | Plugin Asset |
+| --- | --- |
+| Linux x86_64 / amd64 | `ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so` |
+| Linux aarch64 / arm64 | `ai-guardian-bifrost-v2.6.0-go1.27.4-linux-arm64.so` |
+
+The AI Guardian release tag selects the release containing the files; the
+Bifrost and Go versions in the filename describe host compatibility, not the
+AI Guardian package version. Check the selected release's
+`go/bifrost-middleware/compatibility.json` before choosing an asset. Older
+releases may not contain Bifrost assets; their absence is not a reason to load a
+plugin built for a different host tuple or to compile one on a deployment host.
+
+For example, with the GitHub CLI, replace `vX.Y.Z` with the selected AI Guardian
+release tag and choose the matching asset name:
+
+```bash
+TAG=vX.Y.Z
+ASSET=ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so
+gh release download "$TAG" --repo RedHatProductSecurity/ai-guardian \
+  --pattern "$ASSET" --pattern "$ASSET.sha256" --pattern checksums.txt
+sha256sum -c "$ASSET.sha256"
+```
+
+Keep the `.so` and its sidecar in the same directory when verifying. The release's
+`checksums.txt` covers the full Python/OpenShell/Bifrost asset inventory; checking
+that entire manifest requires downloading all files it lists. Use the individual
+`.so.sha256` to verify just the selected plugin, then follow the installation
+contract below. A checksum mismatch or missing sidecar must stop installation.
+
 ### Installation Contract
 
 Installation is intentionally an operator action, not part of the AI Guardian

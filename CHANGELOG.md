@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proof that a host loaded or invoked AI Guardian.
 
 ### Fixed
+- **Verified stable Bifrost assets (#2936):** Explicitly dispatch the pinned
+  middleware build for the stable tag and commit, correlate and await its exact
+  run, and verify both plugin architectures, source provenance, and the complete
+  package/OpenShell/Bifrost checksum inventory before release success. Preserve
+  existing binaries and provide targeted post-tag recovery without replaying
+  package publication.
 - **Container release asset reliability:** Retry transient GitHub, GitLab, and
   Astral downloads during normal and OpenShell image builds, and re-fetch
   scanner assets together with their checksum metadata when a release mirror

@@ -462,6 +462,16 @@ elif program == "python3":
         os.execv(sys.executable, [sys.executable, *args])
     elif Path(args[0]).name == "release_ci_gate.py":
         os.execv(sys.executable, [sys.executable, *args, "--poll-attempts", "1"])
+    elif Path(args[0]).name == "release_bifrost.py":
+        assert args[1] == "release"
+        assert args[args.index("--tag") + 1] == "v1.2.3"
+        assert args[args.index("--source-sha") + 1] == "release-tag-sha"
+        assert "--execute" in args
+        assert args[args.index("--confirm-version") + 1] == "1.2.3"
+        if os.environ.get("RELEASE_BIFROST_OUTCOME") != "success":
+            print("Release incomplete (bifrost-middleware.yml): failed or unverifiable run")
+            print("Retry only: python3 scripts/release_bifrost.py release --tag v1.2.3")
+            sys.exit(1)
     elif Path(args[0]).name == "resolve_release_merge.py":
         conflicts = json.loads(os.environ["RELEASE_MERGE_CONFLICTS"])
         known = {
@@ -654,6 +664,7 @@ elif program not in ("curl", "git-cliff", "sleep"):
         merge_conflicts=(),
         calculated_version="1.2.3",
         notebooklm_outcome="updated",
+        bifrost_outcome="success",
         answers="y\ny\n",
     ):
         if empty_changelog:
@@ -664,6 +675,7 @@ elif program not in ("curl", "git-cliff", "sleep"):
             "RELEASE_TEST_LOG": str(log),
             "ANNOUNCEMENT_TEST_OUTCOME": outcome,
             "NOTEBOOKLM_TEST_OUTCOME": notebooklm_outcome,
+            "RELEASE_BIFROST_OUTCOME": bifrost_outcome,
             "PIP_TEST_EXIT": str(pip_exit),
             "RELEASE_CURRENT_BRANCH": current_branch,
             "AI_GUARDIAN_RELEASE_MAINTAINER": "itdove",
@@ -792,6 +804,54 @@ def test_preview_does_not_generate_an_empty_changelog(release_sandbox):
     assert result.returncode == 0, result.stdout + result.stderr
     assert not any(command[0] == "git-cliff" for command in commands)
     assert not _release_mutations(commands)
+
+
+def test_preview_describes_bifrost_publication_without_dispatching_it(release_sandbox):
+    result, commands = release_sandbox()
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Dispatch bifrost-middleware.yml against v1.2.3" in result.stdout
+    assert "finalize checksums.txt" in result.stdout
+    assert not any("bifrost-middleware.yml" in command for command in commands)
+    assert not any(
+        command[0] == "python3" and Path(command[1]).name == "release_bifrost.py"
+        for command in commands
+    )
+
+
+def test_execute_verifies_bifrost_before_announcement_and_merge_back(release_sandbox):
+    result, commands = release_sandbox("--execute")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    index = next(
+        index
+        for index, command in enumerate(commands)
+        if command[0] == "python3" and Path(command[1]).name == "release_bifrost.py"
+    )
+    invocation = commands[index]
+    assert _option_value(invocation, "--tag") == "v1.2.3"
+    assert _option_value(invocation, "--source-sha") == "release-tag-sha"
+    assert _option_value(invocation, "--confirm-version") == "1.2.3"
+    assert "--execute" in invocation
+    assert ["git", "push", "origin", "v1.2.3"] in commands[:index]
+    assert any("announce-release" in command for command in commands[index + 1 :])
+    assert ["git", "checkout", "main"] in commands[index + 1 :]
+
+
+def test_bifrost_verification_failure_stops_release_success_and_replay(release_sandbox):
+    result, commands = release_sandbox("--execute", bifrost_outcome="failure")
+
+    assert result.returncode == 1
+    assert "Release incomplete" in result.stderr
+    assert "targeted recovery" in result.stderr
+    assert "Retry only:" in result.stdout
+    assert not any("announce-release" in command for command in commands)
+    assert ["git", "checkout", "main"] not in commands
+    assert "Release Summary" not in result.stdout
+    assert (
+        json.loads(release_sandbox.state_file.read_text())["status"]
+        == "release_in_progress"
+    )
 
 
 def test_ci_failure_does_not_generate_changelog_before_gate(release_sandbox):

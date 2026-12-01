@@ -149,13 +149,32 @@ jobs:
           python -m pip install --upgrade pip
           pip install build twine
 
+      - name: Restore original release distributions on retry
+        id: restore-distributions
+        if: github.run_attempt > 1 && steps.target.outputs.create_release == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: release-python-distributions
+          path: dist
+
       - name: Build distribution packages
+        if: steps.restore-distributions.outcome != 'success'
         run: python -m build
 
       - name: Check distribution packages
         run: |
           twine check dist/*
           ls -la dist/
+
+      - name: Preserve original release distributions for failed-job retries
+        if: steps.target.outputs.create_release == 'true' && steps.restore-distributions.outcome != 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-python-distributions
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Download OpenShell middleware release assets
         if: steps.target.outputs.create_release == 'true'
@@ -181,6 +200,13 @@ jobs:
           sha256sum *.tar.gz *.whl > checksums.txt
           cat checksums.txt
 
+      - name: Record package and OpenShell source provenance
+        if: steps.target.outputs.create_release == 'true'
+        run: |
+          python3 scripts/release_bifrost.py package-provenance \
+            --tag "$GITHUB_REF_NAME" --source-sha "$GITHUB_SHA" \
+            --directory release-assets
+
       - name: Extract release notes from CHANGELOG
         if: steps.target.outputs.create_release == 'true'
         id: extract-release-notes
@@ -199,14 +225,9 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.target.outputs.create_release == 'true'
-        uses: softprops/action-gh-release@v3
-        with:
-          body_path: release-notes.md
-          draft: false
-          prerelease: false
-          files: |
-            release-assets/*.tar.gz
-            release-assets/*.whl
-            release-assets/checksums.txt
+        run: |
+          python3 scripts/release_bifrost.py publish-package \
+            --tag "$GITHUB_REF_NAME" --source-sha "$GITHUB_SHA" \
+            --directory release-assets
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
