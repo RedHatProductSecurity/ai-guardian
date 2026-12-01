@@ -38,11 +38,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_ref }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Verify exact build source
         run: |
+          set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # Authorize source history before checking it out or executing it.
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            test "$SOURCE_SHA" = "$GITHUB_SHA"
+          else
+            git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main
+          fi
+          git checkout --detach "$SOURCE_SHA"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Restore exact-source archive on retry
         id: restore
@@ -54,8 +62,7 @@ jobs:
           NAMES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.expired == false) | .name')
           while IFS= read -r name; do
             if [[ "$name" == "$ARTIFACT_NAME" ]]; then
-              gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir dist
-              echo "restored=true" >> "$GITHUB_OUTPUT"
+               echo "restored=true" >> "$GITHUB_OUTPUT"
               break
             fi
           done <<< "$NAMES"
@@ -110,6 +117,11 @@ jobs:
           tar -C dist -czf "dist/${ASSET}.tar.gz" "$ASSET"
           rm -rf "dist/${ASSET}"
           tar -tzf "dist/${ASSET}.tar.gz"
+      - name: Download original archive after code execution
+        if: steps.restore.outputs.restored == 'true'
+        env:
+          ARTIFACT_NAME: openshell-middleware-${{ inputs.source_ref }}-${{ inputs.archive_version || 'source' }}-${{ inputs.target }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir dist
       - name: Upload release asset
         if: steps.restore.outputs.restored != 'true'
         uses: actions/upload-artifact@v7

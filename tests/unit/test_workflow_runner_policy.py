@@ -232,12 +232,15 @@ def test_publish_keeps_middleware_archives_out_of_pypi_packages():
         == "Preserve original release distributions for failed-job retries"
     )
     assert restore["env"]["ARTIFACT_NAME"] == saved["with"]["name"]
-    assert "--dir dist" in restore["run"]
+    download = next(step for step in steps if "gh run download" in step.get("run", ""))
+    assert "gh run download" not in restore["run"]
+    assert "--dir dist" in download["run"]
     assert saved["with"]["path"] == "dist/"
     build = next(
         step for step in steps if step.get("name") == "Build distribution packages"
     )
     assert build["if"] == "steps.restore-distributions.outputs.restored != 'true'"
+    assert steps.index(build) < steps.index(download)
 
 
 @pytest.mark.skipif(

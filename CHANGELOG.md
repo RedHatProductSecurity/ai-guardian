@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   targets, package metadata, complete checksums and source-bound provenance before
   create-only prerelease publication or reuse. Keep RC-qualified native assets
   and provenance immutable when promoting to stable.
+  Authorize main-history or exact stable-tag sources inside Python/OpenShell
+  builders before checkout, and restore retry artifacts only after source-code
+  execution to isolate the default-branch cache trust boundary.
 - **Stable release from a nightly RC (#2934):** Add `release.sh --rc NAME` with
   verified source/provenance selection, metadata-only stable preparation and
   retry-safe promotion of the original GitHub release ID. Preserve the original

@@ -438,7 +438,17 @@ def test_full_candidate_build_graph_is_read_only_and_exact_sha():
                 if step.get("uses", "").startswith("actions/checkout@"):
                     settings = step["with"]
                     if "repository" not in settings:
-                        assert settings["ref"] == "${{ inputs.source_ref }}"
+                        if name == "build-bifrost":
+                            assert settings["ref"] == "${{ inputs.source_ref }}"
+                        else:
+                            assert "ref" not in settings
+                            assert settings["persist-credentials"] is False
+                            guard = next(
+                                s
+                                for s in definition["steps"]
+                                if s.get("name") == "Verify exact build source"
+                            )
+                            assert 'git checkout --detach "$SOURCE_SHA"' in guard["run"]
                 text = step.get("run", "")
                 assert "release_bifrost.py" not in text
                 assert "gh release" not in text
@@ -644,9 +654,22 @@ fi
         capture_output=True,
         text=True,
     )
+    if filename != "bifrost-build.yml" and mode in {"found", "download-failed"}:
+        assert result.returncode == 0, result.stderr
+        assert not capture.exists()
+        download = next(s for s in steps if "gh run download" in s.get("run", ""))
+        result = subprocess.run(
+            ["bash", "-e", "-c", download["run"]],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
     assert (result.returncode == 0) is accepted, result.stderr
-    assert output.exists() is restored
-    if restored:
+    assert output.exists() is (
+        restored or (filename != "bifrost-build.yml" and mode == "download-failed")
+    )
+    if output.exists():
         assert output.read_text() == "restored=true\n"
     if mode in {"found", "download-failed"}:
         assert (
@@ -655,6 +678,107 @@ fi
         )
     else:
         assert not capture.exists()
+
+
+@pytest.mark.parametrize(
+    "filename", ["python-distributions-build.yml", "openshell-build.yml"]
+)
+def test_builders_authorize_source_before_execution_and_download_only_afterward(
+    filename,
+):
+    steps = _workflow(ROOT / ".github/workflows" / filename)["jobs"]["build"]["steps"]
+    checkout = next(
+        s for s in steps if s.get("uses", "").startswith("actions/checkout@")
+    )
+    guard = next(s for s in steps if s.get("name") == "Verify exact build source")
+    assert "ref" not in checkout["with"]
+    assert checkout["with"]["fetch-depth"] == 0
+    assert checkout["with"]["persist-credentials"] is False
+    assert steps.index(checkout) < steps.index(guard)
+    assert guard["run"].index("git merge-base --is-ancestor") < guard["run"].index(
+        "git checkout --detach"
+    )
+    download = next(s for s in steps if "gh run download" in s.get("run", ""))
+    for step in steps:
+        script = step.get("run", "")
+        if any(
+            command in script
+            for command in (
+                "python3 scripts/",
+                "python -m build",
+                "cargo test",
+                "cargo build",
+                "pip install",
+            )
+        ):
+            assert steps.index(guard) < steps.index(step) < steps.index(download)
+    assert "restored == 'true'" in download["if"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Builder source guard uses Bash")
+@pytest.mark.parametrize(
+    "filename", ["python-distributions-build.yml", "openshell-build.yml"]
+)
+@pytest.mark.parametrize(
+    "case", ["main", "unmerged", "stable", "wrong-tag-source", "malformed", "unknown"]
+)
+def test_builder_source_guard_rejects_untrusted_history_before_checkout(
+    tmp_path, filename, case
+):
+    def git(*args):
+        return subprocess.run(
+            ["git", *args],
+            cwd=tmp_path,
+            env=os.environ
+            | {
+                "GIT_AUTHOR_NAME": "Fixture",
+                "GIT_AUTHOR_EMAIL": "fixture@example.com",
+                "GIT_COMMITTER_NAME": "Fixture",
+                "GIT_COMMITTER_EMAIL": "fixture@example.com",
+            },
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    git("init", "--initial-branch=main")
+    (tmp_path / "source").write_text("trusted main")
+    git("add", "source")
+    git("commit", "-m", "trusted main")
+    main = git("rev-parse", "HEAD")
+    git("update-ref", "refs/remotes/origin/main", main)
+    git("checkout", "-b", "unmerged")
+    (tmp_path / "source").write_text("untrusted branch")
+    git("commit", "-am", "unmerged source")
+    unmerged = git("rev-parse", "HEAD")
+    ref = (
+        "refs/tags/v1.24.0"
+        if case in {"stable", "wrong-tag-source"}
+        else "refs/heads/main"
+    )
+    initial = unmerged if ref.startswith("refs/tags/") else main
+    git("checkout", "--detach", initial)
+    selected = {
+        "main": main,
+        "unmerged": unmerged,
+        "stable": unmerged,
+        "wrong-tag-source": main,
+        "malformed": "main",
+        "unknown": "0" * 40,
+    }[case]
+    steps = _workflow(ROOT / ".github/workflows" / filename)["jobs"]["build"]["steps"]
+    guard = next(s for s in steps if s.get("name") == "Verify exact build source")
+    result = subprocess.run(
+        ["bash", "-e", "-c", guard["run"]],
+        cwd=tmp_path,
+        env=os.environ
+        | {"SOURCE_SHA": selected, "GITHUB_REF": ref, "GITHUB_SHA": initial},
+        capture_output=True,
+        text=True,
+    )
+    accepted = case in {"main", "stable"}
+    assert (result.returncode == 0) is accepted, result.stderr
+    assert git("rev-parse", "HEAD") == (selected if accepted else initial)
 
 
 @pytest.mark.skipif(
