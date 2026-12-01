@@ -401,10 +401,10 @@ if [ "$INSTALL_MODE" = "uv" ]; then
     if ! command -v ai-guardian >/dev/null 2>&1; then
         AG_CMD="$HOME/.local/bin/ai-guardian"
     fi
-    AG_VERSION=$("$AG_CMD" --version 2>&1 | awk '{print $NF}')
+    AG_VERSION=$("$AG_CMD" --version 2>&1 | awk 'NR == 1 {print $NF}')
 else
     AG_CMD="$PYTHON -m ai_guardian"
-    AG_VERSION=$($AG_CMD --version 2>&1 | awk '{print $NF}')
+    AG_VERSION=$($AG_CMD --version 2>&1 | awk 'NR == 1 {print $NF}')
 fi
 ok "ai-guardian $AG_VERSION installed ($INSTALL_DESC)"
 

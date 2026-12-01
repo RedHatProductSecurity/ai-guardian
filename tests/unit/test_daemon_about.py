@@ -2,10 +2,23 @@
 
 from unittest import mock
 
+import pytest
+
 from ai_guardian.daemon.about import get_about_info, format_about_text, PROJECT_URL
 
 
 class TestGetAboutInfo:
+    def test_includes_optional_development_metadata(self):
+        source = {
+            "source_owner": "example-org",
+            "source_branch": "feature/build-info",
+            "source_commit": "0123456789ab",
+            "wheel_filename": "ai_guardian-1.24.0.dev0-py3-none-any.whl",
+        }
+        with mock.patch("ai_guardian.daemon.about.get_build_info", return_value=source):
+            info = get_about_info()
+        assert {key: info[key] for key in source} == source
+
     def test_returns_dict_with_required_keys(self):
         info = get_about_info()
         assert isinstance(info, dict)
@@ -107,6 +120,57 @@ class TestGetAboutInfo:
 
 
 class TestFormatAboutText:
+    @pytest.mark.parametrize(
+        "version", ["1.24.0-dev", "1.24.0.dev0+nightly.0123456789ab"]
+    )
+    def test_development_source_and_wheel_have_separate_lines(self, version):
+        text = format_about_text(
+            {
+                "version": version,
+                "source_owner": "example-org",
+                "source_branch": "feature/build-info",
+                "source_commit": "0123456789ab",
+                "wheel_filename": "ai_guardian-1.24.0.dev0-py3-none-any.whl",
+            }
+        )
+        assert text.splitlines()[:5] == [
+            f"AI Guardian v{version}",
+            "Source owner: example-org",
+            "Source branch: feature/build-info",
+            "Source commit: 0123456789ab",
+            "Wheel: ai_guardian-1.24.0.dev0-py3-none-any.whl",
+        ]
+
+    @pytest.mark.parametrize("version", ["1.24.0", "1.24.0rc1", "1.24.0+dev", None])
+    def test_release_ignores_even_stale_remote_metadata(self, version):
+        original = {"version": version}
+        with_stale_fields = {
+            **original,
+            "source_owner": "example-org",
+            "source_branch": "feature/build-info",
+            "source_commit": "0123456789ab",
+            "wheel_filename": "ai_guardian-1.24.0.dev0-py3-none-any.whl",
+        }
+        assert format_about_text(with_stale_fields) == format_about_text(original)
+
+    def test_older_dev_daemon_has_no_placeholder_or_local_metadata(self):
+        text = format_about_text({"version": "1.20.0-dev"})
+        assert "Source" not in text
+        assert "Wheel:" not in text
+
+    def test_remote_metadata_is_sanitized(self):
+        text = format_about_text(
+            {
+                "version": "1.24.0-dev",
+                "source_branch": "feature\nextra-line",
+                "wheel_filename": "/private/build/ai_guardian-1.24.0.dev0-py3-none-any.whl",
+            }
+        )
+        assert "extra-line" not in text
+        assert "/private/build" not in text
+        assert "Source branch:" not in text
+        assert "Wheel:" not in text
+
     def test_author_and_profile_are_shown_even_for_older_daemon_responses(self):
         text = format_about_text({"version": "1.20.0"})
         assert "Author: Dominique Vernier (ITDoVe)" in text.splitlines()

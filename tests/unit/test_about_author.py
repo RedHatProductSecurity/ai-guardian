@@ -6,7 +6,7 @@ import sys
 from contextlib import redirect_stdout
 from io import StringIO
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -21,8 +21,10 @@ LINKS = (("(ITDoVe)", PROFILE_URL),)
 def native_about(monkeypatch):
     """Build the real dialog against inert widgets, including queued WM callbacks."""
     root = Mock()
-    ttk = SimpleNamespace(Frame=Mock(), Label=Mock(), Button=Mock())
-    tk = SimpleNamespace(Tk=Mock(return_value=root), ttk=ttk, TclError=RuntimeError)
+    ttk = SimpleNamespace(Frame=Mock(), Label=Mock(), Button=Mock(), Scrollbar=Mock())
+    tk = SimpleNamespace(
+        Tk=Mock(return_value=root), Canvas=Mock(), ttk=ttk, TclError=RuntimeError
+    )
     monkeypatch.setitem(sys.modules, "tkinter", tk)
     monkeypatch.setitem(sys.modules, "tkinter.ttk", ttk)
     monkeypatch.setattr("ai_guardian.ui.display._ensure_tcl_library", lambda: None)
@@ -222,8 +224,10 @@ def test_author_profile_opens_only_on_click_or_keyboard_activation(monkeypatch, 
         labels.append((kwargs["text"], widget))
         return widget
 
-    ttk = SimpleNamespace(Frame=Mock(), Label=label, Button=Mock())
-    tk = SimpleNamespace(Tk=Mock(return_value=root), ttk=ttk, TclError=RuntimeError)
+    ttk = SimpleNamespace(Frame=Mock(), Label=label, Button=Mock(), Scrollbar=Mock())
+    tk = SimpleNamespace(
+        Tk=Mock(return_value=root), Canvas=Mock(), ttk=ttk, TclError=RuntimeError
+    )
     monkeypatch.setitem(sys.modules, "tkinter", tk)
     monkeypatch.setitem(sys.modules, "tkinter.ttk", ttk)
     monkeypatch.setattr("ai_guardian.ui.display._ensure_tcl_library", lambda: None)
@@ -244,7 +248,9 @@ def test_author_profile_opens_only_on_click_or_keyboard_activation(monkeypatch, 
     browser.assert_called_once_with(PROFILE_URL)
     for text, widget in labels:
         if text != AUTHOR_LINE:
-            widget.bind.assert_not_called()
+            assert [call.args[0] for call in widget.bind.call_args_list] == [
+                "<Configure>"
+            ]
 
 
 def test_about_maps_finished_layout_before_requesting_focus_and_modal_grab(
@@ -338,3 +344,66 @@ def test_about_startup_tolerates_a_window_closed_during_a_focus_request(native_a
     root.after_idle.call_args.args[0]()
     root.after.call_args.args[1]()
     root.mainloop.assert_called_once()
+
+
+def test_long_build_identifiers_wrap_in_a_scrollable_body_with_reserved_ok(monkeypatch):
+    root, body, footer = Mock(), Mock(), Mock()
+    widgets = []
+
+    def label(parent, **options):
+        widget = Mock()
+        widgets.append((parent, options["text"], widget))
+        return widget
+
+    button = Mock()
+    ttk = SimpleNamespace(Label=label, Button=button)
+    tk = SimpleNamespace(Tk=Mock(return_value=root), ttk=ttk, TclError=RuntimeError)
+    monkeypatch.setitem(sys.modules, "tkinter", tk)
+    monkeypatch.setitem(sys.modules, "tkinter.ttk", ttk)
+    monkeypatch.setattr("ai_guardian.ui.display._ensure_tcl_library", lambda: None)
+    monkeypatch.setattr(dialog_placement, "_place_window_on_screen", Mock())
+    viewport = Mock(return_value=(body, footer))
+    monkeypatch.setattr(dialog_placement, "tk_scrollable_content", viewport)
+    wheel_line = "Wheel: ai_guardian-1.24.0.dev0+nightly.0123456789ab-py3-none-any.whl"
+    message = "Source branch: feature/" + "long-branch-" * 12 + "\n" + wheel_line
+
+    dialog_placement._show_tkinter_message("About", message, links=LINKS)
+
+    viewport.assert_called_once_with(root, fit_width=True)
+    assert [text for _parent, text, _widget in widgets] == message.splitlines()
+    for row, (parent, _text, widget) in enumerate(widgets):
+        assert parent is body
+        widget.grid.assert_called_with(row=row, column=0, sticky="ew")
+        wrap = next(
+            call.args[1]
+            for call in widget.bind.call_args_list
+            if call.args[0] == "<Configure>"
+        )
+        wrap(SimpleNamespace(width=240))
+        widget.configure.assert_called_with(wraplength=232)
+    assert button.call_args.args[0] is footer
+    assert button.call_args.kwargs["text"] == "OK"
+
+
+def test_browser_about_wraps_long_wheel_names_without_losing_links(monkeypatch):
+    nicegui = pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
+    ui = MagicMock()
+    pages = []
+    ui.page.side_effect = (
+        lambda _route: lambda callback: pages.append(callback) or callback
+    )
+    monkeypatch.setattr(nicegui, "ui", ui)
+    monkeypatch.setattr("ai_guardian.ui.modal.run_nicegui_modal", Mock())
+    wheel_line = "Wheel: ai_guardian-1.24.0.dev0+nightly.0123456789ab-py3-none-any.whl"
+
+    assert dialog_placement._show_nicegui_message(
+        "About", f"{AUTHOR_LINE}\n{wheel_line}", links=LINKS
+    )
+    pages[0]()
+
+    ui.label.assert_any_call(wheel_line)
+    assert any(
+        "break-all" in call.args[0]
+        for call in ui.label.return_value.classes.call_args_list
+    )
+    ui.link.assert_called_once_with("(ITDoVe)", PROFILE_URL, new_tab=True)

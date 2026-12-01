@@ -101,6 +101,64 @@ Run the same check locally:
 uv run --extra dev mypy src/ai_guardian/ src/ai_guardian_hook_runtime.py
 ```
 
+### Development build identity
+
+Development versions (`1.24.0-dev`, `1.24.0.dev1`, or development versions with a
+local suffix) show available build identifiers after the unchanged first line:
+
+```text
+ai-guardian 1.24.0-dev
+Source owner: example-org
+Source branch: feature/build-info
+Source commit: 0123456789ab
+Wheel: ai_guardian-1.24.0.dev0-py3-none-any.whl
+```
+
+The tray About modal uses the same separate lines. Its menu label remains compact.
+Web Console About includes the same local build details. Long identifiers wrap;
+the tray's Tk message body scrolls independently of its OK button.
+Stable versions, stable versions with a local suffix, and alpha/beta/RC versions
+without a development suffix show **no source or wheel details**, even if stale
+metadata is present. Scripts should consume only the first `--version` line.
+
+The Hatch build hook records metadata in
+`*.dist-info/extra_metadata/build-info.json`. Its `version` is the distribution's
+metadata version; optional string fields are `source_owner`, `source_branch`,
+`source_commit` (up to 12 hexadecimal characters), and `wheel_filename` (basename
+only). `/api/about` includes these same optional fields for development versions.
+Formatters tolerate older responses without them and never substitute the tray's
+local provenance for a remote daemon's missing fields.
+
+Source identifiers come from the build root's own Git checkout, including
+worktrees, not the runtime working directory. No Git or network access is needed
+at runtime. Only a hosted `origin` URL's owner is retained; its hostname,
+credentials, full URL, and local filesystem paths are not included. An unknown
+owner, detached branch, missing Git executable, or missing metadata is omitted.
+Source archives retain frozen source identifiers for wheel rebuilds without Git;
+an unrelated enclosing checkout is ignored. JSON output has stable key ordering
+and no build timestamp or machine-specific path.
+
+For detached CI checkouts or builds from exported trees, these **build-time**
+environment variables provide explicit source context:
+
+| Variable | Value |
+|---|---|
+| `AI_GUARDIAN_BUILD_OWNER` | Repository owner, such as `example-org` |
+| `AI_GUARDIAN_BUILD_BRANCH` | Branch, such as `feature/build-info` |
+| `AI_GUARDIAN_BUILD_COMMIT` | Hexadecimal commit ID, shortened for display |
+
+Overrides and archived identifiers are validated before inclusion. Invalid values
+are omitted, not echoed. Changing these variables at runtime does not change the
+installed build identity. This information is descriptive, not a signed provenance
+or source-authenticity guarantee.
+
+Standard wheel builds record their exact generated filename, including normalized
+version and compatibility tags. Editable installs record source identifiers but
+omit the wheel filename. Older/non-wheel installs may have no metadata at all.
+An installer-renamed archive is still identified by its original build filename;
+no download URL or installation path is displayed. Runtime loading verifies that
+metadata belongs to the imported installation, not another checkout on the machine.
+
 ### Keep Your Fork in Sync
 
 ```bash
