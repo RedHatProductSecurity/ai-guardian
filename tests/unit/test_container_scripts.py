@@ -402,6 +402,16 @@ class TestContainerLaunchers:
             in normal_image
         )
 
+    def test_container_downloads_retry_transient_release_asset_failures(self):
+        for dockerfile_path in (DOCKERFILE, OPENSHELL_DOCKERFILE):
+            dockerfile = dockerfile_path.read_text(encoding="utf-8")
+            assert "--retry 5 --retry-all-errors --retry-delay 2" in dockerfile
+            assert "--retry 3" not in dockerfile
+
+        normal_image = DOCKERFILE.read_text(encoding="utf-8")
+        assert "glab_${GLAB_VERSION}_linux_${ARCH}.tar.gz" in normal_image
+        assert normal_image.count("--retry-all-errors") >= 5
+
     def test_openshell_cli_health_workflow_is_scheduled_and_quay_only(self):
         workflow = CLI_VERSION_WORKFLOW.read_text(encoding="utf-8")
 

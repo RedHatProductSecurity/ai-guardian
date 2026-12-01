@@ -142,6 +142,8 @@ class ScannerInstaller:
     # New scanners must not be installed if upstream integrity metadata is
     # unavailable. Existing scanner behavior is retained for compatibility.
     CHECKSUM_REQUIRED = {"secretlint", "gitguardian"}
+    CHECKSUM_VERIFY_ATTEMPTS = 3
+    CHECKSUM_RETRY_DELAY_SECONDS = 2
 
     def __init__(self, install_dir: Optional[Path] = None):
         """
@@ -682,6 +684,50 @@ class ScannerInstaller:
                 )
         zip_ref.extractall(extract_dir)
 
+    def _download_and_verify_asset(
+        self,
+        download_url: str,
+        scanner_name: str,
+        version: str,
+        repo: str,
+        filename: str,
+        archive_path: Path,
+    ) -> Optional[str]:
+        """Download an asset and retry mismatched asset/checksum pairs."""
+        for attempt in range(1, self.CHECKSUM_VERIFY_ATTEMPTS + 1):
+            response = self._download_with_retry(download_url, timeout=60)
+            archive_path.write_bytes(response.content)
+            logger.info(f"Downloaded {archive_path.stat().st_size} bytes")
+
+            checksums_content = self._download_checksums(
+                scanner_name, version, repo, filename
+            )
+            if not checksums_content:
+                return None
+
+            try:
+                self._verify_checksum(archive_path, checksums_content, filename)
+            except RuntimeError:
+                if attempt >= self.CHECKSUM_VERIFY_ATTEMPTS:
+                    raise
+
+                wait = attempt * self.CHECKSUM_RETRY_DELAY_SECONDS
+                logger.warning(
+                    "Checksum verification attempt %d/%d failed for %s; "
+                    "re-downloading the asset and checksum file in %ss",
+                    attempt,
+                    self.CHECKSUM_VERIFY_ATTEMPTS,
+                    filename,
+                    wait,
+                )
+                time.sleep(wait)
+                continue
+
+            logger.info(f"✓ Checksum verification passed for {filename}")
+            return checksums_content
+
+        raise RuntimeError(f"Unable to verify downloaded asset: {filename}")
+
     def install_from_download(
         self, scanner_name: str, version: Optional[str] = None
     ) -> Path:
@@ -805,19 +851,15 @@ class ScannerInstaller:
             archive_path = temp_path / filename
 
             try:
-                response = self._download_with_retry(download_url, timeout=60)
-
-                with open(archive_path, "wb") as f:
-                    f.write(response.content)
-
-                logger.info(f"Downloaded {archive_path.stat().st_size} bytes")
-
-                # Download and verify checksums
-                checksums_content = self._download_checksums(
-                    scanner_name, version, repo, filename
+                checksums_content = self._download_and_verify_asset(
+                    download_url,
+                    scanner_name,
+                    version,
+                    repo,
+                    filename,
+                    archive_path,
                 )
                 if checksums_content:
-                    self._verify_checksum(archive_path, checksums_content, filename)
                     print(
                         f"✓ Checksum verification passed for {scanner_name} {version}"
                     )

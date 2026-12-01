@@ -55,7 +55,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # uv — pinned Python package manager used for the isolated AI Guardian runtime.
-RUN curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" \
+RUN curl -LsSf --retry 5 --retry-all-errors --retry-delay 2 \
+    "https://astral.sh/uv/${UV_VERSION}/install.sh" \
     | env INSTALLER_NO_MODIFY_PATH=1 UV_INSTALL_DIR=/usr/local/bin sh \
     && uv --version \
     && uv venv /sandbox/.venv --python /usr/bin/python3 \
@@ -91,7 +92,7 @@ RUN set -eux; \
         OPENCODE_ARCH=x64-baseline; \
     fi; \
     archive="/tmp/opencode-linux-${OPENCODE_ARCH}.tar.gz"; \
-    curl -fsSL --retry 3 -o "$archive" \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "$archive" \
         "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-linux-${OPENCODE_ARCH}.tar.gz"; \
     mkdir -p /opt/opencode/.opencode/bin; \
     tar -xzf "$archive" -C /opt/opencode/.opencode/bin; \
