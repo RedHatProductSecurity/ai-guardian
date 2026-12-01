@@ -1,6 +1,6 @@
 # Real-agent CLI coverage ledger
 
-Reviewed **2026-11-20** for [#2673](https://github.com/RedHatProductSecurity/ai-guardian/issues/2673).
+Historical review baseline: **2026-11-20** for [#2673](https://github.com/RedHatProductSecurity/ai-guardian/issues/2673).
 This inventory includes **Goose** and **Kilo Code CLI**. Kilo's required
 full-matrix smoke-only lane passed historically alongside Goose's separate
 pre-tool lane; exact-SHA requalification for the current candidate is pending.
@@ -63,7 +63,7 @@ active; a leak cannot become the next case's baseline. The inert SSRF/config
 commands print strings and write only a fixed execution witness, without reading
 credentials or contacting those destinations.
 
-All eight records below distinguish **reviewed upstream versions** from **tested
+The records below distinguish **reviewed upstream versions** from **tested
 native versions**. No new native executions were run locally in this documentation
 update; project policy reserves real containers/integration scenarios for CI. The
 Kilo CI run, commit, image digest, exact CLI version and platform are recorded
@@ -81,7 +81,8 @@ below. Unit tests and generated setup files alone are not runtime proof.
   identity/version evidence using the local mock provider.
 - **Next action / priority:** keep the exact package pin, license review, and
   credential-free evidence current when upgrading OMP.
-- **Blocker:** none.
+- **Qualification boundary:** exact-SHA native requalification remains pending;
+  the configured smoke-only lane does not qualify product container/OpenShell runtimes.
 
 ## copilot
 
@@ -329,7 +330,9 @@ separate explicit installation consent.
 ## MCP version smoke
 
 The credential-free CLI smoke separately calls AI Guardian's native
-`get_version` MCP tool for Claude, Codex, Gemini, OpenCode, Pi, and Grok. It
+`get_version` MCP tool for Claude, Codex, Gemini, OpenCode, Kilo, Pi, OMP, and Grok,
+as listed in `MCP_VERSION_SMOKE_CLIS` in
+[`scripts/agent_cli_test.py`](../scripts/agent_cli_test.py). It
 requires an issued call, a correlated tool result, and the exact installed
 package version at the local mock provider; a final-answer claim alone is not
 evidence. This capability check does not expand Grok's pre-tool-only security
@@ -347,6 +350,11 @@ forward correlated tool results use provider evidence. Goose intentionally uses
 `--no-mcp`, so its runner reports the MCP version check as **UNSUPPORTED**, never
 as a pass. Other clients without a credential-free smoke lane remain explicitly
 blocked in the coverage ledger.
+
+Listing OMP or Kilo here records an implemented smoke path, not a passing run
+for the current candidate. OMP exact-SHA native requalification is pending;
+Kilo's 7.8.27 pass above is explicitly historical. Neither smoke-only lane
+establishes product container/OpenShell qualification.
 
 ## Runtime and diagnostics boundaries
 

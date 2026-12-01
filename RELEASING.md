@@ -8,11 +8,14 @@ The fastest way to create a release — no AI agent required:
 
 ```bash
 scripts/release.sh minor                  # preview only (default)
-scripts/release.sh --execute minor        # create a minor release
-scripts/release.sh --execute patch        # create a patch release
-scripts/release.sh --execute major        # create a major release
-scripts/release.sh --execute --resume patch # resume this attempt's required CI
+scripts/release.sh --execute --confirm-version X.Y.Z minor
+scripts/release.sh --execute --confirm-version X.Y.Z patch
+scripts/release.sh --execute --confirm-version X.Y.Z major
+scripts/release.sh --execute --confirm-version X.Y.Z --resume patch
 ```
+
+Replace `X.Y.Z` with the exact target reported by the preview. Execution,
+including `--resume` in execute mode, requires this explicit version confirmation.
 
 The script automates prerequisite validation, Release Readiness and standard CI,
 interactive Cursor verification, release preparation, TestPyPI, production
@@ -45,7 +48,8 @@ request without weakening release coverage. The preview requires authenticated
 Actions runs; this is its intentional external side effect. It does not edit
 release files or create branches, commits, tags, pushes, or publications. A
 preview is not evidence of passing gates unless its matching run results succeed.
-Only then run `scripts/release.sh --execute minor`. Complete all six Cursor events
+Only then run `scripts/release.sh --execute --confirm-version X.Y.Z minor`.
+Complete all six Cursor events
 when prompted, and verify TestPyPI and the reviewed release notes before approving
 production.
 
@@ -58,11 +62,18 @@ that exact SHA for every job. The workflow calls Release Readiness against the
 immutable revision, including the blocking multi-architecture container gate, and
 publishes a prerelease only when the readiness workflow succeeds.
 
-Each RC includes `rc-provenance.json` with the source SHA and Release Readiness
-run ID(s). Promotion checks out and verifies that SHA immediately before building
+Each RC includes `rc-provenance.json` with the source SHA, the nightly workflow
+run ID/attempt containing Release Readiness, and the wheel's SHA-256. Promotion
+checks out and verifies that SHA immediately before building
 and passes it as the release tag target, so later commits cannot silently replace
 the tested source. Main pushes build wheels for CI artifacts only; they do not
 publish RC releases outside this gate.
+
+Promotion is create-only. A retry reuses an existing candidate only after
+verifying its tag's full source SHA, published prerelease state, complete asset
+set, successful recorded workflow attempt, and wheel hash. Partial, mismatched,
+or unverifiable candidates stop promotion; retries do not overwrite assets or
+repair an incomplete release automatically.
 
 If readiness fails, is cancelled, or cannot complete, no RC is published. The
 workflow creates or updates one open `nightly-rc-failure` issue with the failing
@@ -72,7 +83,7 @@ manually; a successful rerun performs the gated promotion.
 
 If the script exits while required CI is still running, resume only that exact
 attempt with `--resume` and the same release type, mode, branch, and source commit
-(for example, `scripts/release.sh --execute --resume patch`). The attempt record is
+(for example, `scripts/release.sh --execute --confirm-version X.Y.Z --resume patch`). The attempt record is
 stored in the repository's Git metadata, outside the worktree. Resume revalidates
 the unique attempt ID, branch, commit, event, workflow and inputs for each run; it
 waits on active runs, reuses successful runs, and dispatches only workflows proven
@@ -94,13 +105,15 @@ to the intended source/tag commit, check its final conclusion, and independently
 verify every deliverable in the [release checklist](#release-checklist). Keep
 the release issue open until that evidence and the post-release checks exist.
 
-**Requirements**: `gh` CLI (authenticated), `python3`, `git`, `sed`, `curl`, `git-cliff` (`brew install git-cliff`).
+**Requirements**: `gh` CLI (authenticated), `python3`, `git`, `sed`, `curl`, `jq`, `git-cliff` (`brew install git-cliff`). Execution also requires `RTD_API_TOKEN` as described below.
 
 ### Real-agent hook smoke test
 
 Release Readiness also invokes the bundled Codex, Gemini, OpenCode, and Pi CLIs in
 fresh, strict-derived smoke sandboxes using the current wheel. Grok and Goose have
-explicit **pre-tool-only** subsets described below. The [all-CLI coverage
+explicit **pre-tool-only** subsets described below. Kilo and OMP have separate
+pinned smoke-only image lanes; these do not qualify either client for the
+published container or OpenShell runtime. The [all-CLI coverage
 ledger](docs/REAL_AGENT_CLI_COVERAGE.md) records every supported host CLI, exact
 audited versions, CI lanes and actionable exclusions; `scripts/agent-cli-test
 --coverage` prints the inventory without running or qualifying an agent.
@@ -112,7 +125,7 @@ tool-call probes must be blocked by the normal client hooks, and clean prompts
 and tool output must be allowed. Runtime egress is blocked before any client/model
 request, and the runner removes host provider credentials before sandbox creation.
 These checks do not contact a model provider or incur inference
-charges. Full-profile invocations run the ten common cases below; Claude/OpenCode
+charges. Full-profile invocations run the ten common cases below; Claude/OpenCode/Kilo
 also run their four applicable native Write HTTP-credential cases. Partial profiles
 must not be reported as full prompt/output protection.
 
@@ -587,10 +600,7 @@ Currently authorized to create release tags:
 **Maintainers only** can create test tags for TestPyPI validation:
 
 ```bash
-# Use the /release skill
-/release test
-
-# Or manually
+# From the reviewed release commit; the tag selects TestPyPI, not a new package version
 git tag -a v1.2.0-test1 -m "Test release"
 git push origin v1.2.0-test1
 ```
@@ -604,12 +614,14 @@ It previews by default; `--execute` is required to mutate or publish:
 
 ```bash
 scripts/release.sh minor                 # Preview a minor release
-scripts/release.sh --execute minor       # Create a minor version release
-scripts/release.sh --execute patch       # Create a patch version release
-scripts/release.sh --execute major       # Create a major version release
+scripts/release.sh --execute --confirm-version X.Y.Z minor
+scripts/release.sh --execute --confirm-version X.Y.Z patch
+scripts/release.sh --execute --confirm-version X.Y.Z major
 ```
 
-The `/release` skill is also available for AI-assisted releases via Claude Code.
+Use the exact previewed target in place of `X.Y.Z`. Release automation lives in
+`scripts/`; the former Claude Code `/release` skill was removed. Agent-local
+skill copies do not authorize release mutations or publication.
 
 The automated script also runs `scripts/sync_release_versions.py` so the root
 README's **latest release** documentation link points to `/en/vX.Y.Z/` and the
@@ -706,7 +718,10 @@ main (v1.1.0-dev)
 
 ### Cursor Hook Compatibility Verification
 
-Before creating the release branch, verify that Cursor still supports hooks via `~/.cursor/hooks.json`. The `/release` skill automates this check as a mandatory gate.
+Before creating the release branch, verify that Cursor still supports hooks via
+`~/.cursor/hooks.json`. `scripts/release.sh` runs setup, prompts for the manual
+test, analyzes all six events, and cleans up. Record the evidence in the release
+issue; a script invocation alone is not compatibility evidence.
 
 If running manually:
 1. Run: `python scripts/release_helper.py cursor-verify-setup`
@@ -786,8 +801,9 @@ section. Preserve a fresh `## [Unreleased]` section and update comparison links:
 [1.0.0]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.0.0
 ```
 
-**Before committing or tagging**, change the release-branch README installer
-URLs from `main` to the exact production tag. Synchronize the README's
+**Before committing or tagging**, review the release-branch README. The current
+Quick Start uses `uv tool install`; if an older stable branch still embeds raw
+installer URLs, pin those URLs to the exact production tag. Synchronize the README's
 latest-release documentation link and active stable container references with
 `python3 scripts/sync_release_versions.py --stable-version 1.0.0`; its separate
 `/en/latest/` link continues to track `main`. After all source documentation
@@ -897,14 +913,17 @@ Do not delete/repoint a published production tag or replace an uploaded PyPI
 version. A partially published release needs an explicit maintainer recovery
 decision and may require a new patch version.
 
-#### 8. Update Install URLs in README.md
+#### 8. Verify README Installation Guidance
 
-The `README.md` contains `curl` install commands that reference a specific git ref for `install.sh` and `install.ps1`. These URLs must point to the correct ref depending on the branch:
+The current README installs with `uv tool install ai-guardian`, not raw-script
+URLs. Do not add installer URLs merely to satisfy an older checklist. On stable
+branches that still contain `curl`/PowerShell installer URLs, preserve the
+branch-specific convention:
 
 - **Release branches** (`release-X.Y`): URLs point to the **release tag** (e.g., `v1.11.1`) so users install the exact released version
-- **Main branch**: URLs point to **`main`** since there is no PyPI release for the dev version — developers browsing main get the latest install script
+- **Main branch**: legacy URLs point to **`main`** for the latest install script; Early Bird development packages are a separate opt-in channel
 
-**On the release branch:** verify that step 3 pinned installer URLs **before the
+**On an older release branch with installer URLs:** verify that step 3 pinned them **before the
 tag was created**. PyPI uses the README snapshot in that tag; changing URLs
 after publication cannot repair the uploaded package.
 
@@ -913,13 +932,13 @@ after publication cannot repair the uploaded package.
 # Ensure main's README points to main, not a version tag
 # This should already be the case if main was set up correctly
 grep 'raw.githubusercontent.com' README.md
-# Should show: .../main/install.sh and .../main/install.ps1
+# If such URLs exist, they should reference .../main/install.sh and .../main/install.ps1
 ```
 
 **Why this convention?**
 - Release branches serve stable users who want a known-good version
 - Main serves developers who want the latest code
-- There is no PyPI package for dev versions, so a version tag URL on main would be misleading
+- For development packages, use the separate opt-in [Early Bird channel](docs/EARLY_BIRD.md); a main-branch installer URL is not itself an immutable package pin
 
 #### 9. Merge Back to Main and Bump Dev Version
 
@@ -946,7 +965,7 @@ git merge release-1.0 --no-ff -m "Merge release-1.0 into main"
 # Bump both Python version files to "1.1.0-dev"
 ```
 
-Update both Python version files, synchronize Rust, restore README installer
+Update both Python version files, synchronize Rust, restore any legacy README installer
 URLs to `main`, and retain the exact release documentation link and new stable
 container references:
 ```bash
@@ -1015,8 +1034,7 @@ Cherry-pick the fix from main, or make the fix directly on the release branch:
 git cherry-pick <commit-sha-of-the-fix>
 
 # Option B: Make the fix directly on the release branch
-# Make your fixes, write tests
-pytest
+# Make your fixes and run directly related unit/affected UX tests; full suites run in CI
 
 git add <files>
 git commit -m "$(cat <<'EOF'
@@ -1048,6 +1066,14 @@ git add pyproject.toml src/ai_guardian/__init__.py
 git commit -m "chore: bump version to 1.0.1"
 ```
 
+Also synchronize and commit the Rust middleware version before tagging:
+
+```bash
+python3 scripts/sync_rust_middleware_version.py --version 1.0.1
+git add rust/openshell-middleware/Cargo.toml rust/openshell-middleware/Cargo.lock
+git commit -m "chore: synchronize middleware version to 1.0.1"
+```
+
 #### 4. Update CHANGELOG.md
 
 Add a new section for the patch:
@@ -1067,6 +1093,15 @@ git commit -m "docs: update CHANGELOG for v1.0.1"
 ```
 
 #### 5. Tag and Release
+
+Do not tag immediately after the abbreviated version/changelog steps above.
+Complete the same [release preparation](#3-update-changelogmd), stable-reference
+and Rust checks, matching-source standard CI/Release Readiness, and
+[TestPyPI verification](#testing-releases-with-testpypi) as for a minor release.
+This includes synchronizing active README/container references to `1.0.1`
+before tagging. The script requires the matching synchronized `release-1.0`
+branch for a patch; use its preview and explicit version confirmation when
+choosing the automated path.
 
 ```bash
 # Create tag on the release branch
@@ -1108,8 +1143,7 @@ Make the necessary code changes to fix the critical bug.
 
 ```bash
 # Make your fixes
-# Write tests to verify the fix
-pytest
+# Write and run directly related unit/affected UX tests; full suites run in CI
 
 # Commit the fix
 git add <files>
@@ -1142,6 +1176,14 @@ git add pyproject.toml src/ai_guardian/__init__.py
 git commit -m "chore: bump version to 1.0.1"
 ```
 
+Also synchronize and commit the Rust middleware version before tagging:
+
+```bash
+python3 scripts/sync_rust_middleware_version.py --version 1.0.1
+git add rust/openshell-middleware/Cargo.toml rust/openshell-middleware/Cargo.lock
+git commit -m "chore: synchronize middleware version to 1.0.1"
+```
+
 #### 4. Update CHANGELOG.md
 
 Add a new section for the hotfix:
@@ -1161,6 +1203,13 @@ git commit -m "docs: update CHANGELOG for v1.0.1 hotfix"
 ```
 
 #### 5. Tag and Release
+
+Complete the same [release preparation](#3-update-changelogmd), stable-reference
+and Rust checks, matching-source standard CI/Release Readiness, and
+[TestPyPI verification](#testing-releases-with-testpypi) before tagging this
+manual hotfix. Synchronize active README/container references to `1.0.1` too.
+`scripts/release.sh` does not accept `hotfix-*` as its source branch; restore
+the matching remote stable release branch if using the automated patch path.
 
 ```bash
 # Create tag
@@ -1207,7 +1256,7 @@ Use this checklist for each release:
 - [ ] Create release branch (`release-X.Y`)
 - [ ] Update both Python version files and synchronize Cargo.toml/Cargo.lock
 - [ ] Preserve fresh Unreleased section, dated release notes, and correct comparison links
-- [ ] Pin README installer URLs to the production tag before tagging
+- [ ] Review README install guidance; pin raw installer URLs before tagging only if that branch still contains them
 - [ ] Synchronize the README latest-release docs link and stable container references (`python scripts/sync_release_versions.py --stable-version X.Y.Z`)
 - [ ] Regenerate docs/notebooklm-export.md after source docs/references are final
 - [ ] Push release branch
@@ -1228,7 +1277,7 @@ Use this checklist for each release:
 ### Post-Release
 - [ ] Merge release branch back to `main`
 - [ ] Bump both Python files and Rust to the next development version (`X.Y+1.0-dev`)
-- [ ] Restore README installer URLs to main; retain the exact release docs link and new stable container references
+- [ ] Restore any legacy README installer URLs to main; retain the exact release docs link and new stable container references
 - [ ] Rust/stable-reference checks pass and the new Unreleased section is usable
 - [ ] Attach source/tag, CI/manual evidence, registry URLs, checksums/digests, docs, and deferrals to the issue
 - [ ] Close the release issue only after all deliverables are independently verified
@@ -1237,7 +1286,9 @@ Use this checklist for each release:
 - [ ] Check if `release-x.y` branch exists (preferred) or create `hotfix-x.y.z` from tag (fallback)
 - [ ] Apply fix (cherry-pick from main or fix directly)
 - [ ] Update version to patch level
+- [ ] Synchronize Rust manifest/lockfile and active stable README/container references
 - [ ] Update CHANGELOG.md
+- [ ] Complete matching-source standard CI, Release Readiness, and TestPyPI verification
 - [ ] Create and push tag
 - [ ] Verify GitHub Actions completes
 - [ ] Cherry-pick fix to `main` (if not already there)
@@ -1247,7 +1298,7 @@ Use this checklist for each release:
 
 ### Version Storage
 
-Version number is stored in two locations that must be kept in sync:
+The Python version is stored in two locations that must be kept in sync:
 
 1. **pyproject.toml** - Package metadata
    ```toml
@@ -1260,7 +1311,9 @@ Version number is stored in two locations that must be kept in sync:
    __version__ = "1.0.0"
    ```
 
-**Important:** Always update both files when bumping versions.
+**Important:** Always update both Python files and synchronize the Rust middleware
+manifest and lockfile with `scripts/sync_rust_middleware_version.py`. Production
+publishing verifies their agreement with the release tag.
 
 This uses the modern Python packaging standard (PEP 621) with hatchling as the build backend.
 
@@ -1274,7 +1327,9 @@ examples are maintained separately in:
 - `container/Dockerfile.openshell`
 - `container/README.md`
 - `README.md`
-- `docs/notebooklm-export.md`
+
+`docs/notebooklm-export.md` is generated release output, not an active reference
+maintained by the synchronizer.
 
 Do not update historical examples or changelog entries. For a release, run the
 project synchronizer with the new stable version; after merge-back, use its

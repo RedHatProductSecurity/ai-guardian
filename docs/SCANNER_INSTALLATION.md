@@ -1,6 +1,6 @@
 # Scanner Installation Guide
 
-> **No external scanner required.** ai-guardian includes a built-in `toml-patterns` engine (267+ regex patterns, pure Python) that provides comprehensive secret scanning without installing any external binary. External scanners like gitleaks and betterleaks are optional — they add additional pattern coverage but are not required.
+> **No external scanner required.** ai-guardian includes a built-in `toml-patterns` engine with bundled secret rules, implemented in pure Python. External scanners like gitleaks and betterleaks are optional: they add different coverage but are not required. No engine guarantees detection of every secret.
 
 AI Guardian provides automated installation and management of secret scanner engines to make setup as easy as possible.
 
@@ -11,8 +11,15 @@ AI Guardian provides automated installation and management of secret scanner eng
 | Gitleaks | Standard | MIT | `ai-guardian scanner install gitleaks` |
 | BetterLeaks | 20-40% faster | MIT | `ai-guardian scanner install betterleaks` |
 | LeakTK | Standard | Apache-2.0 | `ai-guardian scanner install leaktk` |
+| TruffleHog | Local detectors; verification disabled by the preset | AGPL-3.0, acknowledgement required | `ai-guardian scanner install trufflehog` |
+| detect-secrets | Local Python plugins | Apache-2.0 | `ai-guardian scanner install detect-secrets` |
 | Secretlint | Local rules | MIT | `ai-guardian scanner install secretlint` |
 | GitGuardian (`ggshield`) | Cloud service | MIT CLI | `ai-guardian scanner install gitguardian` |
+
+The built-in `toml-patterns` engine needs no separate installation. The table
+lists optional external tools; `scanner supported` lists their bundled pins.
+The detect-secrets installer uses an available `pip3`/`pip`; its direct-download
+fallback is not available.
 
 GitGuardian is an optional cloud service, not an offline scanner. Using the
 engine requires explicit consent, `GITGUARDIAN_API_KEY`, and network access;
@@ -47,8 +54,8 @@ ai-guardian setup --install-scanner --ide claude
 
 This automatically:
 1. Detects your platform (macOS, Linux, Windows)
-2. Tries to install via package manager (brew, apt, yum, choco)
-3. Falls back to direct download if package manager unavailable
+2. Selects the scanner version and an eligible installation method
+3. Uses an eligible package manager for fresh installs or downloads upstream assets; Linux binary scanners use direct downloads
 4. Verifies the installation
 5. Configures IDE hooks
 
@@ -66,11 +73,16 @@ ai-guardian scanner install betterleaks
 
 ## Installation Methods
 
-AI Guardian tries multiple installation methods in order:
+Installation depends on the scanner, platform, and whether a working version
+already exists. Existing binary installations are updated through direct
+download rather than another package-manager invocation.
 
-### 1. Package Manager (Preferred)
+### 1. Eligible Package Managers
 
-Automatically detects and uses your system's package manager:
+For fresh installs, the installer can use Homebrew on macOS or Chocolatey on
+Windows, then verify the requested version. A version mismatch or installation
+failure falls back to direct download for binary scanners. Secretlint and
+GitGuardian always use upstream assets instead.
 
 **macOS (Homebrew):**
 ```bash
@@ -79,45 +91,38 @@ brew install betterleaks
 brew install leaktk/tap/leaktk
 ```
 
-**Linux (apt):**
-```bash
-sudo apt-get install gitleaks
-```
-
-**Linux (yum):**
-```bash
-sudo yum install gitleaks
-```
+**Linux:** AI Guardian deliberately skips apt/dnf/yum for Gitleaks,
+BetterLeaks, LeakTK, TruffleHog, Secretlint, and GitGuardian and downloads their
+upstream assets. Distro packages installed manually are separate from this
+automatic installation path.
 
 **Windows (Chocolatey):**
 ```bash
 choco install gitleaks
 ```
 
-### 2. Direct Download (Fallback)
+### 2. Direct Download
 
-If no package manager is available, ai-guardian downloads the binary directly from GitHub releases:
+For binary scanners, direct download is used when package-manager installation
+is ineligible, unavailable, or does not provide the requested version:
 
 1. Detects your platform and architecture (e.g., darwin_arm64, linux_x64)
 2. Downloads the appropriate binary from GitHub releases
-3. Extracts and installs to `/usr/local/bin` (or `~/.local/bin` if permission denied)
+3. Installs under the platform's default directory or the requested `--path`
 4. Makes the binary executable (chmod +x on Unix-like systems)
 
 Secretlint and GitGuardian always use their upstream release assets directly so
 `--use-pinned` cannot be replaced by a package manager's different version.
 Their release assets are checksum-verified before installation.
 
-### 3. From File (Air-Gapped)
+### 3. Air-Gapped Deployment
 
-For environments without internet access:
-
-```bash
-# On internet-connected machine
-ai-guardian scanner download betterleaks --output betterleaks.tar.gz
-
-# Transfer to air-gapped system and install
-ai-guardian scanner install --from-file betterleaks.tar.gz
-```
+There is no `scanner download` command or `scanner install --from-file` option.
+For an air-gapped host, use the built-in engine or have an administrator obtain
+and verify the appropriate upstream release assets on a connected machine,
+transfer them through the organization's approved process, and install the
+complete tool on `PATH`. Scanner bundles may contain supporting files as well
+as a launcher. Verify the installed version on the target platform.
 
 ## Version Management
 
@@ -134,13 +139,17 @@ ai-guardian scanner install gitleaks
 
 ### Fallback: Pinned Versions
 
-When GitHub API is unavailable (offline, network issues), ai-guardian falls back to pinned versions in `pyproject.toml`:
+When the latest-release API lookup fails, ai-guardian falls back to pinned
+versions in `pyproject.toml`. Installing missing assets still requires network
+access:
 
 ```toml
 [tool.ai-guardian.scanners]
 gitleaks = "8.30.1"
 betterleaks = "1.10.1"
 leaktk = "0.3.4"
+trufflehog = "3.88.0"
+detect-secrets = "1.5.0"
 secretlint = "13.0.5"
 gitguardian = "1.54.0"
 ```
@@ -158,15 +167,20 @@ Install a specific version:
 ai-guardian scanner install gitleaks --version 8.30.1
 ```
 
-### Offline: Use Pinned Version
+### Skip Latest-Version Lookup: Use Pinned Version
 
-For air-gapped or offline environments:
+To select the bundled pin without querying the latest-release API:
 
 ```bash
 ai-guardian scanner install gitleaks --use-pinned
 ```
 
-This uses the pinned version from `pyproject.toml` without checking GitHub.
+This selects the pin from `pyproject.toml`; it does not make installation
+offline. Missing assets still come from upstream, and a newer installed version
+is retained. For binary scanners, use an explicit `--version` when an exact
+reinstall or downgrade is required, then verify with `scanner info`. The
+detect-secrets package-manager path does not enforce the requested package
+version; use its Python package tooling for an exact pin.
 
 ### Custom Installation Path
 
@@ -181,8 +195,9 @@ ai-guardian scanner install gitleaks --path ~/bin
 ```
 
 **Default Paths:**
-- **Primary**: `/usr/local/bin` (system-wide, requires write permission)
-- **Fallback**: `~/.local/bin` (user-only, no sudo needed)
+- **Unix primary**: `/usr/local/bin` (system-wide, requires write permission)
+- **Unix fallback**: `~/.local/bin` (user-only, no sudo needed)
+- **Windows**: `%LOCALAPPDATA%\ai-guardian\bin` (or `~/AppData/Local/ai-guardian/bin` when that variable is absent)
 
 ## Managing Scanners
 
@@ -197,7 +212,7 @@ Output:
 Installed scanners:
 
   • gitleaks 8.30.1 (default)
-  • betterleaks 1.1.2
+  • betterleaks 1.10.1
 
 Use --verbose to show installation paths
 ```
@@ -234,7 +249,10 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## Platform Support
 
-AI Guardian supports the following platforms and architectures:
+The installer recognizes the following platform/architecture names. This is
+not a guarantee that every scanner publishes an asset for every combination.
+For example, the Secretlint and GitGuardian Windows assets support x64 only;
+check the selected scanner's upstream release before deployment.
 
 ### macOS
 - ARM64 (Apple Silicon)
@@ -303,7 +321,7 @@ If `gitleaks version` fails after installation:
 If direct download fails:
 
 1. Check your internet connection
-2. Try again with `--use-pinned` to use offline pinned version
+2. Use `--use-pinned` if only the latest-release API lookup failed; it cannot fix unavailable release-asset downloads
 3. Manually download from GitHub:
    - Gitleaks: https://github.com/gitleaks/gitleaks/releases
    - BetterLeaks: https://github.com/betterleaks/betterleaks/releases
@@ -325,8 +343,7 @@ If you get permission errors installing to `/usr/local/bin`:
 
 ```bash
 # Install to user directory instead
-ai-guardian scanner install gitleaks
-# Installs to ~/.local/bin (no sudo required)
+ai-guardian scanner install gitleaks --path "$HOME/.local/bin"
 ```
 
 ## Configuration
@@ -342,7 +359,12 @@ After installing a scanner, update your configuration to use it:
 }
 ```
 
-The first engine in the list is used by default. Additional engines provide fallback if the primary engine is not available.
+The default `first-match` strategy tries available engines in order until one
+finds secrets. A clean result or scanner error advances to the next engine;
+errors remain attached to the result and follow `on_scan_error`. Use `any-match`
+to combine findings from all available engines, or `consensus` to require
+agreement. An explicit engine list replaces the default
+`["toml-patterns", "gitleaks"]` list.
 
 ## Enterprise Deployment
 
@@ -350,23 +372,19 @@ For enterprise environments:
 
 1. **Centralized Installation**:
    ```bash
-   # Install to shared location
-   ai-guardian scanner install gitleaks
-   # Then distribute ~/.local/bin/gitleaks to all machines
+    # Stage the binary under a known user-owned directory
+    ai-guardian scanner install gitleaks --path "$HOME/.local/bin"
+    # Distribute only to compatible OS/architecture targets after verification
    ```
 
 2. **Air-Gapped Networks**:
-   ```bash
-   # Download on internet-connected machine
-   ai-guardian scanner download betterleaks --output betterleaks.tar.gz
-   
-   # Distribute tarball to air-gapped machines
-   # Install from file
-   ai-guardian scanner install --from-file betterleaks.tar.gz
-   ```
+    Use the built-in engine or the administrator-managed upstream-asset process
+    described under [Air-Gapped Deployment](#3-air-gapped-deployment). There is
+    no CLI archive-export/import interface.
 
 3. **Version Control**:
-   Use `--use-pinned` to ensure consistent versions across all installations:
+    Use `--use-pinned` to select this AI Guardian release's tested version, and
+    verify the actual installed version; the flag does not downgrade newer tools:
    ```bash
    ai-guardian scanner install gitleaks --use-pinned
    ```
@@ -381,14 +399,16 @@ steps:
   - name: Setup AI Guardian
     run: |
       uv tool install ai-guardian          # or: pip install ai-guardian
-      ai-guardian setup --install-scanner --non-interactive
+      ai-guardian setup --create-config --install-scanner --use-pinned --yes
       
   - name: Scan repository
     run: |
       ai-guardian scan . --sarif-output results.sarif
 ```
 
-The scanner is installed once and reused across all workflow runs.
+The example assumes `uv` is already available. Installation repeats on a fresh
+CI runner; reuse across workflow runs requires an explicitly managed image or
+cache. Standalone scans are report-only by default, not hook-history events.
 
 ## Performance Comparison
 

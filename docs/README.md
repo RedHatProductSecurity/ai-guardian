@@ -26,14 +26,14 @@ To generate the static site locally on demand, run `mkdocs build`. The generated
 | [Headless Ubuntu VM](UBUNTU_VM.md) | Prepared-VM pairing checklist plus detailed fresh-VM provisioning for private HTTPS, Console bootstrap and workstation SSH enrollment |
 | [Configuration Cookbook](COOKBOOK.md) | Practical Q&A pairs for common configuration tasks |
 | [Scanner Installation](SCANNER_INSTALLATION.md) | Install and manage pinned secret scanner engines |
-| [TOML Pattern Engine](TOML_PATTERNS.md) | Built-in Python scanner with 267 pre-compiled TOML patterns |
+| [TOML Pattern Engine](TOML_PATTERNS.md) | Built-in Python secret scanner and shared TOML pattern format |
 | [Console Guide](CONSOLE.md) | NiceGUI browser console for managing configuration |
 | [Tray-to-Console Parity](TRAY_CONSOLE_PARITY.md) | Reviewed tray action matrix, target scope, remote eligibility, and host/broker boundaries |
 | [Modal providers](MODAL_PROVIDERS.md) | Platform/capability matrix, startup-only fallback, preferences and manual desktop checks |
 | [Hook Ordering](HOOKS.md) | How hooks work and ordering requirements |
 | [Troubleshooting](TROUBLESHOOTING.md) | Daemon, tray, container, and OpenShell issue resolution |
 | [Uninstall and orphan recovery](UNINSTALL.md) | Standalone scoped POSIX/Windows cleanup, preservation contract, and missing-runtime lifecycle matrix |
-| [Support bundles](SUPPORT.md) | Reviewed public GitHub Discussions, restricted categories, legacy export, and safe retries |
+| [Support bundles](SUPPORT.md) | Local folder exports by default, GitHub chooser ZIPs with no upload, opt-in public Discussions, and safe retries |
 
 ## Walkthrough
 
@@ -64,6 +64,13 @@ active, while MCP checks are advisory.
 | [Bifrost Compatibility](BIFROST_COMPATIBILITY.md) | Demonstrated agent configurations, validation results, security boundaries, and unverified surfaces |
 
 ## Security Features
+
+For hands-on exercises in a disposable environment, follow the practice labs:
+[Foundations](labs/module-1-foundations.md),
+[Security Controls](labs/module-2-security-controls.md),
+[Daily Use](labs/module-3-daily-use.md),
+[Advanced Deployment](labs/module-4-advanced-deployment.md), and
+[Governance](labs/module-5-governance.md).
 
 | Document | Description |
 |----------|-------------|

@@ -1,8 +1,10 @@
 # AI Guardian Container Image
 
 The published image is a UBI-based Docker/Podman support image with
-ai-guardian and the supported agent integrations. Headless-capable CLIs are
-bundled; GUI-only integrations receive their hooks when the container starts.
+ai-guardian and selected headless agent CLIs. Other integrations are hooks-only
+or require explicit runtime installation after Terms-of-Service consent.
+Startup configures only the selected integration by default; it does not install
+every supported host CLI or configure every GUI integration.
 
 OpenShell v0.1.x patch releases from v0.1.3 use a separate image definition, `Dockerfile.openshell`, based
 on the pinned `nvcr.io/nvidia/base/ubuntu:24.04` workload image. OpenShell's
@@ -43,17 +45,23 @@ installation of Claude Code.
 
 | CLI | Supported scenario | Status |
 | --- | --- | --- |
-| `claude` | Anthropic API key or Vertex ADC | Supported |
-| `copilot` | GitHub/Copilot token | Supported |
+| `claude` | Anthropic API key or Vertex ADC | Runtime installation after ToS consent |
+| `copilot` | GitHub/Copilot token | Hooks/setup only in stock image; provide the reviewed CLI separately |
 | `grok` | `XAI_API_KEY` or Grok Build login | Supported in the normal image; OpenShell excluded |
 | `codex` | Codex OAuth or OpenAI API key | Supported |
 | `gemini` | Gemini CLI credentials | Supported |
-| `antigravity` | Antigravity CLI credentials | Supported |
+| `antigravity` | Antigravity CLI credentials | Hooks/setup only in stock image; provide the reviewed CLI separately |
 | `kiro` | Runtime installation after ToS consent | Supported with consent |
 | `openclaw` | OpenClaw CLI credentials | Supported |
 | `opencode` | OpenCode profile with its configured provider/model | Supported |
 | `pi` | `anthropic`, `openai`, or `openai-codex` provider | Supported when configured |
-| `crush` | Crush CLI credentials | Supported |
+| `crush` | Crush CLI credentials | Hooks/setup only in stock image; separate license/packaging review required |
+
+Selector/setup availability is not proof that a CLI binary is bundled or that
+its complete model-facing behavior is qualified. Kilo and OMP Release Readiness
+images are smoke-only; host integration support does not qualify either client
+for a published product runtime. See the
+[real-agent coverage ledger](../docs/REAL_AGENT_CLI_COVERAGE.md).
 
 Container-only options such as host ports and direct environment credentials are
 not available in OpenShell. OpenShell provider names and policy files are not
@@ -74,6 +82,9 @@ Terms of Service.
 
 ## What's Included
 
+This table describes the normal UBI image. The OpenShell image's narrower client
+set is documented separately below.
+
 | Component | License | Installed |
 |-----------|---------|-----------|
 | ai-guardian | Apache 2.0 | Build time |
@@ -84,9 +95,11 @@ Terms of Service.
 | GitGuardian ggshield CLI | MIT (service terms apply) | **Opt-in build only** |
 | Gemini CLI | Apache 2.0 | Build time |
 | Codex CLI | Apache 2.0 | Build time |
+| OpenCode V1 | MIT | Build time; pinned release archive |
 | Grok Build | Apache 2.0 | Build time; version pinned at build time |
 | OpenClaw | MIT | Build time |
 | Pi coding agent | MIT | Build time |
+| GitHub CLI (`gh`), GitLab CLI (`glab`) | MIT | Build time |
 | rapidocr | Apache 2.0 | Build time |
 | onnxruntime | MIT | Build time |
 | Claude Code | Proprietary (Anthropic) | **Runtime — ToS consent required** |
@@ -147,7 +160,7 @@ Using `run.sh` (recommended):
 ./container/run.sh --profile @strict                  # select profile
 ./container/run.sh --config-dir "$HOME/.config/ai-guardian"
 ./container/run.sh --repo ~/myproject                 # mount a repo
-./container/run.sh --api-key sk-ant-...               # Anthropic API auth
+./container/run.sh --agent claude --api-key sk-ant-... # Anthropic API auth; ToS consent required
 ./container/run.sh --agent gemini --profile @minimal  # combine options
 ./container/run.sh -- ai-guardian doctor              # run a command
 ```
@@ -284,7 +297,7 @@ ToS consent. Native Claude/Vertex and OpenCode/Vertex use the gateway-owned
 
 OpenShell integration is experimental. Earlier Codex authentication results do
 not qualify every current image, account/workspace, or middleware policy.
-Codex `0.162.1` qualification is deferred to `1.22.0` in
+Codex `0.162.1` qualification remains incomplete in
 [#2556](https://github.com/RedHatProductSecurity/ai-guardian/issues/2556), awaiting
 supported managed app-server integration; the default pin remains `0.160.0`
 without a new compatibility certification. Clean candidate model traffic with
@@ -563,14 +576,11 @@ The `--provider` option attaches an existing provider instance and does not
 create one. When the option is omitted for the auto-managed Codex provider,
 staged setup refreshes the existing AI Guardian provider from the current local
 Codex login before creating a new sandbox. Running sandboxes may need a restart
-or recreation after provider credentials change. For Pi, `--agent-provider` and
-`--provider` are separate: the native Anthropic provider uses its attached
-native endpoint, while the experimental `openai` provider requires an OpenAI API-key
-provider. Host Pi credentials and user configuration are not copied into the
-image. `openai-codex` is not supported with OpenShell resolver-backed OAuth and
-is not offered by the tray. The native Codex CLI can consume those
-resolver-backed credentials; for ChatGPT Plus/Pro, select `--cli codex` for the
-fully supported native path. In Claude Vertex mode, the sandbox command also
+or recreation after provider credentials change. Pi is not offered by the
+OpenShell selector; its `--agent-provider` choices apply to Container sandboxes.
+The native Codex integration can consume gateway resolver-backed credentials,
+but a particular image/client still requires the qualification described above.
+In Claude Vertex mode, the sandbox command also
 refreshes that provider's project/region configuration and uses its native
 Vertex endpoint.
 
@@ -609,12 +619,13 @@ sandboxes for inspection. It uses `openshell sandbox exec` by default; use
 `--executor podman` only with a local Podman-backed gateway.
 
 For release qualification, use the fixed Codex row and emit the
-versioned, sanitized report:
+versioned, sanitized report. Set `CANDIDATE_IMAGE` to the exact candidate image
+tag or digest being qualified, not an older release:
 
 ```bash
 python container/tests/test_openshell_agents.py \
     --qualify \
-    --image quay.io/redhatproductsecurity/ai-guardian-openshell:1.18.0 \
+    --image "${CANDIDATE_IMAGE:?set the exact candidate image tag or digest}" \
     --provider codex=ai-guardian-codex \
     --report openshell-compatibility-report.json
 ```
@@ -880,10 +891,11 @@ after reviewing and acknowledging its license. Custom scanner binaries and
 Python scanner packages are outside the current pinned image set and must be
 added to a derived image when needed.
 
-The CLI fragments are intentionally conservative. Kiro and OpenClaw have no
-single default LLM endpoint, while Crush supports additional providers beyond
-the examples in its fragment. Attach a compatible OpenShell provider or add a
-custom policy overlay for those providers.
+The CLI fragments are intentionally conservative. Policy fragments for clients
+outside the OpenShell selector are not product-runtime qualification: adding a
+provider or overlay alone does not make Kiro, OpenClaw, Crush, or another excluded
+client supported. A custom integration needs its own image, authentication flow,
+and runtime validation.
 
 Providers v2 can add provider-owned credential and network-policy entries to
 the effective sandbox policy, but only for providers attached to that
@@ -977,14 +989,16 @@ includes the bundled Codex egress endpoints; add the selected CLI's provider
 endpoints when using another CLI. The gateway service handles access to the
 daemon endpoint, and AI Guardian discovery asks the gateway for the URL of each
 managed sandbox. No local forward-state directory or host-side forwarding
-process is required.
+process is required. For an explicit manual target, replace the illustrative URL
+below with the exact service URL returned by `openshell service get`; do not
+substitute the sandbox-internal port on host loopback.
 
 ```json
 {
   "daemons": [
     {
       "name": "openshell-codex",
-      "url": "http://127.0.0.1:63152",
+      "url": "http://NAME--ai-guardian.openshell.localhost:PORT/",
       "token": "the-daemon-auth-token"
     }
   ]
@@ -994,7 +1008,7 @@ process is required.
 Save this as `$HOME/.config/ai-guardian/tray-targets.json` (or the active
 ai-guardian config directory) and start the tray normally. `/api/health` is
 unauthenticated, but status and control operations require the daemon token.
-The forwarded port is the daemon REST API, not a NiceGUI page: check it with
+The service endpoint is the daemon REST API, not a NiceGUI page: check it with
 `/api/health`; the NiceGUI console runs on the host and uses this endpoint
 through the tray client. For a stable tray connection, set
 `daemon.auth_token` in the shared config snapshot and use the same token in a
@@ -1022,16 +1036,18 @@ podman run -it -p 63152 \
 podman run -it -p 63152 -e AI_GUARDIAN_PROFILE=@strict ai-guardian
 
 # Authenticate with Anthropic API
-podman run -it -p 63152 -e ANTHROPIC_API_KEY=sk-ant-... ai-guardian
+podman run -it -p 63152 -e AI_GUARDIAN_AGENT=claude \
+    -e ANTHROPIC_API_KEY=sk-ant-... ai-guardian claude
 
 # Authenticate with Vertex AI
 podman run -it -p 63152 \
+    -e AI_GUARDIAN_AGENT=claude \
     -e CLAUDE_CODE_USE_VERTEX=1 \
     -e ANTHROPIC_VERTEX_PROJECT_ID=my-gcp-project \
     -e CLOUD_ML_REGION=global \
     -e GOOGLE_APPLICATION_CREDENTIALS=/sandbox/gcp-key.json \
     -v ~/gcp-key.json:/sandbox/gcp-key.json:ro \
-    ai-guardian
+    ai-guardian claude
 
 # Mount a repo to test
 podman run -it -p 63152 -v ~/myrepo:/sandbox/repo ai-guardian
@@ -1058,7 +1074,10 @@ Both engines support the same `-p` syntax for port mapping. Use `docker port <co
 ## Agent Selection
 
 Set `AI_GUARDIAN_AGENT` (or compatibility alias `AI_GUARDIAN_IDE`) to choose
-which CLI/agent command is started. All rows are configured at startup:
+which integration is configured. `run.sh` also starts that agent command by
+default; direct `podman run` without a command opens the image's login shell.
+Only the selected row is configured unless `AI_GUARDIAN_SETUP_SCOPE` requests
+broader setup:
 
 | Value | Agent | Installed in image |
 |-------|-------|--------------------|
@@ -1066,11 +1085,14 @@ which CLI/agent command is started. All rows are configured at startup:
 | `claude` | Claude Code | **Runtime — ToS consent** |
 | `opencode` | OpenCode | Yes |
 | `gemini` | Gemini CLI | Yes |
+| `grok` | Grok Build | Yes |
+| `pi` | Pi coding agent | Yes |
 | `kiro` | Kiro CLI | **Runtime — ToS consent** |
 | `openclaw` | OpenClaw | Yes |
 | `crush` | Crush | No (hooks only; license/packaging varies) |
 | `cursor` | Cursor | No (hooks only) |
 | `copilot` | GitHub Copilot | No (hooks only) |
+| `antigravity` | Antigravity CLI (`agy`) | No (hooks only) |
 | `windsurf` | Windsurf | No (hooks only) |
 | `augment` | Augment | No (hooks only) |
 | `cline` | Cline | No (hooks only) |
@@ -1080,8 +1102,9 @@ which CLI/agent command is started. All rows are configured at startup:
 | `dummy-agent` | Dummy Agent (fake IDE for hook testing) | Yes — no LLM required |
 
 Agents marked "hooks only" are not installed in the image (they require a GUI
-or are not redistributed here), but ai-guardian hooks are configured for them.
-Mount or install an agent binary separately if needed.
+or are not redistributed here). Their setup runs when selected or included in
+an explicit broader setup scope. Supply a separately reviewed binary and
+qualify its runtime behavior before relying on it.
 
 ## Proprietary CLI Consent
 
@@ -1110,16 +1133,17 @@ the relevant Terms of Service.
 
 ```bash
 # Claude Code — non-interactive
-podman run -it -p 63152 \
+podman run --rm -p 63152 \
+    -e AI_GUARDIAN_AGENT=claude \
     -e ACCEPT_PROPRIETARY_TOS=true \
     -e ANTHROPIC_API_KEY=sk-ant-... \
-    quay.io/redhatproductsecurity/ai-guardian:latest
+    quay.io/redhatproductsecurity/ai-guardian:latest claude --version
 
 # Kiro CLI — non-interactive
-podman run -it -p 63152 \
+podman run --rm -p 63152 \
     -e AI_GUARDIAN_AGENT=kiro \
     -e ACCEPT_PROPRIETARY_TOS=true \
-    quay.io/redhatproductsecurity/ai-guardian:latest kiro
+    quay.io/redhatproductsecurity/ai-guardian:latest kiro --version
 ```
 
 The `run.sh` helper passes `ACCEPT_PROPRIETARY_TOS` through from the host
@@ -1188,7 +1212,7 @@ variables, and the existing Anthropic/Vertex variables). Both `run.sh` and
 mount the host ADC file read-only when it is available. The OpenShell sandbox
 command relies on OpenShell providers for credentials: its `--api-key` option
 is used only while creating an Anthropic provider, and Vertex ADC credentials
-are consumed while creating the `google-vertex-ai` provider. Neither provider
+are consumed while creating the `google-cloud` provider. Neither provider
 credential value nor the ADC file is passed to the OpenShell sandbox.
 
 When both an Anthropic API-key environment variable and Vertex project
@@ -1252,28 +1276,30 @@ share it. The detailed container-sandbox flow is also documented in the
 
 ```bash
 podman run -it -p 63152 \
+    -e AI_GUARDIAN_AGENT=claude \
     -e ANTHROPIC_API_KEY=sk-ant-... \
-    ai-guardian
+    ai-guardian claude
 ```
 
 ### Google Vertex AI ✓ tested
 
 ```bash
 podman run -it -p 63152 \
+    -e AI_GUARDIAN_AGENT=claude \
     -e CLAUDE_CODE_USE_VERTEX=1 \
     -e ANTHROPIC_VERTEX_PROJECT_ID=my-gcp-project \
     -e CLOUD_ML_REGION=global \
     -e GOOGLE_APPLICATION_CREDENTIALS=/sandbox/gcp-key.json \
     -v ~/my-gcp-key.json:/sandbox/gcp-key.json:ro \
-    ai-guardian
+    ai-guardian claude
 ```
 
 ### Other providers (untested)
 
-Other Claude-compatible providers may work by passing the appropriate env vars.
-The container does not pre-configure any provider-specific tooling beyond
-Claude Code, so extra setup (CLI login, credential files, proxy config) may be
-needed inside the container after startup.
+Other providers may work with the selected CLI's documented environment and
+authentication options. Bundling a CLI does not configure every provider or
+qualify a live model call; additional login, credential files, or proxy setup
+may be needed inside the container.
 
 | Variable | Description |
 |----------|-------------|
@@ -1285,20 +1311,28 @@ needed inside the container after startup.
 
 ## Web Console
 
-The ai-guardian daemon starts automatically and binds to `0.0.0.0` inside the
-container (auto-detected via `/.dockerenv` / `/run/.containerenv`).
+The ai-guardian daemon starts automatically with a REST listener inside the
+container. Port `63152` is not a NiceGUI page, and startup does not launch a
+separate browser console server. Run `ai-guardian console` on the host and
+connect to the discovered sandbox daemon.
 
-Access from the host: `http://localhost:63152`
+For a normal container, use `podman port NAME` or `docker port NAME` to obtain
+the published host port, then check `/api/health` on that endpoint. The examples'
+`-p 63152` requests an automatically allocated host port, not host port 63152.
+For OpenShell, use the gateway-managed service URL instead.
 
 ## Build Args
 
 | Arg | Default | Description |
 |-----|---------|-------------|
 | `AI_GUARDIAN_VERSION` | `1.23.0` | PyPI version or `.whl` filename |
-| `AI_GUARDIAN_REST_PORT` | `63152` | Daemon REST API / web console port |
+| `AI_GUARDIAN_REST_PORT` | `63152` | Daemon REST API port, not a Web Console listener |
 | `UV_VERSION` | `0.11.16` | uv package manager version |
 | `OPENCODE_VERSION` | `1.19.0` | OpenCode V1 version for both support images |
 | `PI_VERSION` | `0.99.0` | Pi coding agent version for the normal image (native MCP registration support) |
+| `GROK_VERSION` | `1.0.63` | Grok Build version for the normal image |
+| `OPENCLAW_VERSION` | `2026.6.1` | Node-compatible OpenClaw version for the normal image |
+| `INCLUDE_GITGUARDIAN` | `false` | Opt in to bundling the cloud-scanner CLI in either image |
 
 The dedicated OpenShell image also records its qualification inputs as OCI
 labels: the report schema version, AI Guardian build value, pinned NVIDIA base
@@ -1317,8 +1351,13 @@ The test image extends the base image with bundled dummy-agent scenarios for hoo
 podman build -t ai-guardian container/
 
 # Build test image on top
-podman build -f container/Dockerfile.test -t ai-guardian-test container/
+podman build -f container/Dockerfile.test -t ai-guardian-test .
 ```
+
+The test-image context must be the repository root: the Dockerfile copies both
+`src/ai_guardian/` and `container/` assets. These recipes are for deliberate
+container validation; routine local changes use related unit/UX tests and leave
+scenario-container runs to CI.
 
 ### Run
 
@@ -1328,7 +1367,7 @@ podman run --rm ai-guardian-test /sandbox/run-scenarios.sh
 
 # Run a specific scenario
 podman run --rm ai-guardian-test \
-  ai-guardian dummy-agent --script /sandbox/scenarios/basic-secret.yaml
+  ai-guardian dummy-agent --script /sandbox/scenarios/standard/basic-secret.yaml
 
 # Interactive REPL
 podman run -it ai-guardian-test ai-guardian dummy-agent

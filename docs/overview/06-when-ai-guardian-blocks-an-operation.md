@@ -10,7 +10,7 @@ AI Guardian can report blocked tool permissions, directory access, secrets, prom
 
 - A tool-permission finding points to the requested capability and policy.
 - A directory finding points to the path and operation.
-- A secret finding points to the content location and scanner result.
+- A sensitive finding records a privacy-preserving category, not the detected value or original secret/PII subtype. Available location details depend on the viewing surface.
 - A prompt or context finding points to untrusted instructions.
 - A network finding points to the request destination and reason category.
 
@@ -18,9 +18,9 @@ Do not begin by repeatedly retrying the same operation. First determine what the
 
 ## Use the Console and violation history
 
-The web and terminal consoles provide a human-facing way to inspect configuration, recent violations, scanner status, and daemon health. Violation logging provides a JSONL audit trail that can be filtered by type, timestamp, tool, or location.
+The browser-based Web Console provides a human-facing way to inspect configuration, recent violations, scanner status, and daemon health. The `tui` command is an alias for the same Web Console, not a terminal UI. Documented CLI commands provide terminal access to status and violation history. Violation logging provides a JSONL record that can be filtered using the metadata retained for that category.
 
-The record should contain enough information to investigate without copying sensitive content into a new ticket or chat message. Treat logs as security-sensitive: file paths, URLs, and command context may reveal project structure even when secret values are redacted.
+Sensitive history uses the consolidated `sensitive_finding` category and does not retain matched values, snippets, detector details, or the original sensitive subtype. The human-facing history may retain validated safe locators; MCP history additionally withholds sensitive locations, including those in legacy records. Treat logs as security-sensitive: retained paths and sanitized URLs may still reveal project structure. Do not copy private context into a ticket or chat message.
 
 ## Separate false positives from legitimate blocks
 

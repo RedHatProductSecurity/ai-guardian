@@ -69,7 +69,8 @@ ai-guardian daemon start -b
 ai-guardian tray start -b
 ```
 
-The tray is optional. The console can be opened in a browser or terminal:
+The tray is optional. Both commands below open the same browser-based Web Console;
+there is no terminal Console fallback:
 
 ```bash
 ai-guardian console --web

@@ -1,8 +1,11 @@
 # Support bundles and public GitHub Discussions
 
-The default support destination is a local ZIP export under `~/support-bundles`.
-Creating the ZIP does not authenticate, upload, or send anything to support. The
-user reviews the retained archive and chooses whether and how to share it. Public
+The default support destination is a local directory export under
+`~/support-bundles/<bundle-id>/`, not a ZIP. Export returns
+`delivery_status: local_only`; it does not authenticate, upload, or send anything
+to support. The folder is not encrypted. The user reviews it and chooses whether
+and how to share it. ZIP creation is a separate option in the GitHub destination chooser
+described below; it is not the default local-path export. Public
 support is opt-in: when GitHub Discussions is explicitly configured, the first
 native screen has a **Destination** dropdown: **Create ZIP only** (default, no
 upload) or **Gist + Discussion** (requires GitHub credentials). Choose a
@@ -72,8 +75,10 @@ ai-guardian support send --prepare
 
 This standalone command does **not** need an agent, MCP connection, or running
 AI Guardian daemon, and does not try to start the daemon. It prepares the local
-bundle, displays its review path, and offers local ZIP export or the
-category/context, Gist-upload approval and final public-consent dialogs. Neither route depends on the
+bundle, displays its review path, and confirms export to the configured destination.
+The default exports a local folder; with GitHub Discussions explicitly configured,
+it offers local ZIP export or the category/context, Gist-upload approval and final
+public-consent dialogs. Neither route depends on the
 agent/IDE integration you are troubleshooting. For a separate file-review step,
 use `support prepare` followed later by `support send`, as below.
 
@@ -90,9 +95,9 @@ platform limits and the manual fallback. Placement never supplies consent.
 Choose **Contact supports — local tray host**, directly above **About** in the
 top-level tray menu, for diagnostics from the desktop running the tray.
 It honors the configured support destination and opens a native modal, not a
-shell or terminal. Empty/missing destinations use the local `~/support-bundles`
-export. When GitHub Discussions is explicitly configured, that route uses a
-**Destination** dropdown and **Next** button rather than separate destination
+shell or terminal. Empty/missing destinations export a local folder under
+`~/support-bundles`, not a ZIP. When GitHub Discussions is explicitly configured,
+that route uses a **Destination** dropdown and **Next** button rather than separate destination
 buttons. **Create ZIP only** is selected initially. Selecting
 **Gist + Discussion** disables Next with an explanation if GitHub CLI has no
 configured credential for `github.com`; switching back to ZIP re-enables Next.
@@ -174,8 +179,9 @@ files/directories and hard links and validate normalized absolute directory
 containment without resolving untrusted paths before validation.
 Unsafe project files are omitted, never followed to collect unrelated content;
 daemon provenance records the omission. Accepted structured copies stay complete.
-The **tray user's configured destination** and the same per-file View/selection,
-ZIP-only and separate native Gist-upload/Discussion-publication approvals apply.
+The **tray user's configured destination** and the same per-file View/selection
+apply. The default is a local folder; the GitHub route offers ZIP-only export or
+separate native Gist-upload/Discussion-publication approvals.
 Sanitization is not a guarantee of confidentiality: review these files yourself.
 
 Collection requests run off the tray/UI thread. Each source permits one collector
@@ -215,7 +221,8 @@ ai-guardian support send
 
 1. **Prepare locally.** No Discussion is created or diagnostic information sent
    to GitHub during preparation. The protected directory includes sanitized
-   diagnostics and `support-context.json` (title, description, approved category).
+   diagnostics; GitHub bundles also include `support-context.json` (title,
+   description, approved category).
    `--description`, `--no-log`, `--no-violations`, and `--output DIRECTORY` are
    available. When using `--output`, review that directory: sending uses those
    same files, including edits and removals, not a hidden original copy.
@@ -225,7 +232,9 @@ ai-guardian support send
    directory before continuing**, or edit those prepared copies. Do not delete
    the original CLI settings. Removed files are never
    re-collected from the original sources.
-3. **Choose delivery on your desktop.** For GitHub, select **Create ZIP
+3. **Confirm the configured delivery route.** The default local path exports a
+   retained folder, not a ZIP; see [Local directory export](#local-directory-export-is-not-a-support-submission).
+   For GitHub, choose delivery on your desktop: select **Create ZIP
    only** or **Gist + Discussion** from the first screen's **Destination** dropdown,
    then click **Next**. Next opens the selected review page; it is not permission
    to upload or publish. ZIP export needs no GitHub account or token;
@@ -238,8 +247,8 @@ ai-guardian support send
    unlisted visibility, and redaction counts. Nothing has been uploaded yet.
    Edits replace the proposal in `support-context.json`; that local metadata is
    not also published as a diagnostic file containing discarded wording.
-4. **Approve the Gist upload explicitly.** Check the initially unchecked upload
-   consent box, then click **Create Gist**. Only those reviewed files are uploaded,
+4. **For public delivery, approve the Gist upload explicitly.** Check the initially
+   unchecked upload consent box, then click **Create Gist**. Only those reviewed files are uploaded,
    to your account. An unlisted Gist is readable by anyone with its URL. If you
    cancel now, no upload or Discussion occurs.
 5. **Approve the exact Discussion explicitly.** After the upload, the next native
@@ -284,7 +293,7 @@ before confirming export/publication. Sanitization cannot promise confidentialit
 
 ## Create ZIP only — nothing uploaded
 
-With GitHub as the configured/default destination, choose **Create ZIP only**.
+With GitHub explicitly configured as the destination, choose **Create ZIP only**.
 Review the files using View (large files have complete next/previous pages),
 keep at least one diagnostic selected and fill in the required **Your message**.
 Only **doctor.json** starts checked, with the other files in alphabetical order.
@@ -317,13 +326,16 @@ It never uploads the ZIP merely because you created it.
 
 ## Local directory export is not a support submission
 
-With a saved local destination, the terminal asks:
+The default `~/support-bundles` destination and explicitly saved local paths use
+this folder-export route, not the GitHub ZIP chooser. The terminal asks:
 
 ```text
 Export bundle locally to <local-directory>? [y/N]
 ```
 
 **Yes only saves the reviewed files locally** under `<local-directory>/<bundle-id>/`.
+The result reports `delivery_status: local_only` and the directory in `destination`;
+no ZIP is created. At the default destination this is `~/support-bundles/<bundle-id>/`.
 The tray honors that saved local destination too; it shows the selected-file
 review and actual local path instead of forcing a GitHub report.
 The completion message says **Exported locally**, prints that retained location,
@@ -405,7 +417,14 @@ logs; only the newest complete records in the bounded tail can be retained.
 `violations.jsonl` includes **all sanitized violation records from the last
 12 hours**, newest first. Older, future-dated and invalid/undated records are
 excluded. Included records stay complete: there is no arbitrary count cap,
-byte-size truncation or partial JSON excerpt. Source audit logs are unchanged.
+byte-size truncation or partial JSON excerpt. Here, complete means each sanitized
+record is retained in full, not that removed sensitive fields are restored.
+Secret, image-secret and personal-data history is consolidated as
+`sensitive_finding`, including legacy records; the original subtype, matched
+values, snippets and detector details are omitted. Sanitization also removes
+sensitive context, suggestions and source/origin commands. A sanitized request
+URL, shortened safe file path, valid coordinates and fixed source-context label
+may remain when available. Source audit logs are unchanged.
 
 **Only the log is truncated.** Collected sanitized configuration files, violation
 records, metrics and other structured diagnostics remain complete, including
@@ -497,19 +516,23 @@ if you no longer want to retain the uploaded diagnostic files.
 
 ## Configuration and upgrades
 
+The default configuration is:
+
 ```json
-"support": {"export_destination": "github-discussions", "github_category": "bug-reports", "bundle_ttl_minutes": 30}
+"support": {"export_destination": "~/support-bundles", "github_category": "bug-reports", "bundle_ttl_minutes": 30}
 ```
 
-Generated configurations/profiles and empty/missing destinations select GitHub
-Discussions, including when the support section is absent from a saved config.
-Explicit legacy destinations remain in effect for tray, CLI and MCP. A previously prepared
-bundle retains its original destination; no existing bundle is silently rerouted.
+Generated configurations/profiles and empty/missing destinations select the local
+`~/support-bundles` path, including when the support section is absent from a saved
+config. This creates a folder export, not a ZIP. Explicit destinations, including
+an existing `github-discussions` setting, remain in effect for tray, CLI and MCP.
+A previously prepared bundle retains its original destination; no existing bundle
+is silently rerouted.
 
-To change an explicit legacy destination, select **GitHub Discussions
+To opt in to the GitHub chooser, select **GitHub Discussions
 (public)** in Web Console → MCP Settings → Support Bundle Export, or select
 `github-discussions` in the global support configuration. Preparation
-is still local; selecting the default never constitutes publication approval.
+is still local; selecting GitHub never constitutes upload or publication approval.
 The settings offer only Bug Reports and Q&A, not every discovered repository
 category. The backend enforces the same restriction for CLI and MCP requests.
 
