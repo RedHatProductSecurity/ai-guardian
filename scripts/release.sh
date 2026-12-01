@@ -15,6 +15,7 @@ HELPER="python3 ${REPO_ROOT}/scripts/release_helper.py --repo ${REPO_ROOT}"
 CONTAINER_VERIFIER="${REPO_ROOT}/scripts/verify_container_images.py"
 RELEASE_CI_GATE="${REPO_ROOT}/scripts/release_ci_gate.py"
 RELEASE_BIFROST="${REPO_ROOT}/scripts/release_bifrost.py"
+RELEASE_CANDIDATE="${REPO_ROOT}/scripts/release_candidate.py"
 
 # --- CLI parsing -----------------------------------------------------------
 
@@ -24,6 +25,7 @@ SKIP_CURSOR=false
 RESUME_CI=false
 RELEASE_TYPE=""
 CONFIRM_VERSION=""
+RC_NAME=""
 
 usage() {
     cat <<'EOF'
@@ -35,6 +37,8 @@ Options:
   --confirm-version VERSION
                    Required for --execute; must match the computed version
   --resume         Resume the saved, incomplete required-CI attempt only
+  --rc NAME        Prepare stable metadata from a verified nightly RC and promote
+                   its existing GitHub release; retain the original RC tag/assets
   --skip-cursor    Skip Cursor hook verification
   -h, --help       Show this help message
 
@@ -71,6 +75,12 @@ while [[ $# -gt 0 ]]; do
         --confirm-version)
             [[ $# -ge 2 ]] || { echo "Error: --confirm-version requires a version" >&2; exit 2; }
             CONFIRM_VERSION="$2"
+            shift 2
+            ;;
+        --rc)
+            [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || { echo "Error: --rc requires a candidate name" >&2; exit 2; }
+            [[ -z "$RC_NAME" ]] || { echo "Error: --rc may only be specified once" >&2; exit 2; }
+            RC_NAME="$2"
             shift 2
             ;;
         --skip-cursor) SKIP_CURSOR=true; shift ;;
@@ -214,7 +224,7 @@ if [[ "$CURRENT_BRANCH" != "main" ]]; then
     fi
 fi
 
-if ! $DRY_RUN && ! $ON_RELEASE_BRANCH; then
+if ! $DRY_RUN && ! $ON_RELEASE_BRANCH && [[ -z "$RC_NAME" ]]; then
     git fetch origin
     LOCAL="$(git rev-parse HEAD)"
     REMOTE="$(git rev-parse origin/main)"
@@ -260,7 +270,7 @@ if [[ "$CURRENT_BRANCH" == release-* && "$CURRENT_BRANCH" != "$RELEASE_BRANCH" ]
     die "Current branch $CURRENT_BRANCH does not match the release target $RELEASE_BRANCH. Switch to the matching release branch and retry."
 fi
 
-if [[ "$RELEASE_TYPE" == "patch" ]]; then
+if [[ "$RELEASE_TYPE" == "patch" && -z "$RC_NAME" ]]; then
     if [[ "$CURRENT_BRANCH" != "$RELEASE_BRANCH" ]]; then
         die "Patch releases must run from the matching stable branch $RELEASE_BRANCH, not $CURRENT_BRANCH. Switch to $RELEASE_BRANCH and retry."
     fi
@@ -289,6 +299,43 @@ if ! $DRY_RUN; then
     fi
 fi
 
+# Candidate selection is read-only remotely. Never substitute current main for
+# an unavailable candidate, and never merge newer code into its release branch.
+RC_SOURCE_SHA=""
+if [[ -n "$RC_NAME" ]]; then
+    verify_release_authorization "nightly RC selection"
+    RC_PLAN=$(python3 "$RELEASE_CANDIDATE" inspect --rc "$RC_NAME" --version "$NEW_VERSION") || \
+        die "Nightly RC verification failed; no release changes were made."
+    RC_SOURCE_SHA=$(jq -er '.source_sha' <<< "$RC_PLAN") || die "Candidate source SHA unavailable"
+    if git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
+        die "Local stable tag already exists; refusing ambiguous candidate promotion"
+    fi
+    git fetch --no-tags origin "refs/tags/${RC_NAME}" || die "Could not fetch verified candidate source"
+    [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" == "$RC_SOURCE_SHA" ]] || die "Fetched RC source differs from verified provenance"
+    # Older candidates without the coordinated publication guard cannot safely
+    # be promoted: tag publication could otherwise create a second release.
+    for RC_TOOL in scripts/release.sh scripts/release_candidate.py scripts/nightly_rc.py scripts/release_bifrost.py .github/workflows/publish.yml; do
+        RC_TOOL_OBJECT=$(git rev-parse "${RC_SOURCE_SHA}:${RC_TOOL}" 2>/dev/null) || \
+            die "Candidate lacks RC promotion support (${RC_TOOL}); select a compatible nightly RC"
+        [[ "$RC_TOOL_OBJECT" == "$(git hash-object "$RC_TOOL")" ]] || \
+            die "Candidate release tooling is incompatible (${RC_TOOL}); select a compatible nightly RC"
+    done
+    if git show-ref --verify --quiet "refs/heads/$RELEASE_BRANCH"; then
+        [[ "$(git rev-parse "$RELEASE_BRANCH")" == "$RC_SOURCE_SHA" ]] || \
+            die "Existing release branch differs from candidate; preserve it and use a clean release checkout"
+    fi
+    REMOTE_RC_BRANCH=$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH") || die "Could not verify remote release branch"
+    if [[ -n "$REMOTE_RC_BRANCH" && "${REMOTE_RC_BRANCH%%[[:space:]]*}" != "$RC_SOURCE_SHA" ]]; then
+        die "Remote release branch differs from candidate; refusing to overwrite it"
+    fi
+    echo "  Verified nightly RC: $RC_NAME"
+    echo "  Candidate source:    $RC_SOURCE_SHA"
+    echo "  Stable identity:     $TAG_NAME (same GitHub release ID)"
+    echo "  Artifacts: retain original nightly wheel/provenance unchanged; rebuild stable Python, Rust, Bifrost and both container variants"
+    echo "  Tags: retain $RC_NAME at its original SHA; create $TAG_NAME at a metadata-only child commit"
+    echo "  Tasks: required CI, TestPyPI/PyPI, docs export/RTD, announcement, optional NotebookLM and merge-back remain enabled"
+fi
+
 # Next dev version (for post-release merge back)
 NEXT_MINOR=$((MINOR + 1))
 NEXT_DEV_VERSION="${MAJOR}.${NEXT_MINOR}.0-dev"
@@ -304,6 +351,10 @@ section "Phase 2: Required CI Validation"
 
 SOURCE_REF="$CURRENT_BRANCH"
 SOURCE_SHA=$(git rev-parse HEAD) || die "Could not determine the source commit for CI"
+if [[ -n "$RC_NAME" ]]; then
+    SOURCE_REF="$RC_NAME"
+    SOURCE_SHA="$RC_SOURCE_SHA"
+fi
 [[ -z "$SOURCE_SHA" ]] && die "Could not determine the source commit for CI"
 info "Required CI source: ${SOURCE_REF} (${SOURCE_SHA})"
 if $DRY_RUN; then
@@ -343,7 +394,24 @@ if ! $DRY_RUN; then
 fi
 
 # Defer release-file preparation until every required workflow has passed.
-if ! $DRY_RUN && ! $ON_RELEASE_BRANCH; then
+if [[ -n "$RC_NAME" ]]; then
+    if git show-ref --verify --quiet "refs/heads/$RELEASE_BRANCH"; then
+        run git checkout "$RELEASE_BRANCH"
+    else
+        run git checkout -b "$RELEASE_BRANCH" "$RC_SOURCE_SHA"
+    fi
+    ON_RELEASE_BRANCH=true
+    if ! $DRY_RUN; then
+        [[ "$(git rev-parse HEAD)" == "$RC_SOURCE_SHA" ]] || die "Release source changed after validation"
+        python3 "$RELEASE_CANDIDATE" record --rc "$RC_NAME" --version "$NEW_VERSION" \
+            --output release-promotion.json || die "Candidate revalidation failed"
+        [[ "$(jq -S . release-promotion.json)" == "$(jq -S . <<< "$RC_PLAN")" ]] || \
+            die "Candidate identity or evidence changed during validation"
+    else
+        echo "[dry-run] Record original release ID, source, readiness and asset hashes in release-promotion.json"
+    fi
+fi
+if ! $DRY_RUN && { ! $ON_RELEASE_BRANCH || [[ -n "$RC_NAME" ]]; }; then
     UNRELEASED_CONTENT=$(awk '/^## \[Unreleased\]/{found=1; next} /^## \[/{exit} found{print}' CHANGELOG.md | grep -v '^$' || true)
     if [[ -z "$UNRELEASED_CONTENT" ]]; then
         if command -v git-cliff >/dev/null 2>&1; then
@@ -505,6 +573,9 @@ else
 fi
 
 # Commit release changes (skip if nothing changed)
+if [[ -n "$RC_NAME" ]]; then
+    run git add release-promotion.json
+fi
 run git add pyproject.toml src/ai_guardian/__init__.py \
     rust/openshell-middleware/Cargo.toml rust/openshell-middleware/Cargo.lock \
     CHANGELOG.md README.md \
@@ -521,6 +592,16 @@ Prepare v${NEW_VERSION} release:
 - Regenerate docs/notebooklm-export.md"
 else
     warn "No changes to commit — release commit already exists"
+fi
+
+if [[ -n "$RC_NAME" ]]; then
+    if $DRY_RUN; then
+        echo "[dry-run] Reverify candidate evidence and the prepared metadata-only child commit before any publication"
+    else
+        PREPARED_RC_SHA=$(git rev-parse HEAD) || die "Prepared release SHA unavailable"
+        python3 "$RELEASE_CANDIDATE" validate --tag "$TAG_NAME" --source-sha "$PREPARED_RC_SHA" || \
+            die "Prepared RC release validation failed; no release branch or tag was pushed"
+    fi
 fi
 
 if ! $DRY_RUN; then verify_release_authorization "release branch push"; fi
@@ -578,6 +659,11 @@ fi
 # --- Phase 6: Production tag ------------------------------------------------
 
 section "Phase 6: Production Tag"
+
+if [[ -n "$RC_NAME" ]]; then
+    echo "Stable-tag publication will verify release-promotion.json and promote the recorded release ID before production publication."
+    echo "For interrupted promotion, retry the failed Publish Package workflow only; do not rerun the full release."
+fi
 
 if git rev-parse "$TAG_NAME" >/dev/null 2>&1; then
     warn "Tag ${TAG_NAME} already exists — skipping tag creation"
@@ -1077,6 +1163,8 @@ else
 fi
 
 # Dev version bump (idempotent)
+# Promotion provenance remains on the immutable stable tag, not future main builds.
+run git rm --ignore-unmatch release-promotion.json
 run $HELPER update-version "$NEXT_DEV_VERSION"
 info "Version: $NEXT_DEV_VERSION"
 

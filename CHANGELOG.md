@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Stable release from a nightly RC (#2934):** Add `release.sh --rc NAME` with
+  verified source/provenance selection, metadata-only stable preparation and
+  retry-safe promotion of the original GitHub release ID. Preserve the original
+  candidate tag/assets, rebuild stable artifacts and retain the existing release
+  validation, publication and post-release tasks.
 - **Development build identity (#2916):** Capture sanitized source owner, branch,
   commit, and wheel basename during packaging. Show optional details on separate
   lines in `--version`, tray/About, remote About responses, and Web Console About

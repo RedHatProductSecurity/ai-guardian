@@ -55,6 +55,51 @@ production.
 
 ### Nightly Release Candidates
 
+To release an existing qualified candidate rather than the current branch tip:
+
+```bash
+scripts/release.sh --rc rc-1.24.0-dev-nightly-0123456789ab-2026-12-01 minor
+scripts/release.sh --execute --confirm-version 1.24.0 --rc rc-1.24.0-dev-nightly-0123456789ab-2026-12-01 minor
+```
+
+The RC base version must match the computed stable target. Selection verifies the
+published prerelease, original tag/full source SHA, readiness attempt, complete
+asset inventory and SHA-256 hashes before release changes. Preview reports the
+verified source, stable identity, retained artifacts and planned rebuilds. It
+fetches the candidate source and still runs all required CI against that immutable
+RC tag; previous nightly readiness is not a blanket validation bypass.
+
+RC releases start their release branch at the selected source, never merge newer
+`main` commits, and apply the usual Python/Rust version, changelog, README,
+container-reference and documentation-export preparation as one metadata-only
+child commit. A conflicting local/remote release branch or stable tag/release is
+rejected rather than moved. Candidates must contain the same coordinated
+promotion verifier and publication tooling as the invoking checkout; older
+candidates without this support are incompatible and fail before preparation.
+For RC-sourced patch releases this explicit source selection replaces the usual
+stable-branch source requirement; the candidate version must still match the
+computed patch target.
+
+The stable tag points at the prepared child commit; the original RC tag remains
+at its original source SHA. Committed `release-promotion.json` binds the original
+GitHub release ID, RC provenance, readiness run and original artifact hashes to
+the stable target. The stable-tag publisher verifies that relationship and
+updates the existing release **by ID** before production PyPI publication. It
+changes the release name/tag and clears prerelease status, never creates a
+replacement release. The nightly wheel and `rc-provenance.json` remain unchanged
+as historical evidence, not stable installation artifacts. Stable wheel/sdist,
+Rust/OpenShell, Bifrost and normal/OpenShell container images are rebuilt normally;
+the final combined checksum inventory also covers the retained RC assets.
+
+TestPyPI, authorization/version confirmation, required CI, Read the Docs
+activation/default/stable/latest verification, announcements, optional NotebookLM
+refresh and merge-back retain their existing behavior. Promotion metadata remains
+on the stable tag and is removed from the next development commit. If tag-push
+publication is interrupted, rerun only the failed Publish Package workflow jobs:
+promotion revalidates the same release ID and assets and tolerates a completed
+prior update. It never blindly repeats a release create or overwrites candidate
+assets. Do not rerun the full release script after publication starts.
+
 The `Nightly Release Candidate` workflow runs daily at 02:23 UTC and can also be
 started manually for a selected full commit SHA. The selected revision must be a
 commit reachable from `main`; scheduled runs select `origin/main` and then retain
@@ -75,7 +120,7 @@ and passes it as the release tag target, so later commits cannot silently replac
 the tested source. Main pushes build wheels for CI artifacts only; they do not
 publish RC releases outside this gate.
 
-Promotion is create-only. A retry reuses an existing candidate only after
+Nightly candidate publication is create-only. A retry reuses an existing candidate only after
 verifying its tag's full source SHA, matching build date, published prerelease state, complete asset
 set, successful recorded workflow attempt, and wheel hash. Partial, mismatched,
 or unverifiable candidates stop promotion; retries do not overwrite assets or
@@ -108,7 +153,8 @@ replace an already published PyPI version.
 ### Bifrost Release Assets
 
 After pushing the stable tag, `release.sh` waits for the exact tag/commit's
-package publication run. That publisher alone creates the GitHub release and
+package publication run. That publisher alone creates the GitHub release (or
+promotes the recorded existing RC release when selected) and
 uploads Python/OpenShell assets with `package-provenance.json`. The script then
 explicitly dispatches `bifrost-middleware.yml` at the same tag, supplying the full
 commit SHA and a saved unique attempt ID. It waits for that specific run's

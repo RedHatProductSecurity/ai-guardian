@@ -36,6 +36,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Rust
         run: |
@@ -138,6 +140,8 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -148,6 +152,28 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install build twine
+
+      - name: Verify stable package metadata and promote selected RC
+        if: steps.target.outputs.create_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+          tag = os.environ['GITHUB_REF_NAME']
+          if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
+              raise SystemExit('Production publication requires an exact stable tag')
+          version = tomllib.loads(Path('pyproject.toml').read_text())['project']['version']
+          if version != tag[1:]:
+              raise SystemExit('Stable package metadata differs from the release tag')
+          PY
+          if [ -f release-promotion.json ]; then
+            python3 scripts/release_candidate.py promote \
+              --tag "$GITHUB_REF_NAME" --source-sha "$GITHUB_SHA"
+          fi
 
       - name: Restore original release distributions on retry
         id: restore-distributions
