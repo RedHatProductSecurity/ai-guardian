@@ -66,7 +66,8 @@ RUN microdnf install -y --nodocs \
     && microdnf clean all
 
 # uv — Python package manager
-RUN curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" \
+RUN curl -LsSf --retry 5 --retry-all-errors --retry-delay 2 \
+    "https://astral.sh/uv/${UV_VERSION}/install.sh" \
     | env INSTALLER_NO_MODIFY_PATH=1 UV_INSTALL_DIR=/usr/local/bin sh \
     && uv --version
 
@@ -153,7 +154,8 @@ RUN mkdir -p /opt/opencode/.opencode/bin \
                 OPENCODE_ARCH=x64-baseline; \
             fi \
             && OPENCODE_ARCHIVE="/tmp/opencode-linux-${OPENCODE_ARCH}.tar.gz" \
-            && curl -fsSL --retry 3 -o "$OPENCODE_ARCHIVE" \
+            && curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+                -o "$OPENCODE_ARCHIVE" \
                 "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-linux-${OPENCODE_ARCH}.tar.gz" \
             && tar -xzf "$OPENCODE_ARCHIVE" -C /opt/opencode/.opencode/bin \
             && rm "$OPENCODE_ARCHIVE" ;; \
@@ -172,16 +174,19 @@ RUN mkdir -p /opt/opencode/.opencode/bin \
 RUN ARCH=$(uname -m | sed 's/aarch64/arm64/;s/x86_64/amd64/') \
     \
     # glab CLI
-    && curl -fsSL -o /tmp/glab.tar.gz \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+        -o /tmp/glab.tar.gz \
         "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_${ARCH}.tar.gz" \
     && tar -xzf /tmp/glab.tar.gz -C /usr/local bin/glab \
     && rm /tmp/glab.tar.gz \
     \
     # gh CLI (with checksum verification)
     && TARBALL="gh_${GH_VERSION}_linux_${ARCH}.tar.gz" \
-    && curl -fsSL -o "/tmp/${TARBALL}" \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+        -o "/tmp/${TARBALL}" \
         "https://github.com/cli/cli/releases/download/v${GH_VERSION}/${TARBALL}" \
-    && curl -fsSL -o /tmp/gh_checksums.txt \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+        -o /tmp/gh_checksums.txt \
         "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt" \
     && cd /tmp && grep -F " ${TARBALL}" gh_checksums.txt | sha256sum -c - \
     && tar -xzf "/tmp/${TARBALL}" -C /usr/local/bin --strip-components=2 \
