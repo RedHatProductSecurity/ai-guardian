@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Cal.com, Jina AI, Daytona, and Tavily credential detection (#2943):** Add
+  precise offline TOML rules with complete-token boundaries, synthetic scanner
+  and redaction coverage, and release-readiness smoke checks. Formats are
+  independently expressed from MIT-licensed Betterleaks rules; no live
+  validation requests are performed.
 - **Complete nightly release assets (#2935):** Build wheel/sdist, all four
   OpenShell archives, and both pinned native Linux Bifrost plugins with sidecars
   through shared stable/nightly builders. Verify the explicit inventory, native

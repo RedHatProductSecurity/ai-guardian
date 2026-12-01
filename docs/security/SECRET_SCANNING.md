@@ -171,10 +171,21 @@ When the ai-guardian daemon is running and LeakTK (v0.3.3+) is installed, secret
 **Bundled service credentials** — the built-in engine recognizes standalone
 Baseten (`b10_`), Labelbox (`lbx_`), Recursion (`rma_`), Supabase secret
 (`sb_secret_`), and typed Tailscale API, auth, OAuth-client, and webhook keys.
+It also recognizes Cal.com (`cal_live_` plus 32 lowercase hexadecimal
+characters), Jina AI (`jina_` plus 60 ASCII token characters), Daytona
+(`dtn_` plus 64 lowercase hexadecimal characters), and Tavily (`tvly-` plus
+either 32 alphanumeric characters or a 6-character alphanumeric ID, hyphen,
+and 42-character alphanumeric suffix).
 The formats are based on [vendor documentation](https://docs.baseten.co/organization/api-keys),
 [Supabase API key documentation](https://supabase.com/docs/guides/api/api-keys),
 [Tailscale key-prefix documentation](https://tailscale.com/docs/reference/key-prefixes),
-and [MIT-licensed Betterleaks rules](https://github.com/betterleaks/betterleaks/pull/429).
+and [MIT-licensed Betterleaks rules](https://github.com/betterleaks/betterleaks/pull/429),
+[Cal.com](https://github.com/betterleaks/betterleaks/pull/491),
+[Jina AI](https://github.com/betterleaks/betterleaks/pull/492),
+[Daytona](https://github.com/betterleaks/betterleaks/pull/508), and
+[Tavily](https://github.com/betterleaks/betterleaks/pull/520). The latter four
+rules are independently expressed and retain the upstream MIT attribution in
+the bundled TOML source.
 These bundled rules perform format matching, not live credential validation; the
 Tailscale SCIM format remains excluded because its key-ID layout is undocumented.
 

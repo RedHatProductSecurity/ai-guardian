@@ -1,4 +1,4 @@
-"""Bundled-engine coverage for the credential formats reviewed in #2632."""
+"""Bundled-engine coverage for the credential formats reviewed in #2632 and #2943."""
 
 from pathlib import Path
 
@@ -6,7 +6,11 @@ import pytest
 import yaml
 
 from ai_guardian.scanners.toml_patterns import TomlPatternsScanner
-from tests.fixtures.research_secret_tokens import CREDENTIAL_CASES, LOW_ENTROPY_CASES
+from tests.fixtures.research_secret_tokens import (
+    CREDENTIAL_CASES,
+    ISSUE_2943_CASES,
+    LOW_ENTROPY_CASES,
+)
 
 
 @pytest.fixture(scope="module")
@@ -68,10 +72,23 @@ def test_ci_workflows_verify_standalone_research_credentials(filename, job):
     assert lines[-1] == "PY"
     script = "\n".join(lines[1:-1])
     compile(script, str(workflow_path), "exec")
-    assert (
-        "from tests.fixtures.research_secret_tokens import CREDENTIAL_CASES" in script
-    )
+    assert "from tests.fixtures.research_secret_tokens import (" in script
+    assert "CREDENTIAL_CASES," in script
     assert "assert len(CREDENTIAL_CASES) == 8" in script
+    assert "ISSUE_2943_CASES" in script
+    assert "assert len(ISSUE_2943_CASES) == 5" in script
+    assert "CREDENTIAL_CASES + ISSUE_2943_CASES" in script
     assert "finding.rule_id == rule_id" in script
     assert "finding.description == description" in script
     assert "finding.matched_text == token" in script
+
+
+@pytest.mark.parametrize(
+    "rule_id,description,token",
+    ISSUE_2943_CASES,
+    ids=[case[0] for case in ISSUE_2943_CASES],
+)
+def test_issue_2943_cases_are_available_as_synthetic_fixtures(
+    rule_id, description, token
+):
+    assert rule_id and description and token

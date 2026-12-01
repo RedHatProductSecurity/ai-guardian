@@ -25,6 +25,7 @@ from ai_guardian.scanners.secret_redactor import SecretRedactor
 from tests.fixtures.nuget_sonar_tokens import CREDENTIAL_CASES
 from tests.fixtures.research_secret_tokens import (
     CREDENTIAL_CASES as RESEARCH_CREDENTIAL_CASES,
+    ISSUE_2943_CASES,
 )
 
 
@@ -951,8 +952,8 @@ class TestStandaloneResearchCredentials:
 
     @pytest.mark.parametrize(
         "rule_id,description,token",
-        RESEARCH_CREDENTIAL_CASES,
-        ids=[case[0] for case in RESEARCH_CREDENTIAL_CASES],
+        RESEARCH_CREDENTIAL_CASES + ISSUE_2943_CASES,
+        ids=[case[0] for case in RESEARCH_CREDENTIAL_CASES + ISSUE_2943_CASES],
     )
     @pytest.mark.parametrize(
         "event,tool", (("PreToolUse", "Write"), ("PostToolUse", "Bash"))
@@ -1001,6 +1002,31 @@ class TestStandaloneResearchCredentials:
         )
         assert token not in result["redacted_text"]
         assert result["redactions"][0]["type"] == description
+
+
+class TestNewServiceCredentialRedaction:
+    """USER EXPERIENCE: #2943 service keys are removed in full from tool output.
+
+    Manual verification: use generated, unissued values from ISSUE_2943_CASES
+    in isolated tool output. Surrounding build text remains visible, but no part
+    of the key is retained. Existing scanner actions and messages are unchanged.
+    """
+
+    @pytest.mark.parametrize("rule_id,description,token", ISSUE_2943_CASES)
+    def test_full_value_redaction_preserves_surrounding_output(
+        self, rule_id, description, token
+    ):
+        redactor = SecretRedactor(
+            config={"enabled": True, "log_redactions": False},
+            pii_config={"enabled": False},
+        )
+        result = redactor.redact(f"Build output:\n  {token}\nFinished.")
+        assert result["redacted_text"].startswith("Build output:\n  [")
+        assert result["redacted_text"].endswith("]\nFinished.")
+        assert token[:8] not in result["redacted_text"]
+        assert token[-4:] not in result["redacted_text"]
+        assert result["redactions"][0]["type"] == description
+        assert result["redactions"][0]["strategy"] == "full_redact"
 
 
 class GitleaksAllowGuidanceTests(TestCase):
