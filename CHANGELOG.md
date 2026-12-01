@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proof that a host loaded or invoked AI Guardian.
 
 ### Fixed
+- **OpenShell package mirror reliability:** Add bounded APT retries and connection
+  timeouts for package indexes and downloads so transient Ubuntu mirror outages
+  are less likely to interrupt Release Readiness. Incomplete index updates and
+  exhausted download retries still fail the image build and release gate.
 - **Container release asset reliability:** Retry transient GitHub, GitLab, and
   Astral downloads during normal and OpenShell image builds, and re-fetch
   scanner assets together with their checksum metadata when a release mirror
