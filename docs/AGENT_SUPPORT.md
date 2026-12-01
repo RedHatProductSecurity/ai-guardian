@@ -159,13 +159,18 @@ dispatch through `ctx.abort()`, with safe stderr feedback in headless mode.
 Optional host auxiliary requests that run before this event are not qualified
 by this gate. Native exact-SHA CLI qualification remains pending.
 
+OMP's registry contract still marks Docker/OpenShell product runtimes unsupported.
+The normal-container selector and entrypoint nevertheless include `omp`; selection
+and generated configuration are not product-runtime qualification. Keep that
+validation gap explicit; see the [OMP runtime boundary](CLI_RUNTIME_CHECKLIST.md#current-omp-boundary).
+
 Kilo setup and tray health count the auto-discovered plugin as one managed
 artifact, not as callback coverage. The generated plugin declares `chat.message`
 for prompt scanning and `tool.execute.before` / `tool.execute.after` for tool
 processing. Kilo auto-discovers local plugin files in its `plugin/` directory;
 the separate `kilo plugin` command installs npm packages and adds config entries.
 The Kilo JSON/JSONC config stores MCP registration under `mcp`, not hook entries.
-User-reported Kilo 7.8.27 native tests confirmed a blocked synthetic prompt was
+Historical user-reported Kilo 7.8.27 native tests confirmed a blocked synthetic prompt was
 replaced with a fixed refusal and Bash post-tool output was redacted. Historical
 full-matrix evidence for the `kilo-cli-smoke` Release Readiness job passed all
 OpenCode-applicable cases and correlated MCP-version evidence on 2026-11-20
@@ -197,8 +202,8 @@ relocation variable deliberately keep their existing defaults.
 ## Coverage-to-test matrix
 
 For actual CLI invocation coverage, see the separate [real-agent CLI coverage
-ledger](REAL_AGENT_CLI_COVERAGE.md). It includes all thirteen canonical host CLIs
-(including Goose and Kilo), partial pre-tool lanes, explicit blockers and CI drift tests.
+ledger](REAL_AGENT_CLI_COVERAGE.md). It includes all fourteen canonical host CLIs
+(including OMP, Goose, and Kilo), partial pre-tool lanes, explicit blockers and CI drift tests.
 This matrix's adapter/generated-bridge evidence does not establish native CLI
 execution, output containment or product-runtime qualification.
 
@@ -263,8 +268,9 @@ blocking, observation, context injection, and output transformation.
 | Kiro | N/A | Yes | Yes | Yes | N/A | N/A | N/A |
 | Augment Code | N/A | N/A | Yes | Yes | N/A | N/A | N/A |
 | OpenCode V1/V2 | N/A | Yes (chat.message / prompt) | Yes | Yes | N/A | N/A | Yes (V1 session.end; V2 session.deleted) |
-| Kilo Code CLI | N/A | `chat.message` (7.8.27 smoke verified fixed-refusal replacement; does not cancel the model turn) | Yes (`tool.execute.before`; native denial/allow cases passed in the 7.8.27 smoke) | Yes (`tool.execute.after`; Bash/Write and secret/PII output cases passed in the 7.8.27 smoke) | N/A | N/A | N/A |
+| Kilo Code CLI | N/A | `chat.message` (historical 7.8.27 smoke verified fixed-refusal replacement; does not cancel the model turn) | Yes (`tool.execute.before`; native denial/allow cases passed in the historical 7.8.27 smoke) | Yes (`tool.execute.after`; Bash/Write and secret/PII output cases passed in the historical 7.8.27 smoke) | N/A | N/A | N/A |
 | Pi | Yes (`session_start`) | Yes (`input`) | Yes (`tool_call`, `user_bash`) | Yes (`tool_result`) | N/A | N/A | Yes (`session_shutdown`) |
+| Oh My Pi (OMP) | Yes (`session_start`) | Yes (`input`, `before_agent_start`; gate, not verified rewriting) | Yes (`tool_call`, `user_bash`) | Yes (`tool_result`) | N/A | N/A | Yes (`session_shutdown`) |
 | Antigravity CLI | N/A | Yes (PreInvocation) | Yes | Yes (no output) | N/A | N/A | N/A |
 | Crush | N/A | N/A | Yes | N/A | N/A | N/A | N/A |
 | Junie | N/A | N/A | N/A | N/A | N/A | N/A | N/A |
@@ -288,7 +294,7 @@ of truth for host/version limitations and failure behavior.
 
 | Profile | Integrations |
 |---|---|
-| **Prompt control and pre-tool gate** | Claude Code; Cursor desktop/local CLI; Codex CLI and desktop Codex mode; Windsurf; Gemini CLI; Kiro IDE; AiderDesk; OpenCode V1/V2; Pi. OpenCode replaces the submitted draft with a fixed refusal rather than returning a native prompt denial. |
+| **Prompt control and pre-tool gate** | Claude Code; Cursor desktop/local CLI; Codex CLI and desktop Codex mode; Windsurf; Gemini CLI; Kiro IDE; AiderDesk; OpenCode V1/V2; Pi; OMP. OpenCode replaces the submitted draft with a fixed refusal rather than returning a native prompt denial; OMP gates the prompt without verified rewriting. |
 | **Pre-tool gate; prompt gate absent, advisory, conditional, or unverified** | Copilot command hooks; Grok Build; Antigravity CLI; Cline; Cursor Cloud Agent; Kiro CLI; OpenClaw; ZooCode; Augment; Crush; Kilo Code CLI (historical full-matrix pre-tool cases passed; current-candidate requalification is pending; prompt replacement does not cancel the model turn). Copilot's command prompt-hook output is ignored; Antigravity injects advice but does not terminate the model request. |
 | **MCP-only advisory checks** | Junie; ChatGPT desktop regular mode through its optional local plugin. MCP availability does not itself enforce a check; the agent must call and follow it. |
 
@@ -297,7 +303,7 @@ model-visible output replacement, but a post-tool `block` alone leaves the
 original result visible. Cursor replacement is documented for supported MCP
 results only. Codex can replace a completed result with feedback, not a
 sanitized copy of that result. Gemini can withhold a sensitive result using a
-fixed refusal. AiderDesk, OpenCode, and Pi have host-side result transformation
+fixed refusal. AiderDesk, OpenCode, Pi, and OMP have host-side result transformation
 paths; OpenCode V1 block behavior is not counted as a verified redaction
 guarantee. Other paths are observation/context-only, not installed, or
 unverified as detailed below. Kilo's generated V1 plugin declares `chat.message`
@@ -386,9 +392,10 @@ unrelated local process namespace.
 
 ### Notification behavior
 
-Plugin/extension hosts with a documented TUI API (Pi, OMP, OpenCode, and
-AiderDesk) receive explicit native error notifications for blocks and warning
-notifications for non-blocking findings. Hook-flavor CLIs do not expose one
+Plugin/extension hosts with a documented notification API (Pi, OMP, and OpenCode)
+receive explicit native error notifications for blocks and warning notifications
+for non-blocking findings. AiderDesk uses extension warning logs through
+`context.log`, not a verified toast API. Hook-flavor CLIs do not expose one
 portable notification API: their adapters return the host-native user/error
 fields (`systemMessage`, `user_message`, `reason`, `errorMessage`, stderr, or
 equivalent). The host is responsible for rendering those fields in its TUI;
@@ -422,7 +429,9 @@ integration guides.
 | AiderDesk | Extension | UserPromptSubmit, PreToolUse, PostToolUse | Supported |
 | OpenClaw | Plugin | UserPromptSubmit, PreToolUse, PostToolUse, Stop | Supported |
 | OpenCode | Plugin | UserPromptSubmit, PreToolUse, PostToolUse, Stop, SessionEnd | Supported |
+| Kilo Code CLI | V1 plugin bridge | UserPromptSubmit (`chat.message`), PreToolUse (`tool.execute.before`), PostToolUse (`tool.execute.after`) | Shared pipeline instrumentation; not a benchmark or runtime-activation claim |
 | Pi | Extension | SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd | Supported |
+| Oh My Pi (OMP) | Trusted TypeScript hook | SessionStart, UserPromptSubmit (`input`, `before_agent_start`), PreToolUse (`tool_call`, `user_bash`), PostToolUse (`tool_result`), SessionEnd | Shared pipeline instrumentation; not a benchmark or runtime-activation claim |
 | Crush | Command hooks | PreToolUse | Supported (partial hook surface) |
 | Junie | MCP | None | MCP-only; no hook latency |
 | ChatGPT desktop (regular mode) | Desktop-only local plugin MCP | None | MCP-only; no hook latency |
@@ -1056,13 +1065,13 @@ All adapters produce a `NormalizedHookInput` dataclass with consistent fields:
 
 ## Setup
 
-Install hooks for any supported agent:
+Configure any supported integration (hooks or MCP-only, as applicable):
 
 ```bash
 ai-guardian setup --ide <agent-name>
 ```
 
-Agent names: `claude`, `cursor`, `copilot`, `grok`, `codex`, `windsurf`, `gemini`, `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`, `pi`, `omp`, `augment`, `crush`, `junie`
+Agent names: `claude`, `cursor`, `copilot`, `grok`, `codex`, `chatgpt`, `windsurf`, `gemini`, `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`, `kilo`, `pi`, `omp`, `augment`, `crush`, `junie`, `goose`. Regular ChatGPT desktop mode installs only an advisory MCP plugin, not hooks.
 
 Running `ai-guardian setup` without `--ide` uses the same local installation
 evidence as tray health checks, verifies hook and MCP integrity, and excludes

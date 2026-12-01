@@ -16,6 +16,7 @@ illustrative; feature pages remain authoritative for configuration and behavior.
 | **SSRF Protection** | Detect and block Server-Side Request Forgery attempts in tool calls | [SSRF_PROTECTION.md](SSRF_PROTECTION.md) |
 | **Unicode Attacks** | Detect invisible characters, homoglyphs, and bidirectional text attacks | [UNICODE_ATTACKS.md](UNICODE_ATTACKS.md) |
 | **Context Poisoning** | Detect persistent malicious instructions injected into conversation context (LLM03) | [CONTEXT_POISONING.md](CONTEXT_POISONING.md) |
+| **Topic Blocking** | Opt-in organization-defined regex rules for sensitive topics, with per-topic actions and explicit exceptions; no built-in topics | [Configuration](../CONFIGURATION.md#topic-blocking), [Console](../CONSOLE.md#topic-blocking) |
 | **Credential Exfiltration** | Scan config files for credential theft commands | [CREDENTIAL_EXFILTRATION.md](CREDENTIAL_EXFILTRATION.md) |
 | **Command Credential Scanning** | Block literal credentials in supported command arguments before execution | [COMMAND_CREDENTIAL_SCANNING.md](COMMAND_CREDENTIAL_SCANNING.md) |
 | **HTTP Request Credential Scanning** | Block hard-coded credentials in supported Python, JavaScript, and TypeScript HTTP request source before file writes | [HTTP_REQUEST_CREDENTIAL_SCANNING.md](HTTP_REQUEST_CREDENTIAL_SCANNING.md) |
@@ -180,7 +181,10 @@ Most features support these action modes:
 
 ## Getting Started
 
-1. **Start with defaults** - All features enabled with sensible defaults
+1. **Start with a safety preset** - Review its enabled features and actions;
+   presets do not enable every feature. Topic blocking, canary detection,
+   password-likelihood analysis and offensive-language scanning are default-off
+   and require explicit opt-in.
 2. **Review detections** - Check logs for any warnings
 3. **Tune configuration** - Adjust for your environment
 4. **Enable blocking** - Move from `warn` to `block` mode for production

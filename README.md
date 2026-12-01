@@ -24,8 +24,10 @@
 
 **AI Guardian is one layer of defense in depth, not a guarantee against every
 threat.** Detection may miss novel or obfuscated attacks, and secret coverage
-depends on available scanner patterns. By design, scanner errors fail open so
-development remains available. Combine AI Guardian with code review, CI/CD
+depends on available scanner patterns. Scanner errors follow the configured
+failure policy; the default global policy allows continuation, while fail-closed
+handling is available. Adapter-specific restrictions still apply. Combine
+AI Guardian with code review, CI/CD
 scanning, network controls, and secret management. See [Security Design][design]
 for architecture and limitations.
 
@@ -92,7 +94,7 @@ cloud jobs.
 | OpenCode V2 (2.x) | Replace with a fixed refusal | Gate | Replace/withhold | Requires V2 plugin discovery and artifacts; V1 plugin code does not run in V2. |
 | Kilo Code CLI | Prompt-to-refusal replacement verified; native turn cancellation not claimed | Historical full native pre-tool matrix passed for 7.8.27; current-candidate CI requalification pending | Bash/Write output cases passed in the historical run | The historical OpenCode-applicable smoke is not evidence for the current candidate; product container/OpenShell support remains unqualified. |
 | Pi extension | Gate | Gate | Replace or mark as error | Requires a loaded extension; commands handled before the input event are outside its prompt gate. |
-| Oh My Pi (OMP) hooks | Replace/handle | Gate | Replace or mark as error | Trusted TypeScript hook; `tool_call` fails closed and `tool_result` replacement is host-supported. Native 19.3.0 smoke uses a credential-free local mock. |
+| Oh My Pi (OMP) hooks | Gate; no verified prompt rewriting | Gate | Replace or mark as error | Trusted TypeScript hook; `tool_call` fails closed and `tool_result` replacement is host-supported. Native 19.3.0 smoke uses a credential-free local mock. |
 | Augment / Auggie local hooks | Not installed | Gate for selected tools | Feedback only; no replacement | Installed matchers do not cover every tool. |
 | Crush | Not installed | Gate | Not installed | AI Guardian installs only the pre-tool stage. |
 | Goose host CLI | Observe only | Gate | Observe only | v1.59.0 Linux/macOS only; requires an enabled plugin with the fail-closed pre-tool action. Desktop/native Windows and product container/OpenShell runtimes are unqualified. |
@@ -124,6 +126,7 @@ upstream references. That guide is the source of truth for this summary.
 | PII detection | [Secret Scanning][secrets] |
 | Prompt injection detection | [Prompt Injection][prompt] |
 | Context poisoning detection | [Context Poisoning][context] |
+| Opt-in named topic rules | [Topic Blocking](docs/CONFIGURATION.md#topic-blocking) |
 | Decoded Base64 text inspection | [Secret Scanning][secrets] · [Prompt Injection][prompt] · [Context Poisoning][context] |
 | Image scanning | [Image Scanning][images] |
 | Unicode attack detection | [Unicode Attacks][unicode] |
@@ -154,7 +157,8 @@ upstream references. That guide is the source of truth for this summary.
 | Security instructions | [Configuration Guide][configuration] |
 | Multi-agent support and transcript scanning | [Agent Support][agent-support] |
 | Agent CLI maturity advisories | [Agent Support][agent-support] |
-| Kilo Code host CLI integration (full CLI matrix verified; product runtime unqualified) | [Agent Support][agent-support] |
+| Kilo Code host CLI integration (historical CLI matrix; current candidate and product runtime unqualified) | [Agent Support][agent-support] |
+| Oh My Pi host CLI prompt and tool gating | [Agent Support][agent-support] |
 | OpenCode support | [OpenCode][opencode] |
 | Pi and Crush support | [Agent Support][agent-support] |
 | Goose host CLI pre-tool enforcement | [Goose Support][goose] |
@@ -162,6 +166,7 @@ upstream references. That guide is the source of truth for this summary.
 | Container image | [Container Guide][container] |
 | Docker, Podman, and OpenShell sandboxes | [Sandbox Guide][sandbox] |
 | OpenShell supervisor middleware | [OpenShell Middleware][openshell] |
+| Optional Bifrost gateway middleware | [Bifrost Architecture](docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md) |
 | Kubernetes deployment | [Kubernetes Guide][kubernetes] |
 | Multi-daemon tray | [Multi-Daemon Tray][tray] |
 | Remote daemon and secure broker architecture | [Remote Broker Architecture][remote-broker] |

@@ -45,18 +45,33 @@ Each scanner has unique capabilities:
 ### Currently Supported Engines
 
 **Built-in Engine Presets** (see `src/ai_guardian/scanners/engine_builder.py`):
+- **toml-patterns** - Built-in Python secret engine; no external binary
 - **gitleaks** - Industry standard, fast, 100+ patterns
 - **betterleaks** - Faster fork by original Gitleaks maintainers
 - **leaktk** - Automatic pattern management, simpler setup
+- **trufflehog** - External detector CLI; preset disables live verification
+- **detect-secrets** - External Python CLI
+- **secretlint** - Local rule-based CLI
+- **gitguardian** - Cloud service through `ggshield`; explicit consent, credentials, and network required
 - **custom** - Define your own scanner engine
 
-The implementation automatically tries engines in order and falls back to the first available engine.
+Custom in-process scanners also use `type: "python"` with the Scanner SDK in
+`src/ai_guardian/scanners/sdk.py`. See [Scanner Installation](SCANNER_INSTALLATION.md)
+for external-tool installation and licensing requirements.
+
+The default `first-match` strategy tries available engines in order until one
+finds secrets. A clean result or engine error advances to the next engine;
+earlier errors remain attached and follow `on_scan_error`. `any-match` combines
+findings from all available engines; `consensus` requires the configured
+agreement threshold. These strategies do not provide per-engine action modes.
 
 ## Current Implementation
 
 ### Configuration Format
 
-The `engines` field is **fully functional** with support for both simple and advanced configurations:
+The `engines` field supports preset names and type-based objects. The examples
+below are configuration templates; custom executables/classes must be supplied
+and tested separately.
 
 #### Simple Format (Preset Names) - ✅ Implemented
 ```json
@@ -72,7 +87,7 @@ The `engines` field is **fully functional** with support for both simple and adv
 {
   "secret_scanning": {
     "enabled": true,
-    "engines": ["betterleaks", "gitleaks", "leaktk"]  // Try in order, use first available
+    "engines": ["betterleaks", "gitleaks", "leaktk"]  // Try in order until a finding
   }
 }
 ```
@@ -95,13 +110,18 @@ The `engines` field is **fully functional** with support for both simple and adv
           "{binary}", "scan", "--json", "{report_file}", "{source_file}"
         ],
         "success_exit_code": 0,
-        "secrets_found_exit_code": 1,
-        "output_parser": "gitleaks"  // or "leaktk"
+        "secrets_found_exit_code": 1
       }
     ]
   }
 }
 ```
+
+Custom executables in these examples must produce Gitleaks-shaped JSON, the
+builder's default parser format. Nondefault custom-parser selection has a
+schema/runtime mismatch: the schema advertises `output_parser`, while the
+current builder reads `output_format`. Do not assume `output_parser` switches
+the parser. Built-in presets already select their appropriate parser.
 
 #### Real-World Examples (✅ Working Now)
 
@@ -110,7 +130,7 @@ The `engines` field is **fully functional** with support for both simple and adv
 {
   "secret_scanning": {
     "enabled": true,
-    "engines": ["betterleaks", "gitleaks"]  // Try betterleaks first, fallback to gitleaks
+    "engines": ["betterleaks", "gitleaks"]  // Gitleaks also runs if BetterLeaks is clean
   }
 }
 ```
@@ -138,16 +158,21 @@ The `engines` field is **fully functional** with support for both simple and adv
           "{binary}", "detect", "--format", "json", "--output", "{report_file}", "{source_file}"
         ],
         "success_exit_code": 0,
-        "secrets_found_exit_code": 42,
-        "output_parser": "gitleaks"
+        "secrets_found_exit_code": 42
       },
-      "gitleaks"  // Fallback to gitleaks if custom scanner not installed
+      "gitleaks"  // Also runs if the custom scanner is clean or errors
     ]
   }
 }
 ```
 
 ### Engine Architecture
+
+The class/registry sketches in this section preserve the original design, not
+an importable API or the complete current implementation. Production engine
+configuration lives in `engine_builder.py`, execution in `executor.py`, and
+strategies in `strategies.py`. Use the type-based configuration examples above
+and the Scanner SDK for current integrations.
 
 #### Abstract Base Class
 
@@ -362,13 +387,16 @@ class ConsensusStrategy(ExecutionStrategy):
 | Engine | Status | Type | Speed | Pattern Count | License | Installation |
 |--------|--------|------|-------|---------------|---------|--------------|
 | **Gitleaks** | ✅ Supported | Binary | ⚡ Fast | 100+ | MIT | `brew install gitleaks` |
-| **BetterLeaks** | ✅ Supported | Binary | ⚡⚡ Faster | Same as Gitleaks | MIT | `brew install betterleaks` |
-| **LeakTK** | ✅ Supported | Binary | ⚡⚡ Listen mode | Auto-managed | MIT | `brew install leaktk/tap/leaktk` |
+| **BetterLeaks** | ✅ Supported | Binary | ⚡⚡ Faster | Upstream service-specific rules | MIT | `brew install betterleaks` |
+| **LeakTK** | ✅ Supported | Binary | ⚡⚡ Listen mode | Auto-managed | Apache-2.0 | `brew install leaktk/tap/leaktk` |
 | **Custom** | ✅ Supported | Any | Varies | User-defined | Any | User provides |
 | **TruffleHog** | ✅ Supported (v1.6.0) | Binary | ⚡ Fast | 700+ | AGPL | `brew install trufflesecurity/trufflehog/trufflehog` |
 | **detect-secrets** | ✅ Supported (v1.6.0) | Python | 🐢 Medium | 10+ plugins | Apache 2.0 | `pip install detect-secrets` |
+| **toml-patterns** | ✅ Supported | Built-in Python | In-process | Bundled secret rules | Apache-2.0 | Included with AI Guardian |
+| **Secretlint** | ✅ Supported | CLI | Local scanning | Upstream rule preset | MIT | `ai-guardian scanner install secretlint` |
+| **GitGuardian** | ✅ Supported with consent | Cloud CLI | Service-dependent | Service-managed | MIT CLI; service terms apply | `ai-guardian scanner install gitguardian` |
 
-**Currently Supported (v1.5.0+):**
+**Original v1.5.0 engine set (additional current engines are listed above):**
 - **Gitleaks** - Industry standard, fast, 100+ built-in patterns, works with pattern server
 - **BetterLeaks** - Fork by original Gitleaks maintainers, faster performance, same output format
 - **LeakTK** - Automatic pattern management, listen mode for near-zero overhead when daemon is running (~5ms vs ~200ms)
@@ -376,7 +404,7 @@ class ConsensusStrategy(ExecutionStrategy):
 
 **Key Differences:**
 - **Gitleaks**: Best for known patterns (AWS keys, GitHub tokens), pattern server support
-- **BetterLeaks**: Same as Gitleaks but faster execution time
+- **BetterLeaks**: Gitleaks-derived CLI with its own upstream rules and performance changes
 - **LeakTK**: Best when you don't want to manage pattern files manually. Uses `listen` mode as a persistent process when the daemon is running, eliminating subprocess spawn overhead
 
 ### License Considerations
@@ -402,6 +430,10 @@ TruffleHog is licensed under **AGPL-3.0** (GNU Affero General Public License), a
 For organizations with AGPL concerns, use gitleaks, betterleaks, leaktk, or detect-secrets instead.
 
 ## Implementation Plan
+
+This section records historical phases and their original proposed API/version
+targets. Unchecked historical tasks are not the current support inventory;
+consult [Currently Supported Engines](#currently-supported-engines) above.
 
 ### Phase 1: Foundation & Refactoring (v1.8.0)
 
@@ -486,7 +518,7 @@ For organizations with AGPL concerns, use gitleaks, betterleaks, leaktk, or dete
 
 - [x] **Execution strategies** (`src/ai_guardian/scanners/strategies.py`)
   - [x] Create `ExecutionStrategy` ABC
-  - [x] Implement `FirstMatchStrategy` - use first available engine (backward compatible)
+  - [x] Implement `FirstMatchStrategy` - stop at the first engine finding, not the first clean result
   - [x] Implement `AnyMatchStrategy` - run all engines, block if ANY finds secrets
   - [x] Implement `ConsensusStrategy` - block only if N engines agree (threshold configurable)
   - [x] Add result deduplication (same secret found by multiple engines → single result)
@@ -566,11 +598,10 @@ For organizations with AGPL concerns, use gitleaks, betterleaks, leaktk, or dete
   - [x] Strategy dropdown, consensus threshold input
   - [x] Live JSON validation
 
-**Future** (not yet implemented):
-- [ ] Additional engines (Secretlint, GitGuardian)
+**Remaining limitations:**
+- Per-engine observation-only actions are not implemented; `secret_scanning.action` applies to the combined result.
 - [ ] Result caching per content hash
 - [ ] Incremental scanning (only changed content)
-- [ ] Enterprise features (remote config, audit logs, compliance reporting)
 
 ## Benefits
 
@@ -601,7 +632,7 @@ Run multiple engines for comprehensive coverage:
 Different strategies for different use cases:
 - **Development**: `consensus` mode reduces interruptions (2+ engines must agree)
 - **Production**: `any-match` mode for maximum security (any engine blocks)
-- **Testing**: Run new engine in `log` mode alongside production engine
+- **Testing**: Evaluate a new engine separately in an isolated environment before adding it to production
 
 **Example**: Reduce dev team interruptions
 ```json
@@ -622,18 +653,13 @@ Different strategies for different use cases:
 ### 5. **Gradual Migration**
 Safely transition between tools:
 
-**Week 1: Add new engine in log mode**
-```json
-{
-  "secret_scanning": {
-    "engines": [
-      {"name": "gitleaks", "enabled": true, "priority": 1},
-      {"name": "trufflehog", "enabled": true, "priority": 2, "action": "log-only"}
-    ],
-    "execution_strategy": "first-match"
-  }
-}
-```
+**Week 1: Evaluate the new engine separately**
+
+Keep production unchanged while testing the new engine in an isolated
+environment with synthetic fixtures. Engine objects use `type`, not `name`;
+per-engine `enabled`, `priority`, and `action` fields are not implemented.
+`first-match` is not a shadow mode: it may stop before later engines run, and
+findings from any executed engine use the shared secret-scanning action.
 
 **Week 2: Run both engines**
 ```json
@@ -671,8 +697,8 @@ Easy to add new engines as they emerge:
 ## Use Cases & Scenarios
 
 ### Scenario 1: Enterprise with Existing TruffleHog Investment
-**Problem**: Company standardized on TruffleHog, but ai-guardian only supports Gitleaks
-**Solution**: Add TruffleHog support so they can adopt ai-guardian without changing tools
+**Problem**: Company standardized on TruffleHog rather than the default engine set
+**Solution**: Select the already-supported TruffleHog engine instead of the defaults
 
 ```json
 {
@@ -714,26 +740,22 @@ Easy to add new engines as they emerge:
 
 ### Scenario 4: Custom Secrets Not in Gitleaks
 **Problem**: Company has proprietary API key format not detected by standard patterns
-**Solution**: Use TruffleHog's entropy analysis to catch unknown secret formats
+**Solution**: Supply a company scanner through the Python Scanner SDK and run it
+alongside Gitleaks. Replace the illustrative module/class with an installed,
+reviewed scanner implementation; arbitrary high-entropy values are not
+guaranteed to match an upstream TruffleHog detector.
 
 ```json
 {
   "secret_scanning": {
     "engines": [
       {
-        "name": "gitleaks",
-        "enabled": true,
-        "config": {
-          "use_pattern_server": true
-        }
+        "type": "gitleaks"
       },
       {
-        "name": "trufflehog",
-        "enabled": true,
-        "config": {
-          "entropy_threshold": 3.5,  // Custom format has high entropy
-          "only_verified": false
-        }
+        "type": "python",
+        "module": "my_company.scanners",
+        "class": "CompanySecretScanner"
       }
     ],
     "execution_strategy": "any-match"
@@ -743,20 +765,22 @@ Easy to add new engines as they emerge:
 
 ### Scenario 5: Migration Without Downtime
 **Problem**: Need to migrate from Gitleaks to commercial GitGuardian service
-**Solution**: Test GitGuardian in log mode while Gitleaks continues blocking
+**Solution**: Qualify GitGuardian separately, then combine both engines during
+migration. This configuration sends scanned content to GitGuardian only after
+explicit cloud-scanning consent, with `GITGUARDIAN_API_KEY` and service access.
+It does not provide a per-engine log-only mode.
 
 ```json
 {
   "secret_scanning": {
-    "engines": [
-      {"name": "gitleaks", "enabled": true, "action": "block"},
-      {"name": "gitguardian", "enabled": true, "action": "log-only"}
-    ],
-    "execution_strategy": "first-match"
+    "engines": ["gitleaks", "gitguardian"],
+    "execution_strategy": "any-match"
   }
 }
 ```
-*Monitor logs for 2 weeks, then switch GitGuardian to block mode*
+Findings from either engine use the shared `secret_scanning.action`. Missing
+consent, credentials, or service failures are incomplete coverage, not a clean
+cloud scan, and follow `on_scan_error`.
 
 ### Scenario 6: Different Engines for Different File Types
 **Problem**: Want fast scanning for code, thorough scanning for config files
@@ -767,25 +791,24 @@ Easy to add new engines as they emerge:
   "secret_scanning": {
     "engines": [
       {
-        "name": "gitleaks",
-        "enabled": true,
-        "config": {
-          "file_patterns": ["*.js", "*.py", "*.go"]
-        }
+        "type": "gitleaks",
+        "file_patterns": ["*.js", "*.py", "*.go"]
       },
       {
-        "name": "trufflehog",
-        "enabled": true,
-        "config": {
-          "file_patterns": ["*.env*", "*.yaml", "*.json", "*.toml"]
-        }
+        "type": "trufflehog",
+        "file_patterns": ["*.env*", "*.yaml", "*.json", "*.toml"]
       }
     ]
   }
 }
 ```
 
-## Open Questions
+## Historical Design Questions
+
+These are original planning questions, not current setup instructions.
+Parallel `any-match`/`consensus`, per-engine file routing, the built-in default
+engine, and GitGuardian support now exist as described above. Proposed commands
+in this historical section must not be treated as available CLI options.
 
 ### Technical Questions
 1. **Parallel execution**: Should we run multiple engines in parallel for performance?
@@ -805,7 +828,7 @@ Easy to add new engines as they emerge:
        "pattern_server": {"url": "https://global.patterns.com"},
        "engines": [
          {
-           "name": "gitleaks",
+           "type": "gitleaks",
            "pattern_server": {"url": "https://gitleaks-specific.com"}
          }
        ]
@@ -841,10 +864,10 @@ Easy to add new engines as they emerge:
 
 | Scenario | Recommended Strategy | Configuration |
 |----------|---------------------|---------------|
-| **Maximum security** (catch everything) | `any-match` | Run all engines, block if ANY finds secrets |
+| **Broadest configured-engine coverage** | `any-match` | Combine all available engines; no guarantee of detecting every secret |
 | **Reduce false positives** (dev productivity) | `consensus` (threshold: 2) | Block only if 2+ engines agree |
 | **Single preferred engine** (simplest) | `first-match` | Try engines in order, use first that finds secrets |
-| **Testing new engine** | `first-match` with log mode | Primary blocks, new engine logs only |
+| **Testing new engine** | Isolated evaluation | No per-engine shadow/log-only action is available |
 | **Compliance requirement** (dual scanning) | `any-match` | Run 2 specific engines |
 | **Performance critical** | `first-match` | Use fastest engine (Gitleaks) |
 
@@ -853,16 +876,16 @@ Easy to add new engines as they emerge:
 | Use Case | Recommended Engines | Why |
 |----------|-------------------|-----|
 | **Known secret types** (AWS, GitHub, etc.) | Gitleaks only | Fast, 100+ patterns, no API calls |
-| **Custom/proprietary secrets** | Gitleaks + TruffleHog | Patterns + entropy catches both |
-| **Unknown secret formats** | TruffleHog only | Entropy analysis finds high-randomness strings |
-| **CI/CD baseline workflow** | detect-secrets | Prevent new secrets, allow existing (with baseline) |
+| **Custom/proprietary secrets** | Bundled custom rules or a Python scanner, plus Gitleaks | Author detection for the organization's actual formats |
+| **Unknown secret formats** | Evaluate multiple engines with representative fixtures | High entropy alone does not guarantee a detector match |
+| **CI/CD baseline workflow** | detect-secrets upstream tooling | The integrated preset scans files; it does not automatically manage a baseline |
 | **Maximum coverage** | Gitleaks + TruffleHog + detect-secrets | Different strengths complement each other |
-| **Verification required** | TruffleHog (verified mode) | API calls verify secrets are active |
-| **No external dependencies** | Gitleaks | Pure pattern matching, no internet needed |
+| **Verification required** | Separately reviewed validation integration | The default TruffleHog preset disables live verification |
+| **No external scanner dependency** | toml-patterns | Built in; no separate scanner binary |
 
 ## Migration Guide for Users
 
-### From: Hardcoded Gitleaks (current) → To: Explicit Engine Config
+### From: Implicit Defaults → To: Explicit Engine Config
 
 **Before (implicit):**
 ```json
@@ -872,50 +895,45 @@ Easy to add new engines as they emerge:
   }
 }
 ```
-*Gitleaks is hardcoded, no choice*
+*Uses the current default engine list: `toml-patterns`, then Gitleaks.*
 
 **After (explicit):**
 ```json
 {
   "secret_scanning": {
     "enabled": true,
-    "engines": ["gitleaks"]  // Explicit, but same behavior
+    "engines": ["gitleaks"]  // Explicitly replaces the defaults
   }
 }
 ```
-*Same result, but now configurable*
+*Gitleaks-only: the built-in secret engine no longer runs in this pipeline.*
 
 ### From: Gitleaks Only → To: Multiple Engines
 
 **Step 1: Identify needs**
-- Do you have custom secrets? → Add TruffleHog
+- Do you have custom secrets? Use custom bundled-engine rules or a Python scanner and evaluate coverage.
 - Do you need compliance? → Add second engine
 - High false positives? → Use consensus strategy
 
-**Step 2: Add second engine in log mode**
-```json
-{
-  "secret_scanning": {
-    "engines": [
-      {"name": "gitleaks", "enabled": true, "action": "block"},
-      {"name": "trufflehog", "enabled": true, "action": "log-only"}
-    ],
-    "execution_strategy": "first-match"
-  }
-}
-```
+**Step 2: Evaluate the second engine separately**
 
-**Step 3: Monitor logs for 1-2 weeks**
+Use an isolated environment and synthetic fixtures, retaining the production
+configuration until evaluation is complete. Do not add per-engine `action`
+fields: they do not implement observation-only scanning.
+
+**Step 3: Review evaluation evidence**
 ```bash
-ai-guardian console  # Review what TruffleHog found
+ai-guardian console  # Review logged hook findings in the Web Console
 ```
 
-**Step 4: Enable blocking**
+Standalone scans do not populate violation history unless explicitly requested.
+
+**Step 4: Combine engines with the shared action**
 ```json
 {
   "secret_scanning": {
     "engines": ["gitleaks", "trufflehog"],
-    "execution_strategy": "any-match"  // Both block now
+    "execution_strategy": "any-match"
   }
 }
 ```

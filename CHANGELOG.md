@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registry visibility, self-protection paths, and generated-hook smoke coverage.
   Add pinned OMP 19.3.0 native Release Readiness coverage with local mock-provider
   and MCP identity/version evidence.
+- Separate CLI integration configuration health from runtime activation status in
+  Doctor, the tray setup menu, and the Console; CLI version checks do not count as
+  proof that a host loaded or invoked AI Guardian.
 
 ### Fixed
 - **Container release asset reliability:** Retry transient GitHub, GitLab, and
@@ -93,6 +96,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `>=0.16.2,<2.0.0` instead of requiring exactly 0.16.2, and report local CLI
   failures during release dry-runs without checking authentication or contacting
   NotebookLM.
+- Kilo health checks now treat unverified plugin activation as a coverage caveat,
+  not a configuration fault. Kilo repair hints use the targeted force setup command,
+  and Doctor calls out when the installed CLI differs from the callback-validation
+  baseline.
+- **Read the Docs release lifecycle:** Require an RTD API token before release
+  mutations, wait for the exact tag commit's build, activate and unhide the
+  version after success, and set the project default only after the release docs
+  are available. Keep `/latest/` tracking `main`.
+
 ### Changed
 - **Container validation trigger/runtime (#2899):** Keep scanner, smoke, and
   scenario-container feedback on relevant pull requests while moving the
@@ -114,9 +126,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   standalone announcements now apply the same checks. Agent skill copies cannot
   authorize production tags, pushes, publication, or Discussions.
 - **Local support bundle default (#2845):** New and unset configurations now
-  create a reviewed local ZIP under `~/support-bundles` by default. Explicit
+  export a reviewed local folder under `~/support-bundles` by default. Explicit
   local, S3, GCS, email, and GitHub Discussions destinations remain unchanged;
-  local ZIP creation clearly states that nothing is uploaded or sent.
+  local export clearly states that nothing is uploaded or sent. ZIP creation
+  remains available through the GitHub destination's local-only chooser.
 - **Pattern server integrity:** Record bundle origin and SHA-256 metadata, reject
   mismatched pinned hashes, and warn in Doctor for unpinned or non-allowlisted
   pattern hosts. Official LeakTK bundles use the `raw.githubusercontent.com/leaktk`
@@ -133,24 +146,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `notebooklm_release.py` under `scripts/`. `scripts/release.sh` remains the
   single release entry point, so the auto-discovered skill surface no longer
   exposes high-privilege git and publishing operations.
+
 ### Documentation
 - Add a screenshot-based guide for installing AI Guardian in Claude Code on the web.
 - Publish the 11-article AI Guardian walkthrough in the MkDocs navigation and documentation index, with verified setup, sandbox, SDK, and rollout guidance.
-### Added
-- Separate CLI integration configuration health from runtime activation status in
-  Doctor, the tray setup menu, and the Console; CLI version checks do not count as
-  proof that a host loaded or invoked AI Guardian.
-
-### Fixed
-- Kilo health checks now treat unverified plugin activation as a coverage caveat,
-  not a configuration fault. Kilo repair hints use the targeted force setup command,
-  and Doctor calls out when the installed CLI differs from the callback-validation
-  baseline.
-### Fixed
-- **Read the Docs release lifecycle:** Require an RTD API token before release
-  mutations, wait for the exact tag commit's build, activate and unhide the
-  version after success, and set the project default only after the release docs
-  are available. Keep `/latest/` tracking `main`.
+- Audit documentation for 1.24.0, correct stale operational guidance, and expose
+  middleware, runtime coverage, and HTTP request credential scanning guides in
+  the MkDocs navigation. Consolidate duplicate Unreleased changelog headings.
 
 ## [1.23.0] - 2026-11-21
 

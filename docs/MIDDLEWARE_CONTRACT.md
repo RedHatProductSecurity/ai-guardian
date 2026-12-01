@@ -27,9 +27,11 @@ their native gateway APIs.
   verdicts and required `redact` actions remain terminal when the host cannot
   safely apply a replacement; missing or ambiguous replacement-policy metadata
   is not treated as permission to release unsupported replacement content.
-- Daemon unavailability and malformed verdicts follow configured
-  `on_scan_error` behavior, defaulting to block. Explicit daemon denials always
-  block, even when failure handling is configured to allow.
+- Daemon unavailability and malformed verdicts follow adapter-specific failure
+  policy. OpenShell denies control-plane failures. Bifrost reads global
+  `on_scan_error` (generated configuration uses `allow`), with an explicit
+  deployment override and a fail-closed fallback when no valid policy is read.
+  Explicit daemon denials always block, even when failure handling allows errors.
 - Payload limits, unsupported operations, and unavailable capability paths must
   be reported explicitly and fail closed unless the configured failure mode
   applies to a control-plane error.
@@ -43,8 +45,14 @@ handshake and HTTP/WebSocket phase rules remain OpenShell-specific.
 Bifrost maps the same outcomes to hook continuation, terminal security
 short-circuits, stream resume/termination, and response handling. Hook ordering,
 provider-attempt identity, fallback suppression, and native plugin loading remain
-Bifrost-specific. The current Bifrost adapter treats a non-empty daemon
-`redacted` field as a terminal denial rather than applying replacement text.
+Bifrost-specific. The current Bifrost adapter does not apply replacement text:
+request hooks enforce daemon blocking decisions without rewriting request
+content. Response/output gates additionally deny required `redact` actions and
+non-empty `redacted` fields without explicit advisory action metadata. This
+additional redaction check is not implemented by the request hooks. Explicit advisory `warn`,
+`log`, and `log-only` findings remain nonblocking even with best-effort redacted
+text. Structural stream failures always deny; final daemon check errors and
+invalid verdicts follow Bifrost's configured failure policy.
 Unsupported Bifrost surfaces must remain explicitly reported, not silently
 treated as protected.
 

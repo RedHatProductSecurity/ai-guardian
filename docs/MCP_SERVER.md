@@ -1,6 +1,6 @@
 # MCP Security Advisor Server
 
-AI Guardian includes an MCP (Model Context Protocol) server that exposes read-only security tools to AI agents. The AI can check security **before** acting — instead of being blocked by hooks and retrying.
+AI Guardian includes an MCP (Model Context Protocol) server that exposes advisory security checks, queries, scanning, sanitization, and support tools to AI agents. It is not entirely read-only: some tools write sanitized copies, reports, or support exports, and reviewed support delivery can publish data with native user approval. Checks do not automatically enforce policy; the AI can use them **before** acting instead of being blocked by installed hooks and retrying.
 
 ## Three-Layer Security Model
 
@@ -72,11 +72,22 @@ marketplace configuration only. It cannot verify ChatGPT installation or load.
 and marketplace entry while preserving unrelated entries; it does not remove a
 host-cached plugin copy or stop a connection already open in ChatGPT.
 
+The generated plugin manifest is stamped with the installed AI Guardian version.
+After an upgrade, `doctor` can report `stale` for a version mismatch or
+`executable_changed` when the generated MCP command/arguments no longer match
+setup. Rerun `ai-guardian setup --ide chatgpt` to refresh the local source and
+marketplace entry; refreshing MCP identity alone does not repair these files.
+Then refresh/reinstall the plugin through ChatGPT's Plugins Directory as needed
+and restart/reconnect the host. Setup and doctor do not verify or update the
+installed host-cached copy, so local `healthy` status does not prove that ChatGPT
+loaded the refreshed plugin.
+
 ### Manual setup
 
 Existing manual registrations are migrated automatically the first time the
 server starts after this security feature is installed. Package upgrades also
-refresh a valid identity record, so setup does not need to be rerun.
+refresh a valid identity record; this is separate from refreshing generated
+integration files such as ChatGPT's version-stamped plugin source.
 
 `ai-guardian doctor` and IDE setup health checks report the local MCP
 registration state for supported clients without starting the server. A
@@ -87,7 +98,7 @@ are configured; host installation/load remains unverified. `missing`,
 `disabled`, and `invalid` states identify configuration problems separately from
 runtime identity failures.
 
-Add to `~/.claude.json` (or `~/.claude/settings.json`):
+Add to `~/.claude.json` (`~/.claude/settings.json` is the hooks/settings file, not the MCP registration file):
 
 ```json
 {
@@ -131,7 +142,7 @@ For a manual Cursor registration, add the following to `~/.cursor/mcp.json`:
 
 | IDE | MCP config file |
 |-----|----------------|
-| Claude Code | `~/.claude/settings.json` or `~/.claude.json` → `mcpServers` |
+| Claude Code | `~/.claude.json` → `mcpServers` |
 | Cursor desktop / CLI | `~/.cursor/mcp.json` (`type: "stdio"`) |
 | Windsurf | `~/.windsurf/mcp.json` |
 | Pi | Managed extension API (`registerMcpServer`; Pi 0.99.0+) |
@@ -214,7 +225,7 @@ Controls how aggressively the AI uses proactive security checks. Higher levels a
 
 | Level | Behavior | Best for |
 |-------|----------|----------|
-| **low** (default) | Check only when user asks or after a block | Most users — hooks enforce everything |
+| **low** (default) | Check only when user asks or after a block | Most users with supported hooks installed and active; no automatic enforcement in regular ChatGPT desktop mode |
 | **medium** | Also check unfamiliar paths and suspicious commands | Teams wanting fewer blocked-and-retry cycles |
 | **high** | Check every file access and command | High-security environments |
 | **paused** | Skip proactive MCP action-gating checks without changing hook configuration; hooks enforce only where supported, installed, and active. Regular ChatGPT desktop mode has no AI Guardian hooks. | Temporarily paused daemon or explicit proactive pause |
@@ -227,8 +238,10 @@ Configure via:
 An active global daemon pause or applicable directory pause temporarily overrides
 the configured `low`, `medium`, or `high` level and reports the effective level
 as `paused`. The configured level is not changed and resumes automatically when
-the pause expires or the daemon resumes. Hooks remain the mandatory enforcement
-layer during every MCP pause.
+the pause expires or the daemon resumes. An MCP pause does not change hook
+configuration or prove hooks are enforcing: enforcement exists only in supported
+integrations where hooks are installed and active. Regular ChatGPT desktop mode
+has no AI Guardian hooks or automatic enforcement.
 
 MCP action-gating requests do not carry the daemon's stable hook-session key, so
 session-scoped pauses do not affect MCP calls. Use a global pause or an applicable
@@ -254,7 +267,9 @@ object when available. Its versioned, redacted shape is documented in
 
 When an action-gating check returns `status: "paused"`, it also returns
 `skipped: true`, `reason: "proactive_checks_paused"`, and a message explaining
-that hooks remain active. No new allow/block/trust decision is evaluated. Query,
+that the pause does not change hook configuration; hooks apply only in supported
+integrations where installed and active, not regular ChatGPT desktop mode.
+No new allow/block/trust decision is evaluated. Query,
 diagnostic, and reporting tools remain available while action-gating is paused.
 
 `check_command` evaluates the project configuration used by the caller when
@@ -281,6 +296,32 @@ matched rules or patterns:
 Scanner-specific categories such as `secret_detected` and `ssrf_detected` may
 also be returned. An MCP startup failure reports `startup_failure` or
 `identity_failure` on stderr and exposes no tools.
+
+### Directory Scanning and Sanitization
+
+| Tool signature | Returns | Side effects |
+|----------------|---------|--------------|
+| `sanitize_directory(path, output_path=None, redact_strategy=None)` | Output path, processed/skipped file counts, redaction counts/details, errors | Writes sanitized text/image copies, preserving directory structure |
+| `scan_directory(path=".", recursive=True)` | `scanned_files`, `violations`, `by_type`, `scan_time_ms`; no matched secret/PII values | Returns an aggregate summary |
+| `scan_directory_report(path=".", format="json")` | `report_path`, `violations`, `format`, review message | Writes a detailed JSON or SARIF report in a protected temporary directory |
+
+`path` is a string; `output_path` and `redact_strategy` are optional strings.
+Sanitization defaults to a protected temporary output directory when
+`output_path` is omitted; an explicit output directory cannot be inside the
+source directory. Image strategies are `blur`, `blackout`, or `pixelate`, with
+`blackout` used when omitted or unrecognized. Sanitization is not a guarantee
+that all sensitive content has been removed.
+
+`recursive` is a boolean accepted by `scan_directory`, but the current MCP
+implementation does not forward it to the scanner; do not rely on
+`recursive=False` to limit traversal. Report `format` accepts only `json` or
+`sarif`.
+
+Use the summary scan first. Detailed reports may contain actual secret/PII
+values and are for **human review only**. The report directory is protected by
+`.ai-read-deny`; return the report path and counts to the user, never read or
+quote the report through an agent. The default temporary sanitization output
+is also protected and must be reviewed by the user, not opened by the agent.
 
 ### Information (Query)
 
@@ -322,7 +363,7 @@ forwarded through these diagnostics. See
 | Tool | Parameters | Returns | Purpose |
 |------|-----------|---------|---------|
 | `prepare_support_bundle` | `title?`, `description?`, `category?` | bundle_id, temp_path, destination, file list/redaction counts | Prepare locally; never publish |
-| `send_support_bundle` | `bundle_id` | sent/error; `discussion_url` on GitHub success | Native final public approval; no agent approval parameter |
+| `send_support_bundle` | `bundle_id` | delivery status (`local_only`, `zip_only`, or public-delivery outcome); `discussion_url` on GitHub success | Export/deliver through configured flow; native final public approval, no agent approval parameter |
 
 ## Resources
 
@@ -396,15 +437,18 @@ submission. Deleting a Gist cannot retract copies or forks. Retries reuse a veri
 Gist rather than uploading a duplicate, and uncertain upload/publication outcomes
 must never be blindly retried. There is no automatic login or scope upgrade.
 
-Default: a local ZIP under `~/support-bundles`; creating it does not authenticate,
-upload, or send data to support. Public **GitHub Discussions** in
+Default: a local folder export under `~/support-bundles` with
+`delivery_status: local_only`, not a ZIP. It does not authenticate, upload, or
+send data to support. The **Create ZIP only** action is a separate option in
+the explicitly configured GitHub delivery flow. Public **GitHub Discussions** in
 `RedHatProductSecurity/ai-guardian` must be explicitly configured, with **Bug
 Reports** (`bug-reports`) preselected and **Q&A** (`q-a`) the only alternative.
 Sanitization is not a confidentiality guarantee. Preparation stays local; only
 the user may inspect protected contents. Successful publication returns
 `discussion_url`; direct the user there, not to a separate support contact.
-Empty/missing destinations use GitHub; explicit local/S3/GCS/email destinations
-remain available. Only the prepared log uses a marked size-bounded excerpt from
+Empty/missing destinations use the default local folder; explicit
+GitHub/local/S3/GCS/email destinations remain available. Only the prepared log
+uses a marked size-bounded excerpt from
 the last 12 hours; View and Send never apply different size crops. Complete files
 that exceed the final GitHub limit require fewer selected files or a separate
 private channel, not hidden truncation. Headless public approval is not supported.

@@ -28,7 +28,7 @@ Think of a protected interaction as a sequence:
 6. Post-tool checks inspect the result before it continues through the workflow.
 7. Findings may be blocked, warned about, or logged according to policy.
 
-The MCP security advisor is proactive and advisory: an agent can ask whether an action looks safe before acting. Hooks are the enforcement layer that evaluates the operation during execution. These roles are complementary, but they are not equivalent.
+The MCP security advisor is proactive and advisory: an agent can ask whether an action looks safe before acting. Hooks provide enforcement only where the supported host integration is installed and active. Coverage depends on the host's supported events; regular ChatGPT desktop mode has no hooks. These roles are complementary, but they are not equivalent.
 
 ### Tray prerequisites by operating system
 
@@ -66,7 +66,7 @@ KDE and other desktop environments may use different tray integration. Run `ai-g
 
 #### Tkinter dialogs
 
-Tkinter provides native popup dialogs for interactive decisions. It is optional because AI Guardian can fall back to a browser-based NiceGUI form or a terminal prompt.
+Tkinter is one provider for interactive dialogs. Automatic provider selection uses capable native dialogs, then Tkinter, then browser-based NiceGUI forms. Tkinter is optional; unavailable interactive approval follows the operation's configured fallback rather than opening a terminal prompt. See the [modal provider reference](../MODAL_PROVIDERS.md) for capability and cancellation boundaries.
 
 ```bash
 # Fedora / RHEL
@@ -82,7 +82,7 @@ On macOS, Tkinter is normally included with the system Python. If Python was ins
 brew install tcl-tk
 ```
 
-On Windows, Tkinter is included by default with the official Python installer. With `uv`, Tkinter may not be available in the bundled Python; AI Guardian automatically uses its browser or terminal fallback instead. The security checks still operate.
+On Windows, Tkinter is included by default with the official Python installer. With `uv`, Tkinter may not be available in the bundled Python; automatic selection can use another eligible provider. The security checks still operate, and unavailable approval follows the configured fallback.
 
 #### macOS and Windows
 
@@ -90,7 +90,7 @@ No separate tray package is normally required beyond the AI Guardian installatio
 
 #### Optional Linux helpers
 
-The tray can open the Console in a terminal window. A supported terminal such as `gnome-terminal`, `kgx`, `konsole`, `xfce4-terminal`, or `xterm` may be needed for that menu action. Window-raising helpers such as `kdotool` on KDE Wayland or `xdotool` on X11 improve browser-window behavior but are optional; the Console can still open without them.
+The tray opens the Web Console in a browser; there is no terminal Console fallback. Window-raising helpers such as `kdotool` on KDE Wayland or `xdotool` on X11 improve browser-window behavior but are optional; the Console can still open without them.
 
 #### Verify the prerequisites
 
@@ -100,7 +100,7 @@ Run:
 ai-guardian doctor
 ```
 
-Look for the system-tray, dialog-provider, and terminal-emulator checks. A headless server or container may correctly report that the tray is unavailable; that does not mean the daemon or security scanners are unhealthy. In that environment, use the daemon and web or terminal Console instead.
+Look for the system-tray and dialog-provider checks. A headless server or container may correctly report that the tray is unavailable; that does not mean the daemon or security scanners are unhealthy. In that environment, use documented CLI status commands and daemon APIs. Browser access to a remote Console requires an explicitly secured connection; see the [Console guide](../CONSOLE.md).
 
 ### Guided setup
 

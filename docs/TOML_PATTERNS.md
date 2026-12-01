@@ -1,16 +1,22 @@
 # TOML Pattern Engine
 
-AI Guardian ships with 357 built-in detection patterns stored in TOML files. These patterns are loaded automatically at startup — **no configuration required**. All detection features (secret redaction, PII scanning, prompt injection, unicode attacks, SSRF, config exfiltration) use the bundled TOML patterns as their primary source.
+AI Guardian ships with built-in detection rules stored in TOML files. Enabled
+scanners load their bundled patterns automatically; no external pattern server
+is required. Bundled rules do not imply that every scanner is enabled, and a
+rule count is not a guarantee of coverage for every attack or credential.
 
 ## Zero-Config Usage
 
-The TOML patterns work out of the box. All detection modules load them automatically:
+Enabled detection modules load the corresponding bundled patterns automatically:
 - **Secret redaction** (PostToolUse) — loads `secrets.toml`
 - **PII detection** — loads `pii.toml`
 - **Prompt injection** — loads `prompt-injection.toml`
 - **Unicode attacks** — loads `unicode.toml`
 - **Config exfiltration** — loads `config-exfil.toml`
 - **SSRF protection** — loads `ssrf.toml`
+- **Context poisoning** - loads `context-poisoning.toml`
+- **Supply-chain scanning** - loads `supply-chain.toml`
+- **Offensive language** - loads the applicable `offensive-*.toml` files when enabled
 
 ## Scanner SDK Engine (Optional)
 
@@ -40,16 +46,27 @@ Or use alongside external scanners:
 
 ## Bundled Pattern Files
 
-AI Guardian ships with 357 pre-compiled rules across 6 categories:
+The bundled files cover several scanners. The `toml-patterns` secret engine
+loads `secrets.toml`, not every category in this table. Patterns are compiled
+when loaded; the source files below are TOML, not precompiled artifacts.
 
-| File | Category | Rules | Description |
-|------|----------|-------|-------------|
-| `secrets.toml` | Secret detection | 129 | API keys, tokens, credentials, connection strings |
-| `pii.toml` | PII detection | 13 | SSN, credit cards, phone numbers, email, passports |
-| `prompt-injection.toml` | Prompt injection | 73 | Jailbreaks, instruction override, exfiltration |
-| `unicode.toml` | Unicode attacks | 107 | Homoglyphs, zero-width chars, bidi overrides |
-| `config-exfil.toml` | Config exfiltration | 10 | Credential theft via curl, wget, aws s3 |
-| `ssrf.toml` | SSRF protection | 25 | Private/reserved IPs, cloud metadata, dangerous schemes |
+| File | Category | Description |
+|------|----------|-------------|
+| `secrets.toml` | Secret detection | API keys, tokens, credentials, connection strings |
+| `pii.toml` | PII detection | SSN, credit cards, phone numbers, email, passports |
+| `prompt-injection.toml` | Prompt injection | Jailbreaks, instruction override, exfiltration |
+| `unicode.toml` | Unicode attacks | Homoglyphs, zero-width chars, bidi overrides |
+| `config-exfil.toml` | Config exfiltration | Credential theft via curl, wget, aws s3 |
+| `ssrf.toml` | SSRF protection | Private/reserved IPs, cloud metadata, dangerous schemes |
+| `context-poisoning.toml` | Context poisoning | Suspicious instructions in agent context files |
+| `supply-chain.toml` | Supply-chain scanning | Dependency and installation risk patterns |
+| `offensive-profanity.toml` | Offensive language | Profanity patterns |
+| `offensive-slurs.toml` | Offensive language | Slur patterns |
+| `offensive-inclusive-language.toml` | Offensive language | Inclusive-language checks |
+
+`stopwords.toml` contains shared secret-filtering data rather than another
+secret-detection engine. Use `ai-guardian patterns list` to inspect the current
+pattern inventory instead of relying on a fixed total in this guide.
 
 ### NuGet V4 and prefixed Sonar credentials
 
@@ -143,7 +160,12 @@ keywords = ["sk-"]
 
 ## Pattern Servers
 
-Each violation type can load patterns from one or more remote servers. Servers are configured per section and support different TOML formats.
+Supported scanner sections can load remote patterns in addition to bundled
+rules. Remote bundles are a supply-chain dependency: endpoint trust and the
+configured SHA-256 pin must be verified before use. The examples below show
+section structure, not a deployment-ready trusted server configuration. See
+[Pattern Server configuration](PATTERN_SERVER.md#configuration-options) for the
+supported fields and bundle-integrity requirements.
 
 ### Secret Scanning
 
@@ -306,7 +328,8 @@ Stopwords only filter **secret** findings — PII findings are never affected by
 
 ### Configuration via Console
 
-Both the TUI console (`ai-guardian console`) and the Web Console include a **False Positive Filtering** section where you can:
+The Web Console (`ai-guardian console`, with `tui` retained as a CLI alias)
+includes a **False Positive Filtering** section where you can:
 - Set or disable the global minimum entropy threshold
 - View the bundled stopwords count
 - Add or remove user stopwords

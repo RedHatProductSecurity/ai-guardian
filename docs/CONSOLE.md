@@ -85,6 +85,7 @@ The historical `ai-guardian tui` command remains as an alias for
 - **Auto Directory Rules**: Discovered directory permission rules
 - **Permission Rules**: Tool permission rules
 - **Context Poisoning**: Detection settings and regex testing
+- **Topic Blocking**: Opt-in organization-defined topic rules, actions and exceptions
 - **Logs**: Daemon log viewer
 - **Sessions**: SDK and hook trace records grouped by `run_id`
 - **Tracing Settings**: Trace recording and retention controls
@@ -96,6 +97,28 @@ The historical `ai-guardian tui` command remains as an alias for
 To correlate an SDK run with a hook-based IDE session, provide the SDK
 `RunContext.run_id` as the hook event's `run_id`. The matching values appear as
 one run on **Sessions**.
+
+### Topic Blocking
+
+Open **Topic Blocking** from the selected daemon's sidebar or dashboard
+(`/<daemon_name>/topic-blocking`). The page provides an explicit enable switch,
+global action selector (`block`, `ask`, `warn`, `log`), a JSON list of topics,
+ignored file/tool globs, and allowlist regexes. Click **Save** to persist changes;
+viewing the page or editing rules does not implicitly enable scanning. The default
+is disabled, with no built-in topics. See the
+[configuration example and matching rules](CONFIGURATION.md#topic-blocking) for
+required fields, action precedence and exception scope.
+
+### Sensitive Finding History
+
+**Violations** consolidates secret, image-secret and personal-data findings under
+`sensitive_finding`, including legacy history. This category does not preserve
+the original subtype, matched value, snippet or detector details. The Console
+can show a sanitized file path or request URL and available positions, or a fixed
+source-context label when no safe location was retained. URL positions identify
+the scanned tool response, not the original remote document. Missing locations
+are intentional privacy limits, not evidence that no finding occurred. Review
+the original content privately; history cannot reconstruct a removed value.
 
 ## Configuration
 

@@ -65,7 +65,7 @@ the canonical source for remote-management boundaries and broker rollout state.
 
 ### Prerequisites
 
-- Python 3.10, 3.11, or 3.12
+- Python 3.10-3.14 (CI lint/type checking uses Python 3.12)
 - Git
 - [uv](https://docs.astral.sh/uv/) (recommended) or pip
 
@@ -214,27 +214,24 @@ You can use Claude or other AI assistants to edit source code, tests, documentat
 
 ### Running Tests
 
+Run only directly related unit-test files locally. For user-facing changes,
+also run the complete affected UX contract file. CI runs the full Python/OS
+matrix, integration tests, and container scenarios; do not run those suites as
+routine local validation. Documentation-only changes do not require tests.
+
 ```bash
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov=ai_guardian --cov-report=term-missing
-
-# Run specific category
-pytest tests/unit/         # Fast, isolated (~1,141 tests)
-pytest tests/integration/  # Cross-component (~82 tests)
-pytest tests/ux/           # User experience contracts (~5 tests)
-
-# Run specific file
-pytest tests/unit/test_specific.py -v
+# Example: scanner installer changes
+pytest tests/unit/test_scanner_installer.py -v
 ```
 
 Or using uv:
 
 ```bash
-uv run --extra dev python -m pytest
+uv run --extra dev python -m pytest tests/unit/test_scanner_installer.py -v
 ```
+
+When coverage is needed, limit it to the same related tests and install the
+optional `pytest-cov` test tool; it is not part of the declared `dev` extra.
 
 ### Test Structure
 
@@ -332,7 +329,7 @@ changes container images or runtime behavior, also use the
 When adding new configuration options, update all of these:
 
 1. **JSON Schema**: `src/ai_guardian/schemas/ai-guardian-config.schema.json`
-2. **Setup defaults**: `src/ai_guardian/setup/config.py` (`_create_default_config()`)
+2. **Setup defaults**: `src/ai_guardian/setup/config.py` (`_get_default_config_template()`)
 3. **Example config**: `ai-guardian-example.json`
 4. **Console**: Verify auto-generation from schema (most panels auto-generate)
 5. **Code**: Implement reading the new config
@@ -342,20 +339,27 @@ When adding new configuration options, update all of these:
 
 ## Code Quality
 
-### Linting (Optional but Recommended)
+### Required Linting
+
+CI requires Black, Ruff, Pylint's configured error checks, and Mypy. The `dev`
+extra includes Mypy; install the other lint tools separately in the development
+environment. Run commands from the repository root:
 
 ```bash
-black --check ai_guardian/ tests/   # Formatting
-pylint ai_guardian/                  # Static analysis
-ruff check ai_guardian/ tests/      # Fast linting
+black --target-version py310 --check src/ai_guardian/ tests/
+ruff check src/ai_guardian/ tests/
+pylint src/ai_guardian/ --disable=all --enable=E \
+  --disable=E1101,E0611,E2515,E2502,E0602,E0601,E1123,E1120,E0213,E0102,E0203,E1129,E0401 \
+  --output-format=text
+mypy src/ai_guardian/ src/ai_guardian_hook_runtime.py
 ```
 
 ### Pre-Commit Checks
 
 **For code changes:**
-1. Run tests: `pytest`
-2. Check coverage: `pytest --cov=ai_guardian`
-3. Update CHANGELOG.md under `[Unreleased]`
+1. Run directly related unit tests and the complete affected UX contract files.
+2. Check coverage for those tests when needed and run the required linters.
+3. Update CHANGELOG.md under `[Unreleased]` for notable changes.
 
 **For documentation-only changes:**
 1. Update CHANGELOG.md if the change is notable
@@ -387,7 +391,7 @@ Pip-installed ai-guardian on users' systems stays protected even if malicious co
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
 | Tests | Push to main, PRs | Python 3.10-3.14, coverage to Codecov |
-| Lint | PRs | pylint, black, ruff |
+| Lint | PRs, dev/release branch pushes, manual/reusable calls | pylint, black, ruff, mypy |
 | Publish | Version tags (`v*`) | Build, publish to PyPI, create GitHub Release |
 | Integration Tests | Daily 2 AM UTC, PRs | Scanner version checks, MCP integration, test isolation |
 
@@ -396,8 +400,9 @@ Pip-installed ai-guardian on users' systems stays protected even if malicious co
 - All GitHub Actions Linux CI, release-readiness, wheel, PyPI, container, smoke, and scheduled maintenance jobs use the pinned `ubuntu-26.04` runner.
 - `ubuntu-latest` is not used by repository Linux workflow jobs, so the Ubuntu image migration cannot change release artifacts or coverage behavior unexpectedly.
 - GitHub-hosted Ubuntu 26.04 availability and the required Buildx toolchain are confirmed by the upstream [runner-images migration notice](https://github.com/actions/runner-images/issues/14748).
-- `container-build-validation.yml` runs scanner, CLI smoke, scenario-container, Docker Buildx, QEMU, and multi-architecture image checks on `ubuntu-26.04`.
-- Release readiness calls the container validation workflow as an explicit gate, while the supported Python 3.10-3.14 matrix runs directly in the standard test workflow.
+- `container-build-validation.yml` runs scanner, CLI smoke, and scenario-container checks on relevant PRs using `ubuntu-26.04`.
+- Docker Buildx, QEMU, and the blocking normal/OpenShell `linux/amd64,linux/arm64` builds require `full_validation`. Release Readiness explicitly passes `true`; ordinary PR runs omit this expensive gate.
+- The supported Python 3.10-3.14 matrix runs in both the standard test workflow and the fresh-install Release Readiness checks.
 - `windows-latest` and `macos-latest` remain only in their platform-specific compatibility matrices.
 - `.readthedocs.yaml` remains on `ubuntu-24.04` because it configures the separate Read the Docs build environment, not a GitHub Actions runner.
 - The pinned NVIDIA Ubuntu 24.04 base in `container/Dockerfile.openshell` is a runtime image choice, not a GitHub Actions runner.

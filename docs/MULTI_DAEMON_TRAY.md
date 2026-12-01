@@ -132,7 +132,8 @@ toolkit fallback.
 
 **Contact supports**, immediately above **About**, is a global action available
 even with no running daemon. It respects the configured support destination;
-GitHub is the default; its first screen has a **Destination** dropdown with
+the default exports a local folder under `~/support-bundles` without contacting
+support. With GitHub Discussions explicitly configured, its first screen has a **Destination** dropdown with
 **Create ZIP only** (initial selection) or **Gist + Discussion**, followed by
 **Next** to open the selected review page, without rewriting saved export settings.
 The native modal has an aligned file table,

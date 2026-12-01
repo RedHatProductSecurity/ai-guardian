@@ -42,12 +42,52 @@ or weaken it; the default action blocks supported inline literal credentials and
 applies the configured action to incomplete command analysis. Credential
 references remain advisory.
 
-Topic blocking is opt-in through `topic_blocking.enabled` (default `false`).
+### Topic Blocking
+
+Topic blocking is opt-in through `topic_blocking.enabled` (default `false`),
+with no built-in topics. This synthetic example enables a rule for a fictional
+project name; patterns are Python regular expressions:
+
+```json
+{
+  "topic_blocking": {
+    "enabled": true,
+    "action": "block",
+    "topics": [
+      {"name": "Demo project", "patterns": ["(?i)\\bproject orchid\\b"]}
+    ]
+  }
+}
+```
+
 When several eligible topics match the same content, the strongest action wins:
 `block` before `ask`, then `warn`, then `log`. Configuration order breaks ties
 only; moving an advisory topic earlier cannot override a matching blocking
-topic. Per-topic actions inherit the section's action when omitted, and topic
-exceptions are applied before choosing the strongest matching action.
+topic. Each topic requires a `name` and nonempty `patterns` list; its optional
+`action` overrides the section's action, and `message` overrides the finding's
+message. Omitted per-topic actions inherit the section's action (default `block`).
+
+The topic scanner returns the following action-specific results:
+
+| Action | `should_block` | Message behavior |
+| --- | --- | --- |
+| `block` | `true` | Returns the configured topic message, or the default topic finding message, as `error_message`. |
+| `ask` | `true` | Returns the same finding message; the initial result is blocking pending a supported approval flow, not an automatic allow. |
+| `warn` | `false` | Returns the finding message without requesting a block. Visibility depends on the host's notification support. |
+| `log` | `false` | Returns an empty `error_message`; the finding remains available for violation recording. |
+
+These are topic-scanner results, not a guarantee of an interactive prompt on
+every host. Other security checks can still block the operation.
+
+Exceptions apply before topic matching: `ignore_files` and `ignore_tools` are
+file/tool globs, and a match in any `allowlist_patterns` regex skips topic scanning
+for the entire content, not just one topic. All three lists default to empty.
+These settings affect only topic scanning, not other security checks. The
+[Console's Topic Blocking page](CONSOLE.md#topic-blocking) provides the enable
+switch, action selector, topic JSON editor and exception lists; editing rules
+does not itself enable scanning.
+
+### Configuration Sources
 
 AI Guardian loads configuration from multiple sources in a specific priority order:
 
@@ -75,7 +115,7 @@ A project-level config that merges on top of the global config. Discovered via g
 
 **What can be overridden**: Prompt injection, secret scanning, PII, SSRF, permissions, directory rules, annotations, and more.
 
-**Global-only sections** (cannot be overridden): `daemon`, `mcp_server`, `support`, `security_instructions`, `on_scan_error`, `remote_configs`, `developer_session`, `agent_config_protection`, `self_protection`, `violation_notifications`.
+**Global-only sections** (cannot be overridden): `daemon`, `mcp_server`, `support`, `security_instructions`, `on_scan_error`, `remote_configs`, `update_checking`, `developer_session`, `agent_config_protection`, `self_protection`, `password_likelihood`, `command_credential_scanning`, `http_request_credential_scanning`, `violation_notifications`.
 
 ### Daemon REST TLS
 
@@ -87,9 +127,10 @@ the Web Console webpage to HTTPS.
 
 **Setting up a headless Ubuntu VM from PyPI?** Follow the ordered
 [Ubuntu VM HTTPS/SSH guide](UBUNTU_VM.md) for setup, private certificates,
-VM Console bootstrap and workstation enrollment. It targets an **upcoming
-release**: PyPI 1.20.0 lacks this workflow; published-artifact qualification and
-the confirmed minimum supporting version remain pending.
+VM Console bootstrap and workstation enrollment. These features are published
+in **AI Guardian 1.21.0 and newer**; the complete fresh-PyPI VM/desktop walkthrough
+still has pending [release qualification](UBUNTU_VM.md#release-qualification).
+Published availability is not full walkthrough qualification.
 
 `daemon.rest_tls` enables optional native HTTPS without changing existing bind
 addresses, localhost HTTP defaults, REST fields or daemon-token authentication.
@@ -131,18 +172,22 @@ aliases at tray startup/refresh and in the loopback Web Console picker. The opti
 `alias_prefix` defaults to `"ai-guardian-"`; `""` discovers concrete existing aliases
 without renaming. Save these settings in the **workstation Console home `/` → SSH
 daemon connections** card (from a dashboard, click the **AI Guardian** header),
-not a remote daemon/project settings page. The development tray also offers
-**SSH → Discover SSH aliases...**; see the VM guide's release gate before assuming
-availability in a published build. Discovery never probes hosts or grants
+not a remote daemon/project settings page. The released tray (1.21.0 and newer)
+also offers **SSH → Discover SSH aliases...**; see the VM guide's qualification
+limits for the full walkthrough. Discovery never probes hosts or grants
 trust; review and explicit identity confirmation remain mandatory. See
 [SSH config locations, bounded Includes, Match behavior and persistent dismissal](MULTI_DAEMON_TRAY.md#discover-ssh-aliases).
 
-For `support`, defaults select `export_destination: "github-discussions"`
-and `github_category: "bug-reports"`; only `"q-a"` is an alternative category.
-Preparation is local and public publication requires native user-only approval.
-Empty/missing destinations use GitHub. Explicit local/S3/GCS/email settings remain
-in effect for tray, CLI and MCP. For GitHub, **Contact supports** offers a local-only
-ZIP or explicitly approved public Discussion, without changing those settings.
+For `support`, the default `export_destination` is `"~/support-bundles"`.
+Empty/missing destinations also use this local path. Export creates a retained
+folder at `~/support-bundles/<bundle-id>/` (`delivery_status: local_only`),
+not a ZIP, and does not upload or send anything to support. Explicit
+local/S3/GCS/email settings remain in effect for tray, CLI and MCP.
+With an explicitly configured `"github-discussions"` destination,
+**Contact supports** offers **Create ZIP only** (local, no upload) or
+**Gist + Discussion**, without changing the saved destination. The GitHub category
+defaults to `"bug-reports"`; only `"q-a"` is an alternative. Preparation is local,
+and public upload/publication require separate native user-only approvals.
 See [Support bundles](SUPPORT.md) for migration,
 authentication, public-visibility warnings, and content/attachment limits.
 

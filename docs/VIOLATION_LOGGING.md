@@ -489,25 +489,26 @@ cat ~/.local/state/ai-guardian/violations.jsonl | \
 
 **Solution:** Check violation log:
 1. Find the blocked entry
-2. Review the pattern/rule that triggered
-3. Adjust configuration to allow legitimate use
-4. Verify with test
+2. Review the retained category, action, and any available safe location
+3. Inspect the original content locally; sensitive history does not retain the detector rule or matched value
+4. Verify the expected behavior with a synthetic regression test
 
 **Example:**
 ```json
 {
-  "violation_type": "secret_detected",
-  "message": "GitHub Personal Token detected",
-  "details": {
-    "file": "docs/SECURITY_EXAMPLES.md",
-    "line": 42,
-    "column": 8,
-    "pattern": "ghp_"
+  "violation_type": "sensitive_finding",
+  "blocked": {
+    "file_path": "docs/SECURITY_EXAMPLES.md",
+    "line_number": 42,
+    "start_column": 7
   }
 }
 ```
 
-**Fix:** Add `docs/SECURITY_EXAMPLES.md` to ignore list (it's documentation).
+This excerpt illustrates a validated file location; it does not identify the
+original sensitive subtype. MCP history withholds sensitive locations too.
+Documentation files can contain real credentials, so the filename alone is not
+evidence of a false positive.
 
 ### Attack Pattern Analysis
 
@@ -515,21 +516,33 @@ cat ~/.local/state/ai-guardian/violations.jsonl | \
 
 **Analysis:**
 ```bash
-cat ~/.local/state/ai-guardian/violations.jsonl | \
-  jq -r '.[] | .violation_type' | \
+jq -r '
+  .violation_type |
+  if . == "secret_detected" or . == "image_secret_detected" or . == "pii_detected"
+  then "sensitive_finding"
+  else .
+  end
+' ~/.local/state/ai-guardian/violations.jsonl | \
   sort | uniq -c | sort -nr
 ```
 
+Upgrades do not rewrite legacy JSONL records. This query normalizes the three
+legacy sensitive type names before counting and leaves all other types unchanged.
+Raw logs and violation exports can still contain fields stored by older writers;
+history-view redaction does not sanitize those files in place.
+
 **Results:**
 ```
-23 secret_detected        ← Most common
-15 ssrf_protection
+23 sensitive_finding      ← Most common
+15 ssrf_blocked
 8  prompt_injection
-5  unicode_attack
-3  config_file_threat
+5  context_poisoning
+3  config_file_exfil
 ```
 
-**Action:** Focus security training on secret management (most violations).
+**Action:** Prioritize investigating sensitive-data handling. The consolidated
+category does not distinguish secrets from PII; do not infer a subtype from
+these counts.
 
 ---
 
@@ -585,8 +598,10 @@ List mode supports `--type` and `--limit`. ID lookup includes resolved records
 and defaults to labeled text with nested fields indented; `--json` emits only the
 record as valid JSON. JSON list mode emits an array (including `[]` when there
 are no matches). Both detail formats use persisted record fields, so handle them
-with the same care as an exported violation log. Sensitive findings remain
-minimized in persisted records and do not include matched values or snippets.
+with the same care as an exported violation log. Newly written sensitive
+findings are minimized and do not include matched values or snippets, but legacy
+records retain their stored fields. Neither ID-detail output nor CLI JSON output
+applies the privacy projection used by the human-readable list summary.
 
 ---
 

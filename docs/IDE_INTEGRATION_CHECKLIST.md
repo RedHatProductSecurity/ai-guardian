@@ -11,9 +11,10 @@ reason for items that do not apply in the issue or pull request.
 
 The canonical production registry is
 [`SUPPORTED_IDE_REGISTRY`](../src/ai_guardian/ide_registry.py). Its current
-keys are `claude`, `cursor`, `copilot`, `grok`, `codex`, `windsurf`, `gemini`,
+keys are `claude`, `cursor`, `copilot`, `grok`, `codex`, `chatgpt`, `windsurf`, `gemini`,
 `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`,
-`pi`, `augment`, `crush`, `junie`, `goose`, and `chatgpt`. Add a new IDE there first. The parity contract in
+`kilo`, `pi`, `omp`, `augment`, `crush`, `junie`, and `goose`. Add a new IDE there
+first. The parity contract in
 [`tests/unit/test_ide_registry.py`](../tests/unit/test_ide_registry.py) then
 requires setup, adapter aliases, MCP/rules capability, transcript/session
 registries, installer text, support documentation, and the release-readiness
@@ -351,12 +352,14 @@ path.
 For `kilo`, OpenCode-compatible payload normalization must still preserve Kilo's
 own adapter identity and `KILO_CONFIG_DIR` root. The generated V1 plugin uses
 `chat.message` to submit user text to the prompt pipeline and mutate message
-parts with the resulting refusal or verified redaction. User-reported Kilo 7.8.27
-native tests confirmed a blocked synthetic prompt was replaced with a fixed
-refusal and Bash PostToolUse output was redacted. Prompt replacement does not
+parts with the resulting refusal or verified redaction. Historical user-reported
+Kilo 7.8.27 native tests confirmed a blocked synthetic prompt was replaced with a
+fixed refusal and Bash PostToolUse output was redacted. Prompt replacement does not
 establish that Kilo cancels the model turn. Keep pre-tool enforcement, post-tool
 fixed-refusal delivery, and broader result qualification separate from those
-tested paths; do not infer complete runtime enforcement.
+tested paths; do not infer complete runtime enforcement. See the
+[historical full-matrix evidence](REAL_AGENT_CLI_COVERAGE.md#kilo) for the
+2026-11-20 CI run; current-candidate exact-SHA requalification remains pending.
 
 For CLI-capable integrations, the evidence must identify the integration's
 actual executable and configuration roots. The Grok Build reference case uses

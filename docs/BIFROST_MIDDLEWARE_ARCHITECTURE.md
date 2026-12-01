@@ -31,8 +31,8 @@ The MVP should enforce:
 - non-streaming response inspection before delivery;
 - authenticated local Unix-socket or explicitly configured remote daemon access;
 - trusted, operator-configured project and policy mapping; and
-- fail-closed behavior for daemon, authentication, timeout, malformed-verdict,
-  and response-inspection failures.
+- configured failure handling for daemon, timeout, and malformed-verdict errors,
+  with terminal security denials and fail-closed structural stream checks.
 
 Native realtime/WebSocket frames, OAuth exchange/passthrough, and unsupported MCP
 connection paths remain outside the verified boundary. Buffered HTTP streaming,
@@ -109,11 +109,12 @@ to an explicitly configured local socket. For remote deployments,
 `AI_GUARDIAN_DAEMON_URL` selects an authenticated HTTPS daemon endpoint and
 `AI_GUARDIAN_DAEMON_TOKEN_FILE` or the protected token configuration supplies
 its credential. These values belong to the Bifrost service environment; they
-are not accepted from client requests. If the configured daemon cannot be
-reached or returns an invalid verdict, the security-enforcing profile fails
-closed. `AI_GUARDIAN_BIFROST_FAILURE_MODE=fail_open` is an explicit
-monitoring-only mode for control-plane failures; it does not convert an
-explicit daemon security denial into an allow or provider fallback.
+are not accepted from client requests. Daemon connection and invalid-verdict
+errors follow the global `on_scan_error` policy, with
+`AI_GUARDIAN_BIFROST_FAILURE_MODE` as an explicit deployment override. Missing
+or unreadable policy falls back to fail-closed; generated configuration uses
+`on_scan_error: allow`. Initialization errors and explicit daemon security
+denials still block; a denial never becomes an allow or provider fallback.
 
 ## Responsibilities
 
@@ -156,20 +157,20 @@ sequenceDiagram
     App->>Bifrost: request
     Bifrost->>Plugin: PreLLMHook (attempt N)
     Plugin->>Daemon: bounded content + checks + correlation ID
-    alt deny or control-plane failure
+    alt deny or fail-closed control-plane failure
         Daemon-->>Plugin: block or invalid/unavailable
         Plugin-->>Bifrost: security short-circuit
         Bifrost-->>App: denial; no provider call
-    else allow
-        Daemon-->>Plugin: validated allow
+    else continue under verdict or failure policy
+        Daemon-->>Plugin: verdict or check error
         Plugin-->>Bifrost: continue
         Bifrost->>Provider: provider request
         Provider-->>Bifrost: response
         Bifrost->>Plugin: PostLLMHook
         Plugin->>Daemon: bounded response content
         Daemon-->>Plugin: allow, redact, or block
-        Plugin-->>Bifrost: pass, replacement, or delivery denial
-        Bifrost-->>App: protected response
+        Plugin-->>Bifrost: pass unchanged or delivery denial
+        Bifrost-->>App: allowed response or denial
     end
 ```
 
@@ -201,10 +202,10 @@ contract. It is an external Rust service under
 | --- | --- | --- |
 | Extension boundary | External Rust gRPC service | In-process Go `.so` plugin |
 | Request gate | `EvaluateHttpRequest` at `PRE_CREDENTIALS` | `PreLLMHook` per provider attempt; HTTP pre-hook only where transport coverage is needed |
-| Response gate | Streaming RPC with explicit body mode | `PostLLMHook` for non-streaming responses; `HTTPTransportStreamChunkHook` pauses and buffers HTTP streams until bounded end-of-stream inspection |
+| Response gate | Streaming RPC with explicit body mode | `PostLLMHook` scans non-streaming responses and pauses HTTP streams for bounded end-of-stream inspection; `HTTPTransportStreamChunkHook` guards replay approval |
 | Daemon transport | Protected Unix socket by default; authenticated HTTP alternative | Reuse the same daemon contract and credential rules through a Go client |
 | Policy | Validated scanner ownership and explicit scan plan | Plugin configuration maps to daemon checks; unsupported mappings reject configuration |
-| Failure | Request and response control-plane errors deny | Deny provider attempt and prevent fallback from treating denial as ordinary provider failure |
+| Failure | Request and response control-plane errors deny | Control-plane errors follow configured failure policy; explicit security denials are terminal and cannot trigger provider fallback |
 | Payload safety | Bounded body/message sizes; no arbitrary stream retention | Equivalent limits; reject or fail closed when Bifrost cannot provide a complete inspectable unit |
 | WebSocket | Text messages inspected; binary denied; session state rechecked | Defer until Bifrost native realtime/WebSocket hook semantics are verified |
 
@@ -273,11 +274,11 @@ gateway boundary.
 | `Init` | Bifrost loads the shared object | Selects the protected daemon socket or authenticated HTTPS endpoint from the service environment and fails initialization on invalid configuration | Plugin is unavailable until initialization succeeds |
 | `GetName` | Bifrost discovers the plugin | Returns the stable plugin name `ai-guardian-bifrost` | Bifrost identifies the loaded plugin |
 | `PreRequestHook` | Once for a logical Bifrost request | Records no security decision and returns immediately; this hook is not an enforcement gate because Bifrost treats its errors as non-blocking | Request continues to the per-attempt gate |
-| `PreLLMHook` | Before every provider attempt, including retries/fallback candidates | Serializes supported chat, text-completion, responses, and embedding input; removes credential fields; asks the daemon to scan injection, context poisoning, secrets, and PII | Clean or daemon-paused verdict continues; explicit denial, malformed content, unavailable daemon, or invalid verdict produces a terminal short-circuit and no fallback; configured fail-open applies only to control-plane failures |
-| `PostLLMHook` | After a non-streaming provider response and before Bifrost returns it | Serializes supported chat, text-completion, responses, and embedding output without credentials and scans it | Clean result returns; blocked, malformed, unsupported, or unavailable inspection prevents delivery; an existing provider error is preserved |
+| `PreLLMHook` | Before every provider attempt, including retries/fallback candidates | Serializes supported chat, text-completion, responses, and embedding input; removes credential fields; asks the daemon to scan injection, context poisoning, secrets, and PII | Nonblocking or daemon-paused verdict continues; daemon-check failures (including unavailability) and invalid verdicts continue under fail-open policy or deny terminally under fail-closed policy. Missing client state, malformed request content, and explicit daemon denials always short-circuit with no fallback |
+| `PostLLMHook` | After each provider response or streaming delta, before the send gate | Scans supported non-streaming output without credentials; calls `inspectStream` to pause streaming delivery, bound retained content and replay storage, accumulate the response, and scan at completion | Nonblocking verdict returns or resumes delivery; blocks and required redaction deny; daemon and invalid-verdict errors follow configured failure policy; structural stream failures always deny; existing non-streaming provider errors are preserved |
 | `PreMCPHook` | Before a generic MCP tool, prompt, resource, completion, list, or ping operation | Sends a bounded allowlisted MCP envelope containing operation metadata and content, excluding transport credentials and raw error text | Clean or paused operation continues; denial is a terminal MCP short-circuit; unknown operations fail closed |
-| `PostMCPHook` | After a generic MCP result, including a stable existing error code, before return to the caller | Scans the bounded result envelope while excluding credentials and raw error messages | Clean or paused result returns; blocked, malformed, or unavailable inspection returns a terminal security error; existing MCP errors remain preserved when inspection allows |
-| `HTTPTransportStreamChunkHook` | For each HTTP response stream chunk, with a final invocation marked by Bifrost's stream-end context | Pauses the stream, buffers chunks, and scans the bounded assembled response only at end of stream so findings spanning chunks and split UTF-8 are visible | Non-final chunks remain held; a clean final verdict resumes delivery; denial, cancellation, invalid chunks, unsupported stream context, oversized content, invalid verdict, or unavailable daemon clears the buffer and terminates the stream; explicit denial remains blocking in fail-open mode |
+| `PostMCPHook` | After a generic MCP result, including a stable existing error code, before return to the caller | Scans the bounded result envelope while excluding credentials and raw error messages | Nonblocking result returns; blocks and required redaction deny; daemon and invalid-verdict errors follow configured failure policy; existing MCP errors remain preserved when inspection allows |
+| `HTTPTransportStreamChunkHook` | On each HTTP stream chunk delivered or replayed after the send gate | Requires approval recorded by `PostLLMHook`; it does not buffer or scan content | Approved chunks pass; cancellation, nil/error chunks, missing inspection state, and unapproved replay (including forced drains of incomplete streams) terminate delivery |
 | `Cleanup` | Bifrost unloads the plugin | Drops the active daemon client | Plugin resources are released |
 
 The following documented Bifrost transport hooks are not exported by the current
@@ -314,8 +315,9 @@ gateway or provider-attempt IDs.
 
 The payload omits provider credentials, authorization headers, and other
 transport secrets. Embedding inputs are serialized through the same bounded
-request path; if serialization or the configured payload limit cannot safely
-represent the input, the request is denied.
+request path. Serialization failures deny the request. Content over the configured
+payload limit is not sent to the daemon; this client-check error follows the
+configured failure policy.
 
 An explicit daemon block becomes a Bifrost short-circuit with a stable,
 non-secret reason code such as `ai_guardian_denied`. It must be tagged as a
@@ -326,15 +328,21 @@ provider failure eligible for fallback.
 
 For a complete non-streaming response, the plugin sends the response content to
 the daemon before returning it to the caller. A block prevents delivery. The
-current adapter does not apply daemon-provided replacement text: any non-empty
-`redacted` verdict is treated as a terminal denial. A malformed replacement,
-invalid verdict, or daemon failure also blocks delivery.
+current adapter does not apply daemon-provided replacement text: it denies when
+`blocks()` or `requiresRedaction()` is true. Explicit advisory `warn`, `log`, and
+`log-only` findings remain nonblocking even with best-effort `redacted` text.
+Required `redact` actions and non-empty replacements without explicit advisory
+action metadata deny delivery. Invalid verdicts and daemon errors follow the
+configured failure policy.
 
 For streaming, inspecting each chunk independently is insufficient for findings
-that span chunks or split UTF-8. The current adapter pauses the Bifrost stream,
-buffers chunks, and uses the final accumulated response as the bounded unit. It
-resumes only after a clean verdict and clears the buffer before terminating on
-denial or inspection failure.
+that span chunks or split UTF-8. `PostLLMHook` calls `inspectStream` to pause the
+Bifrost stream, retain chunks in the host gate, and inspect the final accumulated
+response as the bounded unit. A nonblocking verdict resumes delivery; final
+daemon check errors and invalid verdicts also permit resume when the configured
+failure policy allows them. Structural stream failures and security denials
+clear held content and terminate. The HTTP transport hook rejects replay without
+recorded approval, including forced drains of incomplete streams.
 
 ### Retry and fallback invariant
 
@@ -375,7 +383,7 @@ bounded byte counts, decision, reason code, and audit-safe finding summaries.
 | Codebase indexing | Embedding hook path | Candidate coverage; verify Kilo request path reaches Bifrost | Yes if path is covered |
 | Automatic memory generation | LLM hook path | Candidate coverage; verify independent background client configuration | Validate, then yes |
 | Non-streaming response | `PostLLMHook` | Suitable for pre-delivery inspection if no earlier commitment | Yes |
-| Streaming response | `HTTPTransportStreamChunkHook` | Bifrost pause/resume gate buffers chunks until the bounded assembled response is inspected; denied buffers are cleared before termination | Supported with bounded end-of-stream inspection; delivery begins after the final decision |
+| Streaming response | `PostLLMHook` plus `HTTPTransportStreamChunkHook` | Chat/text-completion streams require a single choice at index 0; Responses API stream events are also supported; both hooks and an active, clearable host stream gate are required | Bounded end-of-stream inspection before delivery; direct SDK consumers bypassing the HTTP guard are not verified |
 | Native realtime/WebSocket | setup/session hooks | No verified v2.6.0 frame hook; HTTP setup alone does not cover frames | Unsupported; fail closed until adapter/harness proof |
 | ChatGPT OAuth passthrough | transport/auth path | Unverified; must prove credentials are never sent to daemon and content still reaches gate | Defer |
 | Gateway MCP operations | `PreMCPHook` / `PostMCPHook` | Generic request/result hooks provide bounded allowlisted content; connect/auth paths remain outside the seam | Yes for generic hooks; connect/auth unsupported |
@@ -389,20 +397,25 @@ Coverage labels mean: **Supported** is source and harness verified;
 
 | Condition | Required behavior |
 | --- | --- |
-| Daemon unavailable or timeout | Deny before provider call or response delivery in the default `fail_closed` mode; explicit `fail_open` monitoring mode may resume the held stream |
-| Authentication/TLS failure | Deny; do not fall back to another daemon or provider |
-| Invalid verdict or replacement | Deny and record a protocol-error audit event |
+| Daemon unavailable or timeout | Follow global `on_scan_error` or the explicit Bifrost override; fail-closed denies, fail-open continues or resumes a structurally valid held stream |
+| Authentication/TLS failure | Invalid client configuration denies initialization; runtime daemon transport errors follow configured failure policy without selecting another daemon |
+| Invalid verdict | Follow configured failure policy, including at the final stream check |
+| Required redaction or ambiguous non-empty replacement | Deny delivery; explicit advisory action metadata does not require replacement |
+| Structural stream failure | Missing/unclearable gate, unsupported schema/choice, incomplete or cancelled stream, oversized content/replay, or assembly failure always denies regardless of failure policy |
 | Explicit security block | Terminal denial; no provider fallback |
-| Payload exceeds configured limit | Deny without scanning |
+| Payload exceeds configured limit | Do not send oversized content to the daemon; non-streaming client-check errors follow configured failure policy, while streaming limit failures always deny |
 | Unsupported operation/schema | Deny or reject plugin configuration; never silently pass |
 | Daemon paused | Follow explicit daemon pause contract; document whether request inspection skips or denies |
 | Provider transport failure after clean verdict | Bifrost may retry according to its policy, but every new attempt re-enters the request gate |
 | Plugin unavailable/disabled | Existing AI Guardian agent-only deployments remain independent; middleware-only mode must not advertise protection |
 
-Fail-open may be offered only as an explicit, separately documented monitoring
-mode (`AI_GUARDIAN_BIFROST_FAILURE_MODE=fail_open`). It is not acceptable as
-the default for a security-enforcing profile and must never turn an explicit
-security denial into a provider retry.
+The client starts fail-closed, then reads the global `on_scan_error` policy
+(`allow` or `block`); generated configuration uses `allow`. If no valid policy
+can be read, it remains fail-closed. `AI_GUARDIAN_BIFROST_FAILURE_MODE`, when
+set, overrides that policy with `fail_open` or `fail_closed`. This policy applies
+to daemon check errors and invalid verdicts, including the final stream check,
+not structural stream failures. Explicit security denials remain terminal in
+both modes and must never become provider retries.
 
 ### Realtime/WebSocket enforcement boundary
 
@@ -445,9 +458,9 @@ terminal security denials that cannot trigger provider fallback.
 ### Separate follow-ups
 
 - Qualify an incremental streaming state protocol if a future Bifrost release
-  changes the current bounded pause/resume gate. The current stream-chunk hook
-  buffers until end-of-stream, delivers clean streams only after inspection, and
-  clears denied buffers before termination.
+  changes the current bounded pause/resume gate. `PostLLMHook` holds delivery
+  until the final inspection decision; the HTTP chunk hook guards approved
+  replay, and denied buffers are cleared before termination.
 - Qualify native realtime/WebSocket session and frame hooks.
 - Qualify OAuth passthrough and provider-native passthrough surfaces.
 - Qualify MCP connection setup, OAuth credential exchange, and provider-native

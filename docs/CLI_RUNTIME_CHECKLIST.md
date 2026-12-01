@@ -45,10 +45,15 @@ other CLIs, document whether `--agent-provider NAME`, an additional profile, or
 a model selector exists.
 
 For OpenShell, keep the selector limited to the clients present in the
-published image. The current selector is `codex` only. Claude support is
-deferred until OpenShell `0.1.3`; host/container-only integrations and
-custom-image agents must remain out of the default OpenShell list until their
-image, policy, auth, and runtime evidence is complete.
+image or explicitly installed at runtime. The current selector is `codex`,
+`claude`, and `opencode`, as defined by `SUPPORTED_OPENSHELL_CLI_IDE_TYPES` in
+[`ide_registry.py`](../src/ai_guardian/ide_registry.py) and the OpenShell branch
+of [`container/entrypoint.sh`](../container/entrypoint.sh). The OpenShell Dockerfile
+bundles Codex and OpenCode; Claude Code is installed at runtime only after
+explicit ToS consent. Selector presence is not live runtime qualification;
+image, policy, authentication, and lifecycle evidence must be recorded separately.
+Host/container-only integrations and custom-image agents are not automatically
+part of this list.
 
 ### Current Grok Build boundary
 
@@ -72,14 +77,34 @@ withholding, redaction, and transcripts/sessions are tested exclusions. See
 
 ### Current Kilo boundary
 
-Kilo Code CLI 7.8.27 is tested in a separate Release Readiness image that installs
-the pinned MIT package. Its required lane runs the same applicable prompt,
-pre-tool, native Write, post-tool, clean/allow, and MCP cases as OpenCode against a
+Kilo Code CLI 7.8.27 has [historical full-matrix evidence from 2026-11-20](REAL_AGENT_CLI_COVERAGE.md#kilo)
+in a separate Release Readiness image that installs the pinned MIT package;
+current-candidate exact-SHA requalification remains pending. Its required lane
+runs the same applicable prompt, pre-tool, native Write, post-tool, clean/allow,
+and MCP cases as OpenCode against a
 loopback mock with container networking disabled. The full matrix must pass its
 provider-boundary, hook, native-tool, execution/non-execution, correlated-result,
 and clean-exit evidence gates. This smoke-only image bypasses product sandbox
 creation intentionally: it does not add Kilo to the normal container or OpenShell
 selectors, and a passing host-CLI matrix alone does not qualify either runtime.
+
+### Current OMP boundary
+
+OMP is included in `SUPPORTED_CONTAINER_CLI_IDE_TYPES` and the normal-container
+selection/setup arrays in `container/run.sh` and `container/entrypoint.sh`.
+However, its `platform_contract` in
+[`ide_registry.py`](../src/ai_guardian/ide_registry.py) explicitly says
+Docker/OpenShell is unsupported. Selection or generated configuration does not
+establish image availability, native hook activation, or product-runtime
+qualification. OMP is absent from the OpenShell selector.
+
+The pinned OMP 19.3.0 Release Readiness lane uses a separate smoke-only image
+and a credential-free mock provider. Exact-SHA native requalification and
+separate product image, authentication/policy, and lifecycle validation remain
+required before changing the unsupported product-runtime status. See the
+[coverage ledger](REAL_AGENT_CLI_COVERAGE.md#omp) and
+[Agent Support](AGENT_SUPPORT.md#coverage-to-test-matrix); do not treat the
+normal-container selector inclusion as a qualification pass.
 
 ## 1. Scope, support, and legal classification
 

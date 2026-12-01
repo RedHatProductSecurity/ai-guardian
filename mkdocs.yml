@@ -61,6 +61,7 @@ markdown_extensions:
 
 exclude_docs: |
   /README.md
+  /AIGL.md
   notebooklm-export.md
 
 validation:
@@ -85,7 +86,7 @@ nav:
   - Getting Started:
       - Documentation: documentation.md
       - Quick Start: index.md
-      - Headless Ubuntu VM (Upcoming): UBUNTU_VM.md
+      - Headless Ubuntu VM: UBUNTU_VM.md
       - Developer Install: DEVELOPER_GUIDE.md
       - Configuration: CONFIGURATION.md
       - Configuration Cookbook: COOKBOOK.md
@@ -93,12 +94,19 @@ nav:
       - Uninstall and Orphan Recovery: UNINSTALL.md
       - Troubleshooting: TROUBLESHOOTING.md
       - Support Bundles: SUPPORT.md
+  - Practice Labs:
+      - 1. Foundations: labs/module-1-foundations.md
+      - 2. Security Controls: labs/module-2-security-controls.md
+      - 3. Daily Use: labs/module-3-daily-use.md
+      - 4. Advanced Deployment: labs/module-4-advanced-deployment.md
+      - 5. Governance: labs/module-5-governance.md
   - Security Features:
       - Overview: security/README.md
       - Violation Example Matrix: security/VIOLATION_EXAMPLES.md
       - Secret Scanning: security/SECRET_SCANNING.md
       - Password Likelihood (Experimental): security/PASSWORD_LIKELIHOOD.md
       - Command Credential Scanning: security/COMMAND_CREDENTIAL_SCANNING.md
+      - HTTP Request Credential Scanning: security/HTTP_REQUEST_CREDENTIAL_SCANNING.md
       - Secret Redaction: security/SECRET_REDACTION.md
       - Prompt Injection: security/PROMPT_INJECTION.md
       - Context Poisoning: security/CONTEXT_POISONING.md
@@ -117,6 +125,7 @@ nav:
       - Observability / OTEL: OBSERVABILITY.md
   - Console:
       - Web Console: CONSOLE.md
+      - Tray-to-Console Parity: TRAY_CONSOLE_PARITY.md
       - Modal Providers: MODAL_PROVIDERS.md
       - IDE Sessions and Agent Support: AGENT_SUPPORT.md
       - Hooks: HOOKS.md
@@ -124,6 +133,7 @@ nav:
       - Multi-Daemon Tray: MULTI_DAEMON_TRAY.md
   - IDE Integrations:
       - IDE/Agent Integration Checklist: IDE_INTEGRATION_CHECKLIST.md
+      - Real-agent CLI Coverage: REAL_AGENT_CLI_COVERAGE.md
       - Claude Code on the web: CLAUDE_CODE_WEB.md
       - OpenCode Support: OPENCODE.md
       - Goose Support: GOOSE.md
@@ -143,8 +153,15 @@ nav:
       - ML Engine Support: ML_ENGINE_SUPPORT.md
       - Violation Logging: VIOLATION_LOGGING.md
       - Compliance Audit Logging: AUDIT_LOGGING.md
+      - Early Bird PyPI Builds: EARLY_BIRD.md
+      - Middleware:
+          - Shared Contract: MIDDLEWARE_CONTRACT.md
+          - OpenShell Supervisor: OPENSHELL_MIDDLEWARE.md
+          - Bifrost Architecture: BIFROST_MIDDLEWARE_ARCHITECTURE.md
+          - Bifrost Compatibility: BIFROST_COMPATIBILITY.md
   - Reference:
       - Potential Integrations: POTENTIAL_INTEGRATIONS.md
+      - Remote Broker Architecture: REMOTE_BROKER_ARCHITECTURE.md
       - Tool Policy: TOOL_POLICY.md
       - Permissions Comparison: PERMISSIONS_COMPARISON.md
       - TOML Patterns: TOML_PATTERNS.md

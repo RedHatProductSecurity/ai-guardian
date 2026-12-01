@@ -14,21 +14,21 @@ This guide explains how AI Guardian hooks work with Claude Code and other IDEs, 
 
 ## Hook Ordering Requirements
 
-### Critical: ai-guardian Must Be First Hook (For Log Mode)
+### Recommended: ai-guardian First (For Log Mode)
 
-**When using multiple hooks in Claude Code with log-only mode (`action: "log-only"`), ai-guardian MUST be the first hook in each hook type's array.**
+**When using multiple hooks in Claude Code with log-only mode (`action: "log-only"`), keep ai-guardian first and verify warning visibility in each applicable event.**
 
 #### Why This Matters
 
-Claude Code's hook system runs hooks sequentially, but only the **first hook's `systemMessage`** is displayed to the user. Each hook type displays different log mode warnings via `systemMessage`:
+Claude Code's adapter returns structured `systemMessage` fields for user-facing warnings. Keep ai-guardian first to reduce warning-display conflicts with other hooks, and verify rendering in the installed host version. Each hook type can return different warnings:
 
 - **PreToolUse**: Tool permissions, directory rules
 - **UserPromptSubmit**: Prompt injection  
-- **PostToolUse**: (No log mode warnings - secret/prompt-injection/context-poisoning scanning always blocks)
+- **PostToolUse**: Output scanning and redaction notices, plus non-blocking findings according to scanner policy
 
-If another hook runs before ai-guardian, warnings are silently suppressed.
+Other hooks and host-specific rendering can affect warning visibility; ordering alone is not a guarantee.
 
-#### Wrong Configuration - Warnings Suppressed
+#### Other Hook First - Verify Warning Visibility
 
 ```json
 {
@@ -50,9 +50,9 @@ If another hook runs before ai-guardian, warnings are silently suppressed.
 }
 ```
 
-**Result:** ai-guardian warnings are silently suppressed. Users won't see policy violations!
+**Risk:** Other hooks may interfere with ai-guardian warning visibility. Verify the combined configuration.
 
-#### Correct Configuration - Warnings Visible
+#### Recommended Configuration - ai-guardian First
 
 ```json
 {
@@ -74,17 +74,17 @@ If another hook runs before ai-guardian, warnings are silently suppressed.
 }
 ```
 
-**Result:** ai-guardian warnings display correctly. Other hooks can still run.
+**Result:** Recommended ordering for warning visibility. Other hooks can still run; verify messages in the installed host.
 
 ---
 
 ## Hook Types and Warnings
 
-### 1. PreToolUse (Required first for log mode)
+### 1. PreToolUse (First recommended for log mode)
 
 **Displays:** Tool permissions violations, directory access violations
 
-**Must be first if:** Using `tool_permissions` or `directory_rules` with `action: "log-only"`
+**Keep first when:** Using `tool_permissions` or `directory_rules` with `action: "log-only"`
 
 Checks tool permissions and directory rules before tools execute. In log mode, violations are displayed via `systemMessage`:
 
@@ -107,13 +107,13 @@ PreToolUse:Skill says: ⚠️ Policy violation (log mode): Skill(database-migrat
 PreToolUse:Read says: ⚠️ Directory access violation (log mode): Directory rules matched '~/.claude/skills/unapproved/file.txt' - access allowed
 ```
 
-### 2. UserPromptSubmit (Required first for prompt injection log mode)
+### 2. UserPromptSubmit (First recommended for prompt injection log mode)
 
 **Displays:** Prompt injection detection warnings
 
-**Must be first if:** Using `prompt_injection` with `action: "log-only"`
+**Keep first when:** Using `prompt_injection` with `action: "log-only"`
 
-**Note:** Secret scanning always blocks (`decision: "block"`) and never uses `systemMessage`, so hook ordering doesn't affect secret detection.
+**Note:** A blocking secret finding uses a structured `decision: "block"` response with `systemMessage`. Warning-display ordering is separate from the security decision.
 
 ```json
 "UserPromptSubmit": [
@@ -131,11 +131,13 @@ PreToolUse:Read says: ⚠️ Directory access violation (log mode): Directory ru
 UserPromptSubmit says: ⚠️ Prompt injection detected (log mode): confidence=0.95 - execution allowed
 ```
 
-### 3. PostToolUse (Order doesn't matter for log mode)
+### 3. PostToolUse (Output handling after execution)
 
-**Displays:** No log mode warnings (secret scanning always blocks)
+**Displays:** Output-scanning warnings and redaction notices when returned by the effective scanner policy and supported by the host.
 
-**Hook ordering doesn't matter** for log mode warnings because PostToolUse scans tool outputs for secrets, prompt injection, and context poisoning — all of which always block execution regardless of order.
+PostToolUse runs **after the tool has executed**. It cannot prevent or undo side effects. Depending on scanner policy, AI Guardian can return a blocking result, replace output with redacted content, or allow it with a warning. Prompt-injection and context-poisoning findings do not always block.
+
+Result containment is host-dependent: Claude Code's `decision: "block"` alone does not remove the original result, and the current safe-replacement check excludes Claude Code Bash output. Kilo's verified replacement is limited to Bash, and Cursor's to local MCP results. Do not infer safe replacement for every host/tool pair; see the [per-integration behavior matrix](AGENT_SUPPORT.md#per-integration-behavior-matrix).
 
 ```json
 "PostToolUse": [
@@ -149,69 +151,52 @@ UserPromptSubmit says: ⚠️ Prompt injection detected (log mode): confidence=0
 ]
 ```
 
-**Note:** Still recommended to keep ai-guardian first for consistency.
+**Note:** Keep ai-guardian first for consistency and test PostToolUse warning visibility as well as output handling.
 
 ---
 
 ## Hook Limitations
 
-### Why Warning Messages Aren't Displayed
+### Warning Visibility Depends on the Host
 
-**Claude Code hooks don't display non-blocking messages to users.** When a hook exits with code 0 (success), Claude Code discards all stdout and stderr output. This is why ai-guardian uses **"log" mode** instead of "warn" mode - violations are logged for audit but never shown to users during execution.
+Non-blocking does not mean invisible. AI Guardian's Claude Code adapter exits with code 0 for both allow and block responses; it communicates decisions and warnings through structured JSON, not the exit code alone. Arbitrary stdout/stderr is not a substitute for the host's response protocol.
 
 #### Claude Code Hook Behavior
 
-| Exit Code | stdout/stderr | Behavior |
-|-----------|---------------|----------|
-| `0` | Any output | **Discarded** - User sees nothing |
-| `!= 0` | stderr content | **Displayed** - User sees error message |
+| Response | Behavior |
+|----------|----------|
+| `systemMessage` with no denial | User-facing warning or notice; execution remains allowed |
+| `hookSpecificOutput.additionalContext` | Context for the agent, not a substitute for a user notification |
+| PreToolUse `permissionDecision: "deny"` | Requests denial before tool execution |
+| PostToolUse `decision: "block"` or replacement fields | Post-execution feedback or output handling, subject to host/tool limitations |
 
-**Result:** Non-blocking warnings (exit 0) are invisible to users.
-
-#### Why This Matters
-
-**1. User Experience**
-Users never see policy violations in "log mode":
-- No visual feedback that a policy was violated
-- No notification that activity is being logged
-- Silent operation gives false sense that no policy applies
-
-**2. Naming Accuracy**
-"Warn mode" implies users are warned, but they aren't:
-- ❌ "Warn" suggests user notification
-- ✅ "Log" accurately describes behavior (logged but not shown)
-
-**3. Compliance & Audit**
-The actual value is in audit logging, not user warnings:
-- All violations logged to ViolationLogger
-- Visible in Console (`ai-guardian console`)
-- Logged at WARNING level for audit
-- Perfect for compliance tracking
+The host controls rendering. Verify the installed version, event, and interaction with other hooks; a generated response field alone does not prove an end-to-end visible notification. ViolationLogger and the Console remain the audit record even if a host does not show a warning.
 
 ### What "Log Mode" Does
 
-✅ **Logs violation** at WARNING level  
-✅ **Records to ViolationLogger** (visible in Console)  
-✅ **Allows execution** (exit 0)  
-❌ **Does NOT show message to user** (Claude Code limitation)
+- Records non-blocking policy violations for audit and allows the operation.
+- Can return a warning through the adapter's host-native response fields.
+- Does not guarantee a visible warning on every host or event. Use the documented action name for the feature (`log-only`, `warn`, or another supported mode); these are not interchangeable configuration values.
 
 ### What "Block Mode" Does
 
-✅ **Logs violation** at ERROR level  
-✅ **Records to ViolationLogger** (visible in Console)  
-✅ **Shows error message to user** (exit != 0, stderr displayed)  
-✅ **Prevents execution**
+- Records the violation and returns the adapter's blocking response and error message.
+- Can prevent execution at a supported pre-tool gate.
+- Cannot undo an already-executed tool at PostToolUse. Output containment and user-visible errors depend on the host's response contract.
 
 ### Comparison with Other IDEs
 
-| IDE | Block Mode Messages | Log Mode Messages | Notes |
-|-----|-------------------|-------------------|-------|
-| **Claude Code** | ✅ Displayed (exit != 0) | ❌ Not displayed (exit 0) | Logs only |
-| **Cursor** | ✅ Displayed (`permission: deny`; legacy `continue: false` is retained for file-read compatibility) | ❌ Not displayed (`permission: allow`) | User-level desktop/CLI hooks |
-| **Aider** | ✅ Displayed (exit != 0) | ❌ Not displayed (exit 0) | Same as Claude Code |
-| **GitHub Copilot** | ✅ Displayed (deny) | ❌ No log mode support | Binary only |
+| Host | Warning/error channel | Caveat |
+|------|-----------------------|--------|
+| **Claude Code** | Structured `systemMessage` | Exit 0 does not imply silence; rendering depends on host/event |
+| **Cursor** | Structured `user_message` with the applicable permission response | Desktop/local CLI hooks; do not assume identical Cloud behavior |
+| **OMP / Pi** | Native `ctx.ui.notify` warning/error notifications | Requires the generated hook/extension and an available UI |
+| **OpenCode** | Native `showToast` API | Requires the managed plugin and supported host API |
+| **AiderDesk** | Extension `context.log(..., 'warn')` | Warning log channel, not a verified toast API |
+| **GitHub Copilot command hooks** | Host-specific decision/context fields | Command prompt-hook output is ignored; no installed PostToolUse hook |
+| **Aider CLI** | Commit-time scan output | Not a per-interaction warning channel; distinct from AiderDesk |
 
-**Conclusion:** No major IDE currently supports non-blocking warning messages to users. Log mode is for audit logging only.
+There is no portable notification guarantee across all hosts. Kilo uses its structured warning/log path; OpenClaw has no verified agent TUI notification surface. See [Notification behavior](AGENT_SUPPORT.md#notification-behavior) for the cross-host contract.
 
 ---
 
@@ -266,7 +251,7 @@ This way each matcher has only one hook, avoiding conflicts.
 
 ## Use Cases for Log Mode
 
-Since users won't see warnings, log mode is best for:
+Non-blocking policy modes are useful for audit and rollout, whether or not the host displays the warning:
 
 ### 1. Gradual Policy Rollout
 
@@ -298,7 +283,7 @@ Since users won't see warnings, log mode is best for:
 }
 ```
 
-**Use Case:** Security team monitors for secrets. Note: secret scanning always blocks when secrets are detected — there is no log-only mode for security reasons.
+**Use Case:** Security team monitors sensitive findings. This enables scanning, not log-only auditing: findings can block, while PostToolUse may return redacted output according to policy and host support.
 
 ### 3. Policy Testing
 
@@ -315,7 +300,7 @@ Since users won't see warnings, log mode is best for:
 
 ### Viewing Violations
 
-Since users don't see warnings in Claude Code, use these methods:
+Use these audit surfaces in addition to any host-visible warning:
 
 #### 1. Console (Recommended)
 ```bash
@@ -348,10 +333,10 @@ cat ~/.local/state/ai-guardian/violations.jsonl | jq .
 
 ## Best Practices
 
-### Critical Requirements (Log Mode Only)
-- **PreToolUse**: ai-guardian MUST be first (displays tool permissions & directory rules warnings)
-- **UserPromptSubmit**: ai-guardian MUST be first if using prompt injection log mode (secret scanning blocks regardless of order)
-- **PostToolUse**: Order doesn't matter for log mode (no warnings displayed, blocks secrets/prompt-injection/context-poisoning)
+### Warning Visibility Checks
+- **PreToolUse**: Keep ai-guardian first and verify tool-permission and directory-rule warnings
+- **UserPromptSubmit**: Keep ai-guardian first and verify prompt-injection warnings separately from blocking decisions
+- **PostToolUse**: Keep ai-guardian first and verify warnings and output handling; post-tool responses cannot undo execution
 
 ### Do's and Don'ts
 
@@ -366,11 +351,11 @@ cat ~/.local/state/ai-guardian/violations.jsonl | jq .
 - Add other hooks before ai-guardian in PreToolUse or UserPromptSubmit when using log mode
 - Assume warnings will display if ordering is wrong
 - Skip testing after modifying hook configuration
-- Generate warning messages in log mode (wasted effort - they won't be shown)
-- Use "warn" terminology (misleading - use "log" instead)
-- Expect users to see violations in IDE UI
+- Rely on plain stdout/stderr instead of the host's structured warning or notification API
+- Treat all action names as synonyms; use the feature's supported configuration values
+- Promise visible notifications or safe output replacement on unverified hosts/events
 
-**Security Impact:** Incorrect hook ordering can suppress log mode warnings, eliminating visibility into policy violations. Always verify warnings display correctly.
+**Security Impact:** Hook composition and host rendering can hide warnings even when the policy decision is correct. Verify user-visible feedback and use the audit record independently.
 
 ---
 
@@ -396,29 +381,11 @@ cat ~/.local/state/ai-guardian/violations.jsonl | jq .
 }
 ```
 
-Claude Code displays the first hook's `systemMessage` to the user, which is why ordering matters.
+Claude Code's adapter returns `systemMessage` for the user and `additionalContext` for the agent. Verify warning visibility when combining hooks; do not assume identical rendering across host versions or events.
 
 ### Exit Code Behavior
 
-**Success (exit 0):**
-```python
-# Hook code
-print("⚠️ WARNING: Policy violation", file=sys.stderr)
-sys.exit(0)  # Allow execution
-
-# Result: Message printed but Claude Code discards it
-# User sees: Nothing
-```
-
-**Failure (exit != 0):**
-```python
-# Hook code
-print("🚨 BLOCKED BY POLICY: Violation detected", file=sys.stderr)
-sys.exit(2)  # Block execution
-
-# Result: Claude Code displays stderr to user
-# User sees: Error message with details
-```
+AI Guardian's Claude Code adapter returns exit 0 with JSON for both warnings and denials. Pre-tool denial uses `hookSpecificOutput.permissionDecision: "deny"`; other blocking events use their event-specific decision fields. Interpret the structured response, not exit 0 as an unconditional allow. Other adapters may use different exit codes or native plugin return values; consult the [per-integration behavior matrix](AGENT_SUPPORT.md#per-integration-behavior-matrix).
 
 ---
 
@@ -445,14 +412,14 @@ sys.exit(2)  # Block execution
 ### For Developers
 
 ✅ **Do:**
-- Use "log" terminology consistently
-- Document that violations are logged, not shown
-- Direct users to Console for violation visibility
+- Use the feature's actual action names and distinguish audit policy from notification delivery
+- Return safe warnings through structured host fields or native notification APIs
+- Document tested host/event limitations and retain Console audit visibility
 
 ❌ **Don't:**
-- Generate warning messages in log mode (wasted effort)
-- Use "warn" terminology (misleading)
-- Expect users to see violations in IDE UI
+- Discard warning messages merely because the response is non-blocking
+- Promise every host will show a toast or notification
+- Describe PostToolUse containment as preventing or undoing tool execution
 
 ---
 
