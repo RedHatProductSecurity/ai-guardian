@@ -99,6 +99,53 @@ production tag changes the next calculated version. Reconcile the intended
 version, existing branch/tags, and registry artifacts before resuming; never
 replace an already published PyPI version.
 
+### Bifrost Release Assets
+
+After pushing the stable tag, `release.sh` waits for the exact tag/commit's
+package publication run. That publisher alone creates the GitHub release and
+uploads Python/OpenShell assets with `package-provenance.json`. The script then
+explicitly dispatches `bifrost-middleware.yml` at the same tag, supplying the full
+commit SHA and a saved unique attempt ID. It waits for that specific run's
+compatibility validation, native Linux builds, plugin-load smoke tests, and upload.
+Supported plugin names come from the tagged `compatibility.json`, not release-script
+version constants. Bifrost only adds missing plugin/checksum assets and
+`bifrost-provenance.json` to the existing stable release; it cannot create a release
+or change its notes/status. Neither publisher overwrites existing binary assets.
+Package retries restore the original wheel/sdist CI artifact instead of rebuilding
+different bytes. Existing package assets are checked before any missing upload;
+only an unsuccessful prior attempt's provenance may be repaired after identical
+build bytes have been verified. Existing release notes and publication status are
+not rewritten on retry.
+
+After both publishers succeed, the verifier downloads the entire release inventory,
+checks source/run-attempt provenance and hashes, and finalizes `checksums.txt` to
+cover every downloadable asset other than the manifest itself. This is the only
+writer of the combined manifest; Bifrost never uploads a competing `checksums.txt`.
+If an interrupted manifest replacement removed the old file, targeted recovery
+reconstructs it only after revalidating every artifact and both successful
+publication records. A present foreign or mismatched manifest is not overwritten.
+Missing assets, failed builds/uploads, mismatched provenance, corruption, ambiguity,
+and timeouts stop the script before announcements, merge-back, or a success summary.
+Preview describes these post-tag operations without dispatching publication.
+
+For an interrupted or failed post-tag phase, do not rerun the full release or use
+the pre-release `--resume` flag. Preserve the Bifrost state file in Git metadata
+(`ai-guardian-bifrost-vX.Y.Z.json`) and use the targeted command printed on failure:
+
+```bash
+python3 scripts/release_bifrost.py release --tag vX.Y.Z --source-sha FULL_RELEASE_SHA --execute --confirm-version X.Y.Z
+```
+
+Run this from the same checkout as the authorized maintainer. The helper revalidates
+the remote tag, reuses successful runs, and waits for in-flight runs without
+retagging, republishing packages, or redispatching an uncertain request. For a failed
+workflow, inspect the reported run and rerun only its failed jobs, then retry the
+helper. Existing assets must match byte-for-byte. A conflicting asset or provenance
+record requires investigation rather than automatic replacement. An uncertain
+dispatch with no identifiable run remains incomplete; the helper will not blindly
+dispatch again. Successful targeted recovery verifies assets only; any remaining
+documentation/announcement/merge-back work must be reconciled separately.
+
 **The final completion message is not release evidence.** Some publication,
 container, and documentation failures only produce warnings. Match every CI run
 to the intended source/tag commit, check its final conclusion, and independently

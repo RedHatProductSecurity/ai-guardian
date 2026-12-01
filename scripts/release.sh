@@ -14,6 +14,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HELPER="python3 ${REPO_ROOT}/scripts/release_helper.py --repo ${REPO_ROOT}"
 CONTAINER_VERIFIER="${REPO_ROOT}/scripts/verify_container_images.py"
 RELEASE_CI_GATE="${REPO_ROOT}/scripts/release_ci_gate.py"
+RELEASE_BIFROST="${REPO_ROOT}/scripts/release_bifrost.py"
 
 # --- CLI parsing -----------------------------------------------------------
 
@@ -819,17 +820,19 @@ set_rtd_default_version() {
 
 if $DRY_RUN; then
     echo "[dry-run] gh run watch (publish workflow)"
+    echo "[dry-run] Dispatch bifrost-middleware.yml against ${TAG_NAME} and its resolved release commit; correlate the release attempt, await builds/tests/uploads, verify all release assets, and finalize checksums.txt"
     echo "[dry-run] gh run watch (build-container workflow)"
     echo "[dry-run] pip install --dry-run ai-guardian==${NEW_VERSION}"
     echo "[dry-run] python3 ${CONTAINER_VERIFIER} ${NORMAL_CONTAINER_IMAGE} ${OPENSHELL_CONTAINER_IMAGE}"
     echo "[dry-run] Verify ${DOCS_URL}"
     echo "[dry-run] Verify ${STABLE_DOCS_URL} targets ${TAG_NAME} and ${LATEST_DOCS_URL} tracks main"
 else
-    info "Waiting for publish workflow..."
-    sleep 10
-    PUB_RUN_ID=$(gh run list --workflow=publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')
-    if [[ -n "$PUB_RUN_ID" ]]; then
-        gh run watch "$PUB_RUN_ID" || warn "Publish workflow may have failed — check GitHub Actions"
+    RELEASE_SHA=$(git rev-parse --verify "${TAG_NAME}^{commit}") || die "Could not resolve the exact release commit"
+    verify_release_authorization "Bifrost publication and release asset verification"
+    if ! python3 "$RELEASE_BIFROST" release \
+        --tag "$TAG_NAME" --source-sha "$RELEASE_SHA" \
+        --execute --confirm-version "$NEW_VERSION"; then
+        die "Release incomplete: Bifrost/package publication or final asset verification failed. Use the targeted recovery command above; do not rerun the full release."
     fi
 
     info "Waiting for container build workflow..."

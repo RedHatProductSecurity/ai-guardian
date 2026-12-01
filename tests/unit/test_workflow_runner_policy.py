@@ -1,6 +1,7 @@
 """Contract tests for the Ubuntu runner migration policy."""
 
 import hashlib
+import json
 import os
 import shlex
 import shutil
@@ -190,7 +191,7 @@ def test_publish_keeps_middleware_archives_out_of_pypi_packages():
     download = next(
         step
         for step in steps
-        if step.get("uses", "").startswith("actions/download-artifact@")
+        if step.get("name") == "Download OpenShell middleware release assets"
     )
     publish = next(
         step
@@ -209,15 +210,26 @@ def test_publish_keeps_middleware_archives_out_of_pypi_packages():
     assert f"cp dist/*.tar.gz dist/*.whl {asset_dir}/" in checksums["run"]
     assert f"cd {asset_dir}" in checksums["run"]
     release = next(
+        step for step in steps if step.get("name") == "Create GitHub Release"
+    )
+    assert "publish-package" in release["run"]
+    assert f"--directory {asset_dir}" in release["run"]
+    assert '--tag "$GITHUB_REF_NAME" --source-sha "$GITHUB_SHA"' in release["run"]
+    assert release["env"]["GH_TOKEN"] == "${{ github.token }}"
+    restore = next(step for step in steps if step.get("id") == "restore-distributions")
+    saved = next(
         step
         for step in steps
-        if step.get("uses", "").startswith("softprops/action-gh-release@")
+        if step.get("name")
+        == "Preserve original release distributions for failed-job retries"
     )
-    assert release["with"]["files"].splitlines() == [
-        f"{asset_dir}/*.tar.gz",
-        f"{asset_dir}/*.whl",
-        f"{asset_dir}/checksums.txt",
-    ]
+    assert restore["with"]["name"] == saved["with"]["name"]
+    assert restore["with"]["path"] == "dist"
+    assert saved["with"]["path"] == "dist/"
+    build = next(
+        step for step in steps if step.get("name") == "Build distribution packages"
+    )
+    assert build["if"] == "steps.restore-distributions.outcome != 'success'"
 
 
 @pytest.mark.skipif(
@@ -333,3 +345,149 @@ def test_plugin_workspace_resolves_both_zero_modules_from_the_same_pinned_source
             f"{tmp_path / '.bifrost' / module}"
         ) in workspace
     assert str(plugin) in workspace
+
+
+def test_bifrost_release_dispatch_is_correlated_and_serialized():
+    """Only an explicitly correlated tag dispatch may reach publication."""
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
+    triggers = workflow.get("on", workflow.get(True))
+    assert {"pull_request", "push", "workflow_dispatch"} == set(triggers)
+    assert triggers["workflow_dispatch"]["inputs"] == {
+        "source_sha": {
+            "description": "Exact source commit for a release attempt",
+            "required": False,
+            "default": "",
+            "type": "string",
+        },
+        "release_attempt_id": {
+            "description": "Release attempt identifier (empty for validation only)",
+            "required": False,
+            "default": "",
+            "type": "string",
+        },
+    }
+    assert workflow["run-name"] == (
+        "Bifrost Middleware [${{ inputs.release_attempt_id || 'validation' }}]"
+    )
+    assert workflow["concurrency"] == {
+        "group": "${{ github.workflow }}-${{ github.ref }}",
+        "cancel-in-progress": False,
+    }
+    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["env"]["SOURCE_SHA"] == "${{ inputs.source_sha }}"
+    assert workflow["env"]["RELEASE_ATTEMPT_ID"] == "${{ inputs.release_attempt_id }}"
+    assert workflow["env"]["RELEASE_TAG"] == "${{ github.ref_name }}"
+    for job in workflow["jobs"].values():
+        assert job["steps"][0]["with"]["ref"] == "${{ github.sha }}"
+        for step in job["steps"]:
+            assert "${{ inputs." not in step.get("run", "")
+
+
+def test_bifrost_release_validates_source_before_building_and_publishing():
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
+    jobs = workflow["jobs"]
+    validation = next(
+        step
+        for step in jobs["metadata"]["steps"]
+        if step.get("name") == "Validate release source"
+    )
+    assert validation["if"] == "${{ inputs.release_attempt_id != '' }}"
+    assert validation["run"].splitlines() == [
+        'test "$GITHUB_EVENT_NAME" = workflow_dispatch',
+        'python3 scripts/release_bifrost.py validate-source --tag "$RELEASE_TAG" '
+        '--source-sha "$SOURCE_SHA" --attempt-id "$RELEASE_ATTEMPT_ID"',
+    ]
+    assert jobs["build"]["needs"] == "metadata"
+    release = jobs["release"]
+    assert set(release["needs"]) == {"metadata", "build"}
+    assert release["if"] == (
+        "${{ github.event_name == 'workflow_dispatch' && "
+        "inputs.release_attempt_id != '' && startsWith(github.ref, 'refs/tags/v') }}"
+    )
+    assert release["permissions"] == {"contents": "write"}
+    assert release["env"]["GH_TOKEN"] == "${{ github.token }}"
+    steps = release["steps"]
+    assert steps[1]["uses"].startswith("actions/download-artifact@")
+    assert steps[1]["with"]["path"] == "release-assets"
+    assert steps[1]["with"]["merge-multiple"] is True
+    assert steps[2]["run"] == (
+        'python3 scripts/release_bifrost.py publish --tag "$RELEASE_TAG" '
+        '--source-sha "$SOURCE_SHA" --attempt-id "$RELEASE_ATTEMPT_ID" '
+        "--directory release-assets"
+    )
+    assert len(steps) == 3
+    release_text = json.dumps(release)
+    assert "checksums.txt" not in release_text
+    assert "softprops" not in release_text
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        (None, None),
+        (("bifrost", "version"), "0.0.0"),
+        (("bifrost", "revision"), "0" * 40),
+        (("toolchain", "go"), "0.0.0"),
+        (("platforms", 0, "artifact"), "wrong.so"),
+        (("platforms", 0, "os"), "windows"),
+        (("platforms", 0, "libc"), "musl"),
+        (("platforms", 0, "architecture"), "arm64"),
+        (("platforms",), []),
+    ],
+)
+def test_bifrost_metadata_drives_only_the_qualified_native_matrix(
+    tmp_path, field, value
+):
+    """Run the real metadata gate, rejecting drift before producing build inputs."""
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
+    metadata_job = workflow["jobs"]["metadata"]
+    assert metadata_job["outputs"]["matrix"] == (
+        "${{ steps.compatibility.outputs.matrix }}"
+    )
+    assert workflow["jobs"]["build"]["strategy"]["matrix"] == (
+        "${{ fromJSON(needs.metadata.outputs.matrix) }}"
+    )
+    step = next(
+        step for step in metadata_job["steps"] if step.get("id") == "compatibility"
+    )
+    program = step["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    metadata = json.loads(
+        (REPO_ROOT / "go/bifrost-middleware/compatibility.json").read_text()
+    )
+    if field:
+        target = metadata
+        for key in field[:-1]:
+            target = target[key]
+        target[field[-1]] = value
+    (tmp_path / "compatibility.json").write_text(json.dumps(metadata))
+    output = tmp_path / "output"
+    result = subprocess.run(
+        [sys.executable, "-c", program],
+        cwd=tmp_path,
+        env=os.environ | workflow["env"] | {"GITHUB_OUTPUT": str(output)},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if field:
+        assert result.returncode != 0
+        assert not output.exists()
+        return
+    assert result.returncode == 0, result.stderr
+    matrix = json.loads(output.read_text().removeprefix("matrix="))["include"]
+    assert matrix == [
+        {
+            "goarch": "amd64",
+            "artifact": metadata["platforms"][0]["artifact"],
+            "runner": "ubuntu-24.04",
+            "goamd64": "v1",
+            "goarm64": "",
+        },
+        {
+            "goarch": "arm64",
+            "artifact": metadata["platforms"][1]["artifact"],
+            "runner": "ubuntu-24.04-arm",
+            "goamd64": "",
+            "goarm64": "v8.0",
+        },
+    ]

@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proof that a host loaded or invoked AI Guardian.
 
 ### Fixed
+- **Verified stable Bifrost assets (#2936):** Explicitly dispatch the pinned
+  middleware build for the stable tag and commit, correlate and await its exact
+  run, and verify both plugin architectures, source provenance, and the complete
+  package/OpenShell/Bifrost checksum inventory before release success. Preserve
+  existing binaries and provide targeted post-tag recovery without replaying
+  package publication.
 - **OpenShell package mirror reliability:** Add bounded APT retries and connection
   timeouts for package indexes and downloads so transient Ubuntu mirror outages
   are less likely to interrupt Release Readiness. Incomplete index updates and

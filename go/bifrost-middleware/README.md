@@ -79,6 +79,14 @@ installed host.
 
 ## Installation
 
+Find prebuilt `.so` files under **Assets** on the selected stable
+[AI Guardian GitHub release](https://github.com/RedHatProductSecurity/ai-guardian/releases).
+Download the matching `.so.sha256` from the same release. These plugins are
+separate downloads, not installed by the Python package. See
+[Download Release Assets](../../docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md#download-release-assets)
+for both supported Linux filenames, an exact-tag download command, and checksum
+verification guidance. Older releases may not include these assets.
+
 The plugin does not contain the AI Guardian scanners. An AI Guardian daemon
 must be installed and running wherever the plugin can reach it.
 

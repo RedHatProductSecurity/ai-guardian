@@ -53,6 +53,7 @@ versions.json
 .cursor/
 .opencode/
 .agents/
+.kilo/
 skills-lock.json
 
 # Local caches
@@ -63,4 +64,3 @@ coverage.json
 # OpenWolf AI Middleware configuration (local tooling, never tracked)
 .wolf/
 docs/AIGL.md
-.kilo/command/aigl.md
