@@ -253,31 +253,40 @@ def _run_bootstrap_scan(cwd: str, config=None) -> list:
         config, _ = _loaders._load_config_scanner_config()
 
     scanner = ConfigFileScanner(config)
-    cwd_path = _Path(cwd)
+    try:
+        cwd_path = _Path(cwd).expanduser().resolve(strict=True)
+    except (OSError, RuntimeError):
+        return []
+    if not cwd_path.is_dir():
+        return []
     results = []
 
     config_paths = []
     seen_paths = set()
-    for pattern in scanner.DEFAULT_CONFIG_FILES:
-        path_patterns = [pattern]
-        # Path.glob() treats * as one directory level. Add a recursive form so
-        # documented nested instruction files are covered during bootstrap too.
-        if any(char in pattern for char in "*?[") and "/" in pattern:
-            parent, basename = pattern.rsplit("/", 1)
-            if "**" not in parent:
-                path_patterns.append(f"{parent}/**/{basename}")
 
-        for path_pattern in path_patterns:
-            candidates = (
-                cwd_path.glob(path_pattern)
-                if any(char in path_pattern for char in "*?[")
-                else (cwd_path / path_pattern,)
-            )
-            for file_path in candidates:
-                if not file_path.is_file() or file_path in seen_paths:
-                    continue
-                seen_paths.add(file_path)
-                config_paths.append(file_path)
+    def _add_config_path(file_path):
+        try:
+            resolved_path = file_path.resolve(strict=True)
+        except (OSError, RuntimeError):
+            return
+        if (
+            not resolved_path.is_file()
+            or not resolved_path.is_relative_to(cwd_path)
+            or resolved_path in seen_paths
+        ):
+            return
+        seen_paths.add(resolved_path)
+        config_paths.append(resolved_path)
+
+    for pattern in scanner.DEFAULT_CONFIG_FILES:
+        if any(char in pattern for char in "*?["):
+            continue
+        _add_config_path(cwd_path / pattern)
+
+    # Keep this glob literal so path-injection analysis can verify the allowed
+    # instruction layout while still covering nested Copilot files.
+    for file_path in cwd_path.glob(".github/instructions/**/*.instructions.md"):
+        _add_config_path(file_path)
 
     for file_path in config_paths:
         try:
