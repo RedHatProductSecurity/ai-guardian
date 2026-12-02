@@ -253,11 +253,8 @@ def _run_bootstrap_scan(cwd: str, config=None) -> list:
         config, _ = _loaders._load_config_scanner_config()
 
     scanner = ConfigFileScanner(config)
-    try:
-        cwd_path = _Path(cwd).expanduser().resolve(strict=True)
-    except (OSError, RuntimeError):
-        return []
-    if not cwd_path.is_dir():
+    cwd_path = _Path(cwd).expanduser()
+    if not cwd_path.is_absolute() or not cwd_path.is_dir():
         return []
     results = []
 
