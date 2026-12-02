@@ -531,9 +531,31 @@ info "Stable release references synchronized to ${NEW_VERSION}"
 section "Generating docs/notebooklm-export.md"
 
 if $DRY_RUN; then
-    echo "[dry-run] Would generate docs/notebooklm-export.md"
+    echo "[dry-run] Would generate the versioned NotebookLM source-set preamble and docs/notebooklm-export.md"
 else
     {
+        echo "# AI Guardian v${NEW_VERSION} - NotebookLM Release Source Set"
+        echo ""
+        echo "Covered release: AI Guardian v${NEW_VERSION} (tag v${NEW_VERSION})"
+        echo ""
+        echo "This source set is generated from the immutable production release tag."
+        echo "It does not describe a working tree, development snapshot, or next release."
+        echo ""
+        echo "## Managed NotebookLM sources"
+        echo ""
+        echo "The release refresh uploads these tagged files as separate sources:"
+        echo '- `notebooklm-export.md` - combined project documentation'
+        echo '- `LICENSE` - exact tagged license text'
+        if [[ -f NOTICE ]]; then
+            echo '- `NOTICE` - exact tagged notice text'
+        fi
+        echo ""
+        echo "## AI-generated answer disclaimer"
+        echo ""
+        echo "NotebookLM answers are AI-generated and may be inaccurate, incomplete, or out of date."
+        echo "Verify claims against the cited v${NEW_VERSION} release sources and repository."
+        echo "These answers are not a substitute for security review or legal advice."
+        echo ""
         echo "# AI Guardian — Combined Documentation"
         echo ""
         echo "Auto-generated combined export of all project documentation."

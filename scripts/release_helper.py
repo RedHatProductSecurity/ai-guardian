@@ -1270,7 +1270,7 @@ def main():
 
     notebook_parser = subparsers.add_parser(
         "refresh-notebooklm",
-        help="Optionally replace the finalized export for an already published production release",
+        help="Optionally replace the versioned release source set for an already published production release",
     )
     notebook_parser.add_argument("version", help="Exact stable release version X.Y.Z")
     notebook_parser.add_argument(
