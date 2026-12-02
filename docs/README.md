@@ -24,6 +24,7 @@ To generate the static site locally on demand, run `mkdocs build`. The generated
 |----------|-------------|
 | [Configuration Guide](CONFIGURATION.md) | Config file locations, options, precedence, and remote configs |
 | [Headless Ubuntu VM](UBUNTU_VM.md) | Prepared-VM pairing checklist plus detailed fresh-VM provisioning for private HTTPS, Console bootstrap and workstation SSH enrollment |
+| [Fedora Silverblue / Atomic desktop tray](FEDORA_SILVERBLUE_TRAY.md) | Host-side GNOME/Wayland tray installation, image-mode boundaries, and manual qualification checklist |
 | [Configuration Cookbook](COOKBOOK.md) | Practical Q&A pairs for common configuration tasks |
 | [Scanner Installation](SCANNER_INSTALLATION.md) | Install and manage pinned secret scanner engines |
 | [TOML Pattern Engine](TOML_PATTERNS.md) | Built-in Python secret scanner and shared TOML pattern format |

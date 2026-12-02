@@ -163,6 +163,17 @@ class TestInstallScriptModes:
         content = SCRIPT.read_text()
         assert "uv tool install" in content
 
+    def test_uv_gi_probe_is_optional_under_set_e(self):
+        content = SCRIPT.read_text()
+        start = content.index("# --- Step 3a: Make GObject Introspection available")
+        end = content.index("# --- Step 3b:", start)
+        step = content[start:end]
+        assert (
+            'if ! GI_PATH=$("$PYTHON" -c "import gi; print(gi.__path__[0])" '
+            "2>/dev/null); then"
+        ) in step
+        assert '\n        GI_PATH=$("$PYTHON" -c "import gi;' not in step
+
     def test_script_has_has_uv_helper(self):
         content = SCRIPT.read_text()
         assert "has_uv" in content
