@@ -1568,20 +1568,29 @@ class MultiDaemonClient:
         import re
         from ai_guardian.reporting.remote_support import SupportCollectionError
 
+        def request(job_id=None):
+            if target.runtime == "local":
+                from ai_guardian.daemon.client import send_support_request
+
+                return send_support_request(job_id, timeout=REQUEST_TIMEOUT)
+            if job_id is None:
+                return self._rest_request(
+                    target, "POST", "/api/support-bundles", {}, raise_errors=True
+                )
+            return self._rest_request(
+                target, "GET", f"/api/support-bundles/{job_id}", raise_errors=True
+            )
+
         deadline = time.monotonic() + 110
         try:
-            result = self._rest_request(
-                target, "POST", "/api/support-bundles", {}, raise_errors=True
-            )
+            result = request()
             job_id = result.get("job_id") if isinstance(result, dict) else None
             if not isinstance(job_id, str) or not re.fullmatch(r"[a-f0-9]{32}", job_id):
                 raise SupportCollectionError(
                     "The daemon could not start support collection; it may be busy. Nothing was sent."
                 )
             while time.monotonic() < deadline:
-                result = self._rest_request(
-                    target, "GET", f"/api/support-bundles/{job_id}", raise_errors=True
-                )
+                result = request(job_id)
                 if not isinstance(result, dict) or result.get("job_id") != job_id:
                     raise SupportCollectionError(
                         "The daemon returned an invalid or expired support job. Nothing was sent."
@@ -1610,9 +1619,16 @@ class MultiDaemonClient:
                 message = "The selected daemon could not provide support diagnostics. Nothing was sent."
             raise SupportCollectionError(message) from None
         except DaemonConnectionError:
-            raise SupportCollectionError(
-                "The selected daemon is offline, timed out or failed transport verification. Nothing was sent."
-            ) from None
+            message = (
+                "The selected daemon's support endpoint is unavailable, timed out or "
+                "failed transport verification. Nothing was sent."
+            )
+            if target.runtime == "local":
+                message = (
+                    "The local daemon IPC socket is unavailable or returned an invalid "
+                    "response. Nothing was sent."
+                )
+            raise SupportCollectionError(message) from None
         raise SupportCollectionError(
             "Support collection timed out on the selected daemon. Nothing was sent."
         )

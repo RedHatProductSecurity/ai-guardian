@@ -28,6 +28,7 @@ from ai_guardian.daemon.client import (
     send_resume_session,
     send_shutdown,
     send_status_request,
+    send_support_request,
     start_daemon_background,
     wait_for_process_death,
 )
@@ -81,6 +82,107 @@ class TestIsDaemonRunning:
             assert is_daemon_running()
 
         sock.close.assert_called_once()
+
+
+@pytest.mark.parametrize("job_id", [None, "a" * 32])
+def test_support_request_uses_only_local_ipc(monkeypatch, job_id):
+    from ai_guardian.daemon.protocol import make_support_request
+
+    monkeypatch.setenv("AI_GUARDIAN_DAEMON_URL", "https://remote.invalid")
+    sock = mock.Mock()
+    data = {"job_id": "a" * 32, "status": "preparing"}
+    with (
+        mock.patch("ai_guardian.daemon.client._connect", return_value=sock),
+        mock.patch(
+            "ai_guardian.daemon.client.decode_message", return_value=make_response(data)
+        ),
+        mock.patch("ai_guardian.daemon.client._send_remote") as remote,
+    ):
+        assert send_support_request(job_id) == data
+
+    sock.sendall.assert_called_once_with(encode_message(make_support_request(job_id)))
+    sock.close.assert_called_once()
+    remote.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "response", [None, [], {"type": "pong"}, make_response(None), make_response([])]
+)
+def test_support_request_rejects_malformed_ipc_responses(response):
+    from ai_guardian.daemon.rest_transport import DaemonConnectionError
+
+    sock = mock.Mock()
+    with (
+        mock.patch("ai_guardian.daemon.client._connect", return_value=sock),
+        mock.patch("ai_guardian.daemon.client.decode_message", return_value=response),
+    ):
+        with pytest.raises(DaemonConnectionError, match="IPC unavailable or invalid"):
+            send_support_request()
+    sock.close.assert_called_once()
+
+
+def test_support_request_reports_older_daemon_without_echoing_error():
+    from ai_guardian.reporting.remote_support import SupportCollectionError
+
+    sock = mock.Mock()
+    with (
+        mock.patch("ai_guardian.daemon.client._connect", return_value=sock),
+        mock.patch(
+            "ai_guardian.daemon.client.decode_message",
+            return_value=make_response({"error": "private legacy response"}),
+        ),
+    ):
+        with pytest.raises(
+            SupportCollectionError, match="Restart or upgrade"
+        ) as caught:
+            send_support_request()
+    assert "private" not in str(caught.value)
+    sock.close.assert_called_once()
+
+
+def test_support_request_reports_ipc_authentication_failure():
+    from ai_guardian.reporting.remote_support import SupportCollectionError
+
+    sock = mock.Mock()
+    with (
+        mock.patch("ai_guardian.daemon.client._connect", return_value=sock),
+        mock.patch(
+            "ai_guardian.daemon.client.decode_message",
+            return_value=make_response(
+                {"status": "error", "error_code": "unauthorized"}
+            ),
+        ),
+    ):
+        with pytest.raises(SupportCollectionError, match="Authentication failed"):
+            send_support_request()
+    sock.close.assert_called_once()
+
+
+def test_support_request_never_falls_back_when_ipc_is_absent():
+    from ai_guardian.daemon.rest_transport import DaemonConnectionError
+
+    with (
+        mock.patch("ai_guardian.daemon.client._connect", return_value=None),
+        mock.patch("ai_guardian.daemon.client._send_remote") as remote,
+    ):
+        with pytest.raises(DaemonConnectionError):
+            send_support_request()
+    remote.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", [OSError("private detail"), ValueError("oversize")])
+def test_support_request_closes_socket_on_failed_decode(failure):
+    from ai_guardian.daemon.rest_transport import DaemonConnectionError
+
+    sock = mock.Mock()
+    with (
+        mock.patch("ai_guardian.daemon.client._connect", return_value=sock),
+        mock.patch("ai_guardian.daemon.client.decode_message", side_effect=failure),
+    ):
+        with pytest.raises(DaemonConnectionError) as caught:
+            send_support_request()
+    assert "private" not in str(caught.value)
+    sock.close.assert_called_once()
 
 
 @_skip_no_unix_socket

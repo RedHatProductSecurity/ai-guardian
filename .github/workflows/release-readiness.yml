@@ -628,9 +628,9 @@ jobs:
           python -m ai_guardian tray-target-select --help | grep -- '--screen-bounds'
           python -m pytest tests/unit/test_monitor_placement.py tests/unit/test_modal.py tests/unit/test_modal_channel.py tests/unit/test_modal_forms.py tests/unit/test_working_dir.py tests/unit/test_tray_target_selector.py tests/unit/test_tray_pause.py tests/unit/test_pause_controls_ui.py tests/ux/test_user_experience_contract_monitor_placement.py tests/ux/test_user_experience_contract_modals.py tests/ux/test_user_experience_contract_tray_pause.py -q
 
-      - name: Verify authenticated per-daemon support collection and desktop consent
+      - name: Verify local IPC and authenticated remote support collection and desktop consent
         run: |
-          python -m pytest tests/unit/test_daemon_support.py tests/unit/test_remote_support.py tests/unit/test_tray_support.py tests/ux/test_user_experience_contract_support.py -q
+          python -m pytest tests/unit/test_daemon_support.py tests/unit/test_daemon_client.py tests/unit/test_daemon_protocol.py tests/unit/test_remote_support.py tests/unit/test_tray_support.py tests/ux/test_user_experience_contract_support.py -q
 
       - name: Verify release announcement CLI and mocked publication contracts
         run: |

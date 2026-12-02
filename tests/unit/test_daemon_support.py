@@ -21,6 +21,116 @@ from ai_guardian.daemon import support as source_support
 from tests.fixtures.support_remote import diagnostics
 
 
+@pytest.mark.parametrize(
+    "kind,data",
+    [
+        ("support_start", {"path": "/private"}),
+        ("support_start", {"destination": "elsewhere"}),
+        ("support_start", []),
+        ("support_get", {"job_id": 7}),
+        ("support_get", {"job_id": "a" * 32, "command": "anything"}),
+        ("support_get", {}),
+    ],
+)
+def test_ipc_support_accepts_no_collection_authority(monkeypatch, kind, data):
+    from ai_guardian.daemon import server as server_module
+    from ai_guardian.daemon.protocol import encode_message, make_response
+
+    server = server_module.DaemonServer.__new__(server_module.DaemonServer)
+    server._use_tcp = False
+    server._ipc_support_token = None
+    server._support_jobs = Mock()
+    sock = Mock()
+    monkeypatch.setattr(
+        server_module, "decode_message", Mock(return_value={"type": kind, "data": data})
+    )
+
+    server._handle_client(sock)
+
+    sock.sendall.assert_called_once_with(
+        encode_message(
+            make_response({"status": "error", "error_code": "invalid_request"})
+        )
+    )
+    server._support_jobs.start.assert_not_called()
+    server._support_jobs.get.assert_not_called()
+    sock.close.assert_called_once()
+
+
+@pytest.mark.parametrize("kind", ["support_start", "support_get"])
+@pytest.mark.parametrize("token", [None, "wrong-token", "non-ascii-\u00e9"])
+def test_tcp_ipc_support_denies_unauthorized_collection(monkeypatch, kind, token):
+    from ai_guardian.daemon import server as server_module
+    from ai_guardian.daemon.protocol import encode_message, make_response
+
+    server = server_module.DaemonServer.__new__(server_module.DaemonServer)
+    server._use_tcp = True
+    server._ipc_support_token = "synthetic-ipc-auth"
+    server._support_jobs = Mock()
+    sock = Mock()
+    monkeypatch.setattr(
+        server_module,
+        "decode_message",
+        Mock(
+            return_value={
+                "type": kind,
+                "auth_token": token,
+                "data": {} if kind == "support_start" else {"job_id": "a" * 32},
+            }
+        ),
+    )
+
+    server._handle_client(sock)
+
+    sock.sendall.assert_called_once_with(
+        encode_message(make_response({"status": "error", "error_code": "unauthorized"}))
+    )
+    server._support_jobs.start.assert_not_called()
+    server._support_jobs.get.assert_not_called()
+
+
+def test_tcp_ipc_collects_support_with_rest_unavailable(monkeypatch, tmp_path):
+    import socket
+    import threading
+    from ai_guardian.daemon.server import DaemonServer
+    from ai_guardian.daemon.rest_transport import TLS_CONFIG_ERROR
+
+    monkeypatch.setenv("AI_GUARDIAN_STATE_DIR", str(tmp_path))
+    server = DaemonServer(use_tcp=True, enable_rest_api=False)
+    server._rest_error = TLS_CONFIG_ERROR
+
+    def collect(job_id):
+        with server._support_jobs._lock:
+            server._support_jobs._jobs[job_id].update(
+                status="ready", diagnostics=diagnostics()
+            )
+
+    monkeypatch.setattr(server._support_jobs, "_collect", collect)
+    thread = threading.Thread(target=server.start, daemon=True)
+    thread.start()
+    try:
+        assert server._ready_event.wait(5)
+        assert server._rest_port == 0
+        monkeypatch.setattr(
+            "ai_guardian.daemon.client._connect",
+            lambda timeout: socket.create_connection(
+                ("127.0.0.1", server._tcp_port), timeout
+            ),
+        )
+        rest = Mock(side_effect=AssertionError("No local REST requests"))
+        client = MultiDaemonClient()
+        monkeypatch.setattr(client, "_rest_request", rest)
+
+        assert (
+            client.export_support(DaemonTarget("Local daemon", "local"))
+            == diagnostics()
+        )
+        rest.assert_not_called()
+    finally:
+        server.stop()
+        thread.join(timeout=3)
+
+
 def request(port, path, *, token=None, body=None):
     req = Request(
         f"http://127.0.0.1:{port}{path}",
@@ -30,6 +140,29 @@ def request(port, path, *, token=None, body=None):
         req.add_header("Authorization", f"Bearer {token}")
     with urlopen(req, timeout=5) as response:
         return json.load(response)
+
+
+def test_rest_and_ipc_share_daemon_owned_collection_limits(monkeypatch):
+    jobs = SupportJobs(Mock(), "Source")
+    monkeypatch.setattr(jobs, "_collect", Mock())
+    api = DaemonRestAPI(Mock(), port=0, auth_token="synthetic-auth", support_jobs=jobs)
+    port = api.start()
+    try:
+        assert api._server.support_jobs is jobs
+        job = jobs.start()  # IPC starts collection using the same manager.
+        assert request(
+            port, "/api/support-bundles", token="synthetic-auth", body={}
+        ) == {"status": "error", "error_code": "busy"}
+        assert (
+            request(
+                port, "/api/support-bundles/" + job["job_id"], token="synthetic-auth"
+            )["job_id"]
+            == job["job_id"]
+        )
+    finally:
+        api.stop()
+    assert not jobs._closed  # REST shutdown must not disable live IPC collection.
+    jobs.close()
 
 
 @pytest.mark.parametrize("configured", [None, "synthetic-auth"])
@@ -159,7 +292,6 @@ def test_source_failures_never_return_raw_errors(monkeypatch, failure):
 @pytest.mark.parametrize(
     "runtime,runtime_type",
     [
-        ("local", None),
         ("container", None),
         ("kubernetes", None),
         ("manual", None),
@@ -219,6 +351,79 @@ def test_offline_and_malformed_initial_jobs_fail_closed(monkeypatch, failure):
         client.export_support(DaemonTarget("Source", "ssh"))
     assert "private transport data" not in str(caught.value)
     assert "Nothing was sent" in str(caught.value)
+
+
+@pytest.mark.parametrize("rest_status", ["unavailable", "disabled", "available", None])
+def test_local_support_uses_ipc_independent_of_rest_readiness(monkeypatch, rest_status):
+    from ai_guardian.daemon.rest_transport import TLS_CONFIG_ERROR
+    from ai_guardian.reporting import support_bundle as bundles
+
+    client = MultiDaemonClient()
+    target = DaemonTarget(
+        "Local daemon",
+        "local",
+        status="running",
+        stats={"rest_status": rest_status, "rest_error": TLS_CONFIG_ERROR},
+    )
+    request = Mock(side_effect=AssertionError("Local support must not use REST"))
+    monkeypatch.setattr(client, "_rest_request", request)
+    ipc = Mock(
+        side_effect=[
+            {"status": "preparing", "job_id": "a" * 32},
+            {"status": "ready", "job_id": "a" * 32, "diagnostics": diagnostics()},
+        ]
+    )
+    monkeypatch.setattr("ai_guardian.daemon.client.send_support_request", ipc)
+    collector = Mock(side_effect=AssertionError("No substituted diagnostics"))
+    monkeypatch.setattr(bundles, "prepare_bundle", collector)
+
+    assert client.export_support(target) == diagnostics()
+    assert target.status == "running"
+    assert ipc.call_args_list[0].args == (None,)
+    assert ipc.call_args_list[1].args == ("a" * 32,)
+    assert all(call.kwargs == {"timeout": 5.0} for call in ipc.call_args_list)
+    request.assert_not_called()
+    collector.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "failure", [None, {}, DaemonConnectionError("private transport detail")]
+)
+def test_local_ipc_failure_never_uses_rest_or_echoes_details(monkeypatch, failure):
+    client = MultiDaemonClient()
+    rest = Mock(side_effect=AssertionError("No REST fallback"))
+    monkeypatch.setattr(client, "_rest_request", rest)
+    ipc = (
+        Mock(side_effect=failure)
+        if isinstance(failure, Exception)
+        else Mock(return_value=failure)
+    )
+    monkeypatch.setattr("ai_guardian.daemon.client.send_support_request", ipc)
+
+    with pytest.raises(SupportCollectionError) as caught:
+        client.export_support(DaemonTarget("Source", "local"))
+
+    assert "private" not in str(caught.value)
+    assert "TLS configuration is invalid" not in str(caught.value)
+    assert "Nothing was sent" in str(caught.value)
+    rest.assert_not_called()
+
+
+@pytest.mark.parametrize("runtime", ["container", "kubernetes", "manual", "ssh"])
+def test_remote_connection_failure_never_uses_local_ipc_status(monkeypatch, runtime):
+    client = MultiDaemonClient()
+    monkeypatch.setattr(
+        client,
+        "_rest_request",
+        Mock(side_effect=DaemonConnectionError("private transport")),
+    )
+    local_status = Mock(side_effect=AssertionError("Wrong source"))
+    monkeypatch.setattr("ai_guardian.daemon.client.send_support_request", local_status)
+
+    with pytest.raises(SupportCollectionError, match="support endpoint is unavailable"):
+        client.export_support(DaemonTarget("Source", runtime))
+
+    local_status.assert_not_called()
 
 
 def test_ssh_preserves_http_status_and_uses_enrolled_tunnel():

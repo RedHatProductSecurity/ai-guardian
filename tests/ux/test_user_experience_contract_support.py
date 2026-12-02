@@ -1322,6 +1322,60 @@ def test_tray_preparation_cancel_stops_before_review_or_send(support, monkeypatc
     assert bundle_id not in bundles._active_bundles
 
 
+def test_local_daemon_support_opens_review_without_rest(support, monkeypatch):
+    """USER EXPERIENCE: Local IPC collects diagnostics even when REST TLS failed."""
+    from ai_guardian.daemon.discovery import DaemonTarget
+    from ai_guardian.daemon.multi_client import MultiDaemonClient
+    from ai_guardian.daemon.rest_transport import TLS_CONFIG_ERROR
+    from ai_guardian.tray import support as tray_support
+
+    target = DaemonTarget(
+        "Local daemon",
+        "local",
+        status="running",
+        stats={"rest_status": "unavailable", "rest_error": TLS_CONFIG_ERROR},
+    )
+    client = MultiDaemonClient()
+    rest = Mock(side_effect=AssertionError("No REST for local collection"))
+    monkeypatch.setattr(client, "_rest_request", rest)
+    ipc = Mock(
+        side_effect=[
+            {"status": "preparing", "job_id": "a" * 32},
+            {"status": "ready", "job_id": "a" * 32, "diagnostics": diagnostics()},
+        ]
+    )
+    monkeypatch.setattr("ai_guardian.daemon.client.send_support_request", ipc)
+    monkeypatch.setattr(bundles, "_active_bundles", {})
+    monkeypatch.setattr(bundles, "_get_support_config", lambda: {})
+    progress = Mock()
+    progress.is_cancelled.return_value = False
+    monkeypatch.setattr(
+        tray_support, "_start_preparation_progress", lambda *args: progress
+    )
+    modal = Mock(return_value=None)  # User can cancel the real review stage.
+    monkeypatch.setattr(gh, "review_dialog", modal)
+    notice = Mock()
+    monkeypatch.setattr(tray_support, "show_notification", notice)
+    sender = Mock(side_effect=AssertionError("No send after collection failure"))
+    monkeypatch.setattr(bundles, "send_bundle", sender)
+
+    result = tray_support.run_support_flow(target=target, client=client)
+
+    assert result["error_code"] == "cancelled"
+    progress.close.assert_called_once()
+    modal.assert_called_once()
+    request = modal.call_args.args[0]
+    assert request["mode"] == "bundle"
+    assert request["source"] == "Local daemon (local)"
+    assert request["local_only"] is True
+    assert len(ipc.call_args_list) == 2
+    rest.assert_not_called()
+    notice.assert_not_called()
+    sender.assert_not_called()
+    for bundle_id in list(bundles._active_bundles):
+        bundles._cleanup_bundle(bundle_id)
+
+
 def test_tray_local_export_remains_available_to_subsequent_terminal_send(
     support, monkeypatch, tmp_path, capsys
 ):
