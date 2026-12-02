@@ -69,9 +69,97 @@ jobs:
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
           echo "Valid immutable main revision: $SOURCE_SHA"
 
+  preflight:
+    name: Skip verified scheduled RC
+    needs: resolve-source
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+      reuse: ${{ steps.check.outputs.reuse }}
+    env:
+      SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+      BUILD_DATE: ${{ needs.resolve-source.outputs.build_date }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Load verifier from the executing workflow revision
+        if: github.event_name == 'schedule'
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/nightly_rc.py?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/nightly_rc.py"
+      - name: Read selected source metadata without executing it
+        if: github.event_name == 'schedule'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/pyproject.toml?ref=$SOURCE_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/pyproject.toml"
+      - name: Verify whether the scheduled SHA already has a complete RC
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "schedule" ]]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Nightly RC preflight"
+              echo
+              echo "Manual dispatch keeps Release Readiness enabled for recovery."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          BASE_VERSION=$(python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "pyproject.toml"
+          print(re.search(r'version = "([^"]+)"', path.read_text()).group(1))
+          PY
+          )
+          PREFLIGHT_OUTPUT="$RUNNER_TEMP/nightly-preflight-output"
+          GITHUB_OUTPUT="$PREFLIGHT_OUTPUT" python "$RUNNER_TEMP/nightly_rc.py" check \
+            --base-version "$BASE_VERSION" --source-sha "$SOURCE_SHA" --build-date "$BUILD_DATE"
+          cat "$PREFLIGHT_OUTPUT" >> "$GITHUB_OUTPUT"
+          REUSE=$(sed -n 's/^reuse=//p' "$PREFLIGHT_OUTPUT")
+          RC_TAG=$(sed -n 's/^rc_tag=//p' "$PREFLIGHT_OUTPUT")
+          if [[ "$REUSE" == "true" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Nightly RC skipped: verified existing candidate"
+              echo
+              echo "- Selected main SHA: $SOURCE_SHA"
+              echo "- Existing RC: $RC_TAG"
+              echo "- No new main commit needs release processing."
+              echo "- Release Readiness and candidate artifact builds were not started."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Nightly RC preflight"
+              echo
+              echo "No verified immutable RC exists for $SOURCE_SHA; continuing with Release Readiness."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Summarize preflight failure
+        if: failure()
+        run: |
+          {
+            echo "### Nightly RC preflight failed"
+            echo
+            echo "No skip decision was made. Investigate the verification error and retry the same source SHA."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   readiness:
     name: Release Readiness
-    needs: resolve-source
+    needs: [resolve-source, preflight]
+    if: needs.preflight.outputs.skip != 'true'
     uses: ./.github/workflows/release-readiness.yml
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_sha }}
@@ -80,7 +168,7 @@ jobs:
 
   prepare:
     name: Verify existing immutable RC before building
-    needs: resolve-source
+    needs: [resolve-source, preflight, readiness]
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -252,8 +340,11 @@ jobs:
 
   report-failure:
     name: Report nightly readiness failure
-    needs: [resolve-source, readiness]
-    if: ${{ always() && needs.resolve-source.result == 'success' && needs.readiness.result != 'success' }}
+    needs: [resolve-source, preflight, readiness]
+    if: >-
+      ${{ always() && needs.resolve-source.result == 'success' &&
+      needs.preflight.result == 'success' && needs.preflight.outputs.skip != 'true' &&
+      needs.readiness.result != 'success' }}
     runs-on: ubuntu-26.04
     steps:
       - name: Create or update deduplicated failure issue

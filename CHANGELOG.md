@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Scheduled release no-op preflights (#2949):** Resolve immutable `main`
+  revisions before nightly RC and Early Bird qualification, skip only after
+  verified existing RC/PyPI provenance, and retain fail-closed/manual recovery
+  paths for partial, failed, or uncertain state. Keep daily scanner-health
+  integration tests independent.
 - **Fedora Silverblue / Atomic desktop tray guide (#2939):** Document the
   host-side GNOME/Wayland installation route, same-interpreter GI/AppIndicator
   checks, image-mode and Toolbox/Distrobox boundaries, deployment-update checks,

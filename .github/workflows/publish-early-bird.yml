@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full commit SHA on main to qualify; blank selects the original main trigger revision
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: early-bird-pypi
@@ -24,22 +30,122 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha || github.sha }}
+          fetch-depth: 0
       - name: Verify selected source
         id: source
         env:
-          SOURCE_SHA: ${{ github.sha }}
+          REQUESTED_SHA: ${{ inputs.source_sha || '' }}
+          TRIGGER_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "SOURCE_SHA must be a full lowercase 40-character commit SHA" >&2
+          if [[ -z "$REQUESTED_SHA" && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "A blank source_sha requires the main workflow ref" >&2
             exit 1
           fi
+          git fetch --no-tags origin main
+          MAIN_SHA=$(git rev-parse origin/main)
+          SOURCE_SHA="${REQUESTED_SHA:-$TRIGGER_SHA}"
+          if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "source_sha must be a full lowercase 40-character commit SHA" >&2
+            exit 1
+          fi
+          git cat-file -e "${SOURCE_SHA}^{commit}"
+          git merge-base --is-ancestor "$SOURCE_SHA" "$MAIN_SHA"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
-  qualify-tests:
+  preflight:
+    name: Skip verified scheduled Early Bird
     needs: resolve-source
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+      published: ${{ steps.check.outputs.published }}
+    env:
+      SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Load verifier from the executing workflow revision
+        if: github.event_name == 'schedule'
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/early_bird.py?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/early_bird.py"
+      - name: Read selected source metadata without executing it
+        if: github.event_name == 'schedule'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/pyproject.toml?ref=$SOURCE_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/pyproject.toml"
+      - name: Verify whether the scheduled SHA is already on PyPI
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "schedule" ]]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Early Bird preflight"
+              echo
+              echo "Manual dispatch keeps qualification and publication gates enabled for recovery."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          BASE=$(python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "pyproject.toml"
+          version = re.search(r'(?m)^version\s*=\s*"([^"]+)"$', path.read_text()).group(1)
+          print(re.fullmatch(r"(\d+\.\d+\.\d+)(?:-dev|\.dev\d+)", version).group(1))
+          PY
+          )
+          python -m pip install --quiet packaging
+          PREFLIGHT_OUTPUT="$RUNNER_TEMP/early-bird-preflight-output"
+          GITHUB_OUTPUT="$PREFLIGHT_OUTPUT" python "$RUNNER_TEMP/early_bird.py" check \
+            --base "$BASE" --source-sha "$SOURCE_SHA"
+          cat "$PREFLIGHT_OUTPUT" >> "$GITHUB_OUTPUT"
+          PUBLISHED=$(sed -n 's/^published=//p' "$PREFLIGHT_OUTPUT")
+          if [[ "$PUBLISHED" == "true" ]]; then
+            VERSION=$(sed -n 's/^published_version=//p' "$PREFLIGHT_OUTPUT")
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Early Bird skipped: verified existing publication"
+              echo
+              echo "- Selected main SHA: $SOURCE_SHA"
+              echo "- Published version: $VERSION"
+              echo "- No new main commit needs Early Bird processing."
+              echo "- Qualification and publication jobs were not started."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Early Bird preflight"
+              echo
+              echo "No verified PyPI publication exists for $SOURCE_SHA; continuing with qualification."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Summarize preflight failure
+        if: failure()
+        run: |
+          {
+            echo "### Early Bird preflight failed"
+            echo
+            echo "No skip decision was made. Investigate the PyPI verification error and retry the same source SHA."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  qualify-tests:
+    needs: [resolve-source, preflight]
+    if: needs.preflight.outputs.skip != 'true'
     uses: ./.github/workflows/test.yml
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_sha }}
@@ -47,7 +153,8 @@ jobs:
       contents: read
 
   qualify-lint:
-    needs: resolve-source
+    needs: [resolve-source, preflight]
+    if: needs.preflight.outputs.skip != 'true'
     uses: ./.github/workflows/lint.yml
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_sha }}
@@ -55,7 +162,8 @@ jobs:
       contents: read
 
   qualify-smoke:
-    needs: resolve-source
+    needs: [resolve-source, preflight]
+    if: needs.preflight.outputs.skip != 'true'
     uses: ./.github/workflows/smoke-tests.yml
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_sha }}
@@ -63,7 +171,8 @@ jobs:
       contents: read
 
   qualify-scenarios:
-    needs: resolve-source
+    needs: [resolve-source, preflight]
+    if: needs.preflight.outputs.skip != 'true'
     uses: ./.github/workflows/scenario-tests.yml
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_sha }}
@@ -72,8 +181,10 @@ jobs:
 
   publish:
     name: Publish Early Bird package
-    needs: [resolve-source, qualify-tests, qualify-lint, qualify-smoke, qualify-scenarios]
-    if: github.ref == 'refs/heads/main' && vars.EARLY_BIRD_PAUSED != 'true'
+    needs: [resolve-source, preflight, qualify-tests, qualify-lint, qualify-smoke, qualify-scenarios]
+    if: >-
+      github.ref == 'refs/heads/main' && vars.EARLY_BIRD_PAUSED != 'true' &&
+      needs.preflight.outputs.skip != 'true'
     runs-on: ubuntu-26.04
     environment: early-bird-pypi
     env:
@@ -94,44 +205,16 @@ jobs:
         id: version
         run: |
           python -m pip install --quiet packaging
-          python - <<'PY'
-          import io, json, os, re, urllib.request, zipfile
+          BASE=$(python - <<'PY'
+          import re
           from pathlib import Path
-          from scripts.early_bird import development_base, next_dev_version
+          from scripts.early_bird import development_base
           project = Path("pyproject.toml").read_text(encoding="utf-8")
           current = re.search(r'(?m)^version\s*=\s*"([^"]+)"$', project).group(1)
-          base = development_base(current)
-          payload = json.load(urllib.request.urlopen("https://pypi.org/pypi/ai-guardian/json", timeout=30))
-          versions = list(payload.get("releases", {}))
-          for published in versions:
-              if not published.startswith(base + ".dev"):
-                  continue
-              for file in payload["releases"].get(published, []):
-                  if not file.get("filename", "").endswith(".whl"):
-                      continue
-                  archive = urllib.request.urlopen(file["url"], timeout=30).read()
-                  with zipfile.ZipFile(io.BytesIO(archive)) as wheel:
-                      try:
-                          provenance = wheel.read("ai_guardian/EARLY_BIRD_PROVENANCE").decode()
-                      except KeyError:
-                          continue
-                  if f"source_sha={os.environ['SOURCE_SHA']}" in provenance:
-                      raise SystemExit("This main SHA was already published to Early Bird")
-          candidate = next_dev_version(base, versions)
-          if candidate in versions:
-              raise SystemExit(f"Refusing already-published version {candidate}")
-          dates = [
-              file.get("upload_time_iso_8601", "")
-              for version in versions
-              for file in payload["releases"].get(version, [])
-              if version.startswith(base + ".dev")
-              and file.get("upload_time_iso_8601", "").startswith(__import__('datetime').date.today().isoformat())
-          ]
-          if dates:
-              raise SystemExit("An Early Bird build was already published today")
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"base={base}\nversion={candidate}\n")
+          print(development_base(current))
           PY
+          )
+          python scripts/early_bird.py resolve --base "$BASE" --source-sha "$SOURCE_SHA"
 
       - name: Build in an isolated tree
         env:
