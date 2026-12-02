@@ -7,6 +7,7 @@ import uuid
 from copy import copy, deepcopy
 from functools import partial
 from pathlib import Path
+from typing import Any, Callable
 
 from ai_guardian.reporting import github_support as github
 from ai_guardian.reporting import support_bundle as bundles
@@ -15,6 +16,10 @@ from ai_guardian.ui.monitor import monitor_origin
 
 logger = logging.getLogger(__name__)
 _review_lock = threading.Lock()
+
+
+class _SupportCancelled(Exception):
+    """Stop support preparation after the user cancels its progress window."""
 
 
 def _result_message(result: dict, info: dict) -> str:
@@ -128,6 +133,7 @@ def _start_preparation_progress(message: str, screen_bounds=None):
             "Preparing diagnostics",
             message,
             screen_bounds=screen_bounds,
+            cancelable=True,
         )
     except Exception:
         logger.warning("Support preparation progress could not be opened")
@@ -143,6 +149,53 @@ def _close_preparation_progress(progress) -> None:
             progress.close()
         except Exception:
             logger.debug("Support preparation progress could not close", exc_info=True)
+
+
+def _progress_cancelled(progress) -> bool:
+    checker = getattr(progress, "is_cancelled", None)
+    if not callable(checker):
+        return False
+    try:
+        return checker() is True
+    except Exception:
+        return False
+
+
+def _run_cancellable_preparation(work: Callable[[], Any], progress) -> Any:
+    """Run collection off the tray worker so Cancel can stop the review flow."""
+    if progress is None:
+        return work()
+
+    completed = threading.Event()
+    outcome: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            outcome["value"] = work()
+        except Exception as exc:
+            outcome["error"] = exc
+        finally:
+            value = outcome.get("value")
+            if _progress_cancelled(progress) and isinstance(value, dict):
+                bundle_id = value.get("bundle_id")
+                if bundle_id:
+                    try:
+                        bundles._cleanup_bundle(bundle_id)
+                    except Exception:
+                        logger.warning(
+                            "Cancelled support bundle cleanup failed", exc_info=True
+                        )
+            completed.set()
+
+    threading.Thread(target=run, daemon=True, name="support-preparation").start()
+    while not completed.wait(0.1):
+        if _progress_cancelled(progress):
+            raise _SupportCancelled
+    if _progress_cancelled(progress):
+        raise _SupportCancelled
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("value")
 
 
 def run_support_flow(
@@ -181,11 +234,12 @@ def _run_support_flow(
             )
             if progress is not None:
                 progress.update_status("Collecting local diagnostics...")
-            prepared = (
-                bundles.prepare_bundle()
+            prepare = (
+                bundles.prepare_bundle
                 if destination is None
-                else bundles.prepare_bundle(export_destination=destination)
+                else lambda: bundles.prepare_bundle(export_destination=destination)
             )
+            prepared = _run_cancellable_preparation(prepare, progress)
         else:
             source = source_label(target.name, target.runtime_type or target.runtime)
             info = {"source": source}
@@ -199,10 +253,14 @@ def _run_support_flow(
                 raise SupportCollectionError(
                     "The selected daemon connection is unavailable. Nothing was sent."
                 )
-            payload = client.export_support(target)
+            payload = _run_cancellable_preparation(
+                lambda: client.export_support(target), progress
+            )
             if progress is not None:
                 progress.update_status("Finalizing sanitized diagnostics...")
-            prepared = import_diagnostics(payload, source)
+            prepared = _run_cancellable_preparation(
+                lambda: import_diagnostics(payload, source), progress
+            )
         _close_preparation_progress(progress)
         progress = None
         bundle_id = prepared["bundle_id"]
@@ -221,6 +279,13 @@ def _run_support_flow(
         started_send = True
         result = bundles.send_bundle(bundle_id)
         info = bundles._active_bundles.get(bundle_id, info)
+    except _SupportCancelled:
+        result = {
+            "status": "cancelled",
+            "error_code": "cancelled",
+            "delivery_status": "not_sent",
+            "message": bundles.CANCELLED_MESSAGE,
+        }
     except SupportCollectionError as exc:
         result = {
             "status": "error",

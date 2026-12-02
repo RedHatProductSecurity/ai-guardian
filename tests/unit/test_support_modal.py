@@ -212,6 +212,28 @@ def test_tray_cancel_never_calls_sender_or_changes_files(bundle, monkeypatch):
     assert (root / "leave-out.txt").exists()
 
 
+def test_preparation_cancel_stops_before_review_or_send(bundle, monkeypatch):
+    bundle_id, root, info = bundle
+    progress = Mock()
+    progress.is_cancelled.return_value = True
+    monkeypatch.setattr(
+        tray_support, "_start_preparation_progress", lambda *args: progress
+    )
+    review = Mock()
+    sender = Mock()
+    monkeypatch.setattr(gh, "review_dialog", review)
+    monkeypatch.setattr(bundles, "send_bundle", sender)
+
+    result = tray_support.run_support_flow()
+
+    assert result["error_code"] == "cancelled"
+    review.assert_not_called()
+    sender.assert_not_called()
+    assert bundle_id not in bundles._active_bundles
+    assert (root / "keep.txt").exists()
+    assert (root / "leave-out.txt").exists()
+
+
 def test_result_dialog_failure_never_claims_successful_export_was_unsent(
     bundle, monkeypatch
 ):

@@ -3041,6 +3041,22 @@ class TestSandboxDialogFallback:
         ]
         process.stdin.close.assert_called_once_with()
 
+    def test_progress_cancel_event_is_exposed_to_worker(self):
+        import json
+
+        from ai_guardian.tray.sandbox_dialog import SandboxProgress
+
+        process = SimpleNamespace(
+            stdout=None,
+            stdin=mock.MagicMock(),
+            wait=mock.MagicMock(),
+        )
+        progress = SandboxProgress(process)
+
+        assert progress.is_cancelled() is False
+        progress._read_ready_signal(io.StringIO(json.dumps({"type": "cancel"})))
+        assert progress.is_cancelled() is True
+
     def test_progress_connect_event_runs_registered_action_once_after_success(self):
         import json
 
@@ -3232,7 +3248,7 @@ class TestSandboxDialogFallback:
             ),
             mock.patch("ai_guardian.tray.sandbox_dialog.threading.Thread"),
         ):
-            _show_tkinter_progress("Creating sandbox", "Running")
+            _show_tkinter_progress("Creating sandbox", "Running", cancelable=True)
 
         root.destroy.assert_not_called()
         root.withdraw.assert_called_once_with()
@@ -3246,9 +3262,21 @@ class TestSandboxDialogFallback:
             progressbars[0].stop.assert_called()
         assert buttons["Connect"].pack.called is connect_visible
         buttons["Copy"].pack.assert_called_once_with(side="left")
-        buttons["Close"].pack.assert_called_once_with(side="left", padx=(8, 0))
+        buttons["Cancel"].pack.assert_called_once_with(side="left", padx=(8, 0))
+        if completion is not None:
+            buttons["Cancel"].configure.assert_called_once_with(
+                text="Close", command=mock.ANY
+            )
         if completion is None:
             variables[0].set.assert_not_called()
+            cancel_call = next(
+                call
+                for call in ttk_module.Button.call_args_list
+                if call.kwargs["text"] == "Cancel"
+            )
+            with mock.patch("builtins.print") as send_cancel:
+                cancel_call.kwargs["command"]()
+            send_cancel.assert_called_once_with('{"type": "cancel"}', flush=True)
         else:
             variables[0].set.assert_called_once_with(completion["message"])
         if connect_visible:
@@ -3346,7 +3374,25 @@ class TestSandboxDialogFallback:
             result = show_sandbox_progress("Title", "Message")
 
         assert result is progress
-        show_progress.assert_called_once_with("Title", "Message")
+        show_progress.assert_called_once_with("Title", "Message", cancelable=False)
+
+    def test_progress_can_be_cancelable_for_support_preparation(self):
+        from ai_guardian.tray.sandbox_dialog import show_sandbox_progress
+
+        progress = object()
+        with (
+            mock.patch(
+                "ai_guardian.ui.display.select_ui_provider", return_value="tkinter"
+            ),
+            mock.patch(
+                "ai_guardian.tray.sandbox_dialog._show_tkinter_progress_subprocess",
+                return_value=progress,
+            ) as show_progress,
+        ):
+            result = show_sandbox_progress("Title", "Message", cancelable=True)
+
+        assert result is progress
+        show_progress.assert_called_once_with("Title", "Message", cancelable=True)
 
     def test_form_returns_none_when_ui_is_headless(self):
         from ai_guardian.tray.sandbox_dialog import show_sandbox_form
