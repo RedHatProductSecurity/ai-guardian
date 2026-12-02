@@ -18,6 +18,11 @@ ai-guardian tray restart          # Restart the tray
 
 > **Note**: The daemon runs headless. The tray is always a separate process.
 
+For Fedora Silverblue and other Atomic desktop qualification, see the
+[Fedora Silverblue / Atomic desktop tray guide](FEDORA_SILVERBLUE_TRAY.md).
+It covers the host-side GNOME/Wayland route, the Python/GI compatibility
+boundary, image deployment caveats, and the current manual qualification status.
+
 ## Instance Name
 
 Set a human-friendly name in your config to identify this ai-guardian instance:

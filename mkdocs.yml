@@ -87,6 +87,7 @@ nav:
       - Documentation: documentation.md
       - Quick Start: index.md
       - Headless Ubuntu VM: UBUNTU_VM.md
+      - Fedora Silverblue / Atomic desktop tray: FEDORA_SILVERBLUE_TRAY.md
       - Developer Install: DEVELOPER_GUIDE.md
       - Configuration: CONFIGURATION.md
       - Configuration Cookbook: COOKBOOK.md

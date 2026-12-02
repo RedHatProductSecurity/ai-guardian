@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Fedora Silverblue / Atomic desktop tray guide (#2939):** Document the
+  host-side GNOME/Wayland installation route, same-interpreter GI/AppIndicator
+  checks, image-mode and Toolbox/Distrobox boundaries, deployment-update checks,
+  and the external user-report qualification limits. No Silverblue certification
+  is claimed without a recorded real-host desktop run.
 - **Cal.com, Jina AI, Daytona, and Tavily credential detection (#2943):** Add
   precise offline TOML rules with complete-token boundaries, synthetic scanner
   and redaction coverage, and release-readiness smoke checks. Formats are
@@ -56,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proof that a host loaded or invoked AI Guardian.
 
 ### Fixed
+- **Optional GI probe in the installer (#2939):** Keep a missing system
+  GObject Introspection import on the warning path for uv installations instead
+  of exiting early under Bash `set -e`.
 - **Dated nightly RC identities (#2933):** Append the original workflow run's UTC
   date to nightly candidate tags and release titles, and verify the same date in
   provenance. Retries retain that date and preserve create-only publication and
