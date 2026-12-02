@@ -1915,7 +1915,14 @@ class DaemonRestAPI:
     """Minimal REST API for tray-to-daemon communication."""
 
     def __init__(
-        self, state, host="127.0.0.1", port=0, name=None, auth_token=None, tls=None
+        self,
+        state,
+        host="127.0.0.1",
+        port=0,
+        name=None,
+        auth_token=None,
+        tls=None,
+        support_jobs=None,
     ):
         """Initialize REST API server.
 
@@ -1926,6 +1933,7 @@ class DaemonRestAPI:
             name: Human-friendly name for this daemon
             auth_token: Optional bearer token for POST endpoint authentication
             tls: Optional daemon.rest_tls configuration; HTTP when omitted
+            support_jobs: Optional shared daemon-owned collection job manager
         """
         self._state = state
         self._host = host
@@ -1933,6 +1941,7 @@ class DaemonRestAPI:
         self._name = name
         self._auth_token = auth_token
         self._tls = {} if tls is None else tls
+        self._support_jobs = support_jobs
         self.scheme = "http"
         self._server = None
         self._thread = None
@@ -1958,7 +1967,11 @@ class DaemonRestAPI:
         self._server.auth_token = self._auth_token
         from ai_guardian.daemon.support import SupportJobs
 
-        self._server.support_jobs = SupportJobs(self._state, self._name)
+        self._server.support_jobs = (
+            self._support_jobs
+            if self._support_jobs is not None
+            else SupportJobs(self._state, self._name)
+        )
         actual_port = self._server.server_address[1]
 
         self._thread = threading.Thread(
@@ -1976,7 +1989,8 @@ class DaemonRestAPI:
     def stop(self):
         """Stop HTTP server."""
         if self._server:
-            self._server.support_jobs.close()
+            if self._support_jobs is None:
+                self._server.support_jobs.close()
             self._server.shutdown()
             self._server.server_close()
             self._server = None

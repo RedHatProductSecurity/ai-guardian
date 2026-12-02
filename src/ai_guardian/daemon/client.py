@@ -36,6 +36,7 @@ from ai_guardian.daemon.protocol import (
     make_sdk_check,
     make_shutdown,
     make_status_request,
+    make_support_request,
     make_reload_config,
     make_subscribe,
 )
@@ -441,6 +442,48 @@ def send_status_request(timeout=2.0):
             sock.close()
     except Exception:
         return None
+
+
+def send_support_request(job_id=None, timeout=5.0):
+    """Use local IPC only; never redirect diagnostics to an environment URL."""
+    from ai_guardian.reporting.remote_support import SupportCollectionError
+
+    try:
+        sock = _connect(timeout=timeout)
+        if sock is None:
+            raise DaemonConnectionError("Local daemon IPC unavailable")
+        try:
+            request = make_support_request(job_id)
+            if sock.family in (socket.AF_INET, socket.AF_INET6):
+                from ai_guardian.daemon import get_auth_token_path
+                from ai_guardian.storage import check_storage_file
+
+                token_path = get_auth_token_path()
+                check_storage_file(token_path, private=True)
+                request["auth_token"] = token_path.read_text(encoding="utf-8").strip()
+            sock.sendall(encode_message(request))
+            response = decode_message(sock, timeout=timeout)
+        finally:
+            sock.close()
+        if not isinstance(response, dict) or response.get("type") != "response":
+            raise ValueError("Invalid support response envelope")
+        data = response.get("data")
+        if not isinstance(data, dict):
+            raise ValueError("Invalid support response data")
+        if data.get("error_code") == "unauthorized":
+            raise SupportCollectionError(
+                "Authentication failed for local daemon IPC diagnostics. Nothing was sent."
+            )
+        if "error" in data:
+            raise SupportCollectionError(
+                "This local daemon does not support IPC diagnostics. Restart or upgrade "
+                "the local daemon. Nothing was sent."
+            )
+        return data
+    except (OSError, ConnectionError, ValueError) as exc:
+        if isinstance(exc, SupportCollectionError):
+            raise
+        raise DaemonConnectionError("Local daemon IPC unavailable or invalid") from None
 
 
 def send_reload_config(timeout=2.0):

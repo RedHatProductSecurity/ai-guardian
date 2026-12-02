@@ -141,6 +141,15 @@ def make_status_request():
     return {"version": PROTOCOL_VERSION, "type": "status"}
 
 
+def make_support_request(job_id=None):
+    """Start or retrieve collection-only diagnostics from the local daemon."""
+    return {
+        "version": PROTOCOL_VERSION,
+        "type": "support_start" if job_id is None else "support_get",
+        "data": {} if job_id is None else {"job_id": job_id},
+    }
+
+
 def make_reload_config():
     """Create a config reload request message."""
     return {"version": PROTOCOL_VERSION, "type": "reload_config"}

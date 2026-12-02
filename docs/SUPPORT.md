@@ -160,6 +160,14 @@ daemon, including after its initial connect or a reconnect. A stale menu never
 reuses an absent/closed tunnel; later reconnects do not move an in-flight collection
 to a different connection. Removed/replaced saved identities are not substituted.
 
+Local daemon diagnostics use the same IPC socket as local status and control
+actions (Unix socket on Linux/macOS, loopback IPC on Windows). They do not depend
+on a REST listener or its TLS configuration. TCP IPC support requests authenticate
+with the private, auto-managed daemon token; Unix IPC uses the owner-only socket.
+The running daemon must support the IPC collection messages; restart it after
+upgrading. A failed IPC collection never
+falls back to REST or to collecting files in the tray process.
+
 Preparation runs in the selected daemon's own installation and runtime, using its
 configuration/state roots, working directory and daemon-observed project configs.
 No desktop, shell window or publication credential is needed on that host. The
@@ -199,10 +207,12 @@ Nothing is published and there is no local-host fallback. Upgrade an unsupported
 source daemon before retrying its action; the independent local-host action is
 still available for desktop troubleshooting.
 
-The collection-only API is `POST /api/support-bundles` with an empty JSON object,
-followed by `GET /api/support-bundles/<opaque-job-id>`. Both require the daemon's
+For remote targets, the collection-only API is `POST /api/support-bundles` with an
+empty JSON object, followed by `GET /api/support-bundles/<opaque-job-id>`. Both require the daemon's
 configured authentication, even on loopback. It accepts no paths, commands,
 delivery destinations or approvals. Existing API fields keep their semantics.
+Local IPC uses `support_start` with an empty object and `support_get` with only
+the returned job ID. Both transports share the daemon's bounded collection jobs.
 
 Opening the menu item is not publication approval. GitHub still requires the
 native exact-content review and final public consent, never a hidden `--yes` or

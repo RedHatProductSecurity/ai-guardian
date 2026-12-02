@@ -219,7 +219,11 @@ class DaemonServer:
         self._rest_port = 0
         self._rest_error = ""
         self._tcp_port = 0
+        self._ipc_support_token = None
         self.state = DaemonState(idle_timeout=idle_timeout)
+        from ai_guardian.daemon.support import SupportJobs
+
+        self._support_jobs = SupportJobs(self.state, socket.gethostname())
 
         # Push notification subscribers (#650)
         self._subscribers = []
@@ -297,6 +301,7 @@ class DaemonServer:
             self._running = False
 
         self._shutdown_event.set()
+        self._support_jobs.close()
         logger.info("Daemon shutting down...")
 
         from ai_guardian.daemon import set_daemon_state
@@ -405,6 +410,12 @@ class DaemonServer:
 
     def _setup_tcp_socket(self):
         """Create TCP socket on localhost (Windows fallback)."""
+        try:
+            self._ipc_support_token = self._ensure_auth_token()
+        except (OSError, ValueError):
+            # Keep ordinary IPC available, but deny diagnostics without a
+            # private per-user token. This does not depend on REST startup.
+            logger.warning("IPC support diagnostics unavailable: token storage failed")
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(("127.0.0.1", 0))  # OS assigns port
@@ -470,6 +481,39 @@ class DaemonServer:
                         status_data["project_dir"]
                     )
                 response = make_response(stats)
+            elif msg_type in {"support_start", "support_get"}:
+                import secrets
+
+                data = request.get("data", {})
+                token = request.get("auth_token")
+                expected_token = self._ipc_support_token
+                authorized = not self._use_tcp or (
+                    isinstance(expected_token, str)
+                    and bool(expected_token)
+                    and isinstance(token, str)
+                    and token.isascii()
+                    and secrets.compare_digest(token, expected_token)
+                )
+                if not authorized:
+                    response = make_response(
+                        {"status": "error", "error_code": "unauthorized"}
+                    )
+                elif msg_type == "support_start" and data == {}:
+                    self._support_jobs.name = getattr(
+                        self, "_name", self._support_jobs.name
+                    )
+                    response = make_response(self._support_jobs.start())
+                elif (
+                    msg_type == "support_get"
+                    and isinstance(data, dict)
+                    and set(data) == {"job_id"}
+                    and isinstance(data["job_id"], str)
+                ):
+                    response = make_response(self._support_jobs.get(data["job_id"]))
+                else:
+                    response = make_response(
+                        {"status": "error", "error_code": "invalid_request"}
+                    )
             elif msg_type == "pause":
                 minutes = request.get("data", {}).get("minutes", 0)
                 self.state.pause(minutes)
@@ -1124,6 +1168,7 @@ class DaemonServer:
             import socket as socket_mod
 
             self._name = full_cfg.get("name") or socket_mod.gethostname()
+            self._support_jobs.name = self._name
             env_port = os.environ.get("AI_GUARDIAN_REST_PORT")
             selected_port = self._rest_port_override
             if selected_port is None:
@@ -1179,6 +1224,7 @@ class DaemonServer:
                         name=self._name,
                         auth_token=auth_token,
                         tls=tls_config,
+                        support_jobs=self._support_jobs,
                     )
                     self._rest_port = self._rest_api.start()
                     self._rest_scheme = (

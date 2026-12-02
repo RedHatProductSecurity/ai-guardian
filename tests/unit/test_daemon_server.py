@@ -307,6 +307,42 @@ class TestDaemonServerProtocol:
         finally:
             sock.close()
 
+    def test_support_collection_uses_live_ipc_with_rest_unavailable(
+        self, running_server, monkeypatch
+    ):
+        from ai_guardian.daemon.discovery import DaemonTarget
+        from ai_guardian.daemon.multi_client import MultiDaemonClient
+        from ai_guardian.daemon.rest_transport import TLS_CONFIG_ERROR
+        from tests.fixtures.support_remote import diagnostics
+
+        server, _ = running_server
+        server._rest_error = TLS_CONFIG_ERROR
+        server._name = "Source daemon"
+        assert server._rest_port == 0
+
+        def collect(job_id):
+            with server._support_jobs._lock:
+                server._support_jobs._jobs[job_id].update(
+                    status="ready", diagnostics=diagnostics()
+                )
+
+        collector = mock.Mock(side_effect=collect)
+        monkeypatch.setattr(server._support_jobs, "_collect", collector)
+        client = MultiDaemonClient()
+        rest = mock.Mock(side_effect=AssertionError("Local diagnostics must use IPC"))
+        monkeypatch.setattr(client, "_rest_request", rest)
+
+        result = client.export_support(DaemonTarget("Source daemon", "local"))
+
+        assert result == diagnostics()
+        assert server._support_jobs.name == "Source daemon"
+        collector.assert_called_once()
+        rest.assert_not_called()
+        jobs = server._support_jobs
+        server.stop()
+        assert jobs._closed
+        assert not jobs._jobs
+
     def test_status_request_accepts_project_scope_for_middleware(self, running_server):
         server, sock_path = running_server
         server.state.pause_dir("/project/a")
