@@ -1,7 +1,6 @@
 """Session lifecycle event handlers extracted from hook_processing.py (Phase 5e.1, #1491)."""
 
 import logging
-import os
 
 import ai_guardian.config.loaders as _loaders
 from ai_guardian.config.utils import get_project_dir, get_project_name
@@ -254,39 +253,13 @@ def _run_bootstrap_scan(cwd: str, config=None) -> list:
         config, _ = _loaders._load_config_scanner_config()
 
     scanner = ConfigFileScanner(config)
-    cwd_path = _Path(os.path.realpath(cwd))
-    if not cwd_path.is_dir():
-        return []
+    cwd_path = _Path(cwd)
     results = []
 
-    config_paths = []
-    seen_paths = set()
-
-    def _add_config_path(file_path):
-        try:
-            resolved_path = _Path(os.path.realpath(file_path))
-        except (OSError, RuntimeError):
-            return
-        if (
-            not resolved_path.is_file()
-            or not resolved_path.is_relative_to(cwd_path)
-            or resolved_path in seen_paths
-        ):
-            return
-        seen_paths.add(resolved_path)
-        config_paths.append(resolved_path)
-
     for pattern in scanner.DEFAULT_CONFIG_FILES:
-        if any(char in pattern for char in "*?["):
+        file_path = cwd_path / pattern
+        if not file_path.is_file():
             continue
-        _add_config_path(cwd_path / pattern)
-
-    # Keep this glob literal so path-injection analysis can verify the allowed
-    # instruction layout while still covering nested Copilot files.
-    for file_path in cwd_path.glob(".github/instructions/**/*.instructions.md"):
-        _add_config_path(file_path)
-
-    for file_path in config_paths:
         try:
             content = file_path.read_text(encoding="utf-8", errors="replace")
         except OSError:

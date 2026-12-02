@@ -54,8 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Config exfiltration instruction coverage (#2944):** Recognize `GEMINI.md`
   and GitHub Copilot path-specific `NAME.instructions.md` files below
   `.github/instructions/`, including nested and Windows-style paths. Preserve
-  block, warn, log-only, clean-content, and ignore-file behavior, and include
-  wildcard instruction files in bootstrap scanning.
+  block, warn, log-only, clean-content, and ignore-file behavior.
 - **Dated nightly RC identities (#2933):** Append the original workflow run's UTC
   date to nightly candidate tags and release titles, and verify the same date in
   provenance. Retries retain that date and preserve create-only publication and
