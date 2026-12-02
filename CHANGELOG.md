@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-02
+
 ### Added
 - **Scheduled release no-op preflights (#2949):** Resolve immutable `main`
   revisions before nightly RC and Early Bird qualification, skip only after
@@ -5384,7 +5386,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Preserves existing configuration
   - Interactive and non-interactive modes
 
-[Unreleased]: https://github.com/RedHatProductSecurity/ai-guardian/compare/v1.23.0...HEAD
+[Unreleased]: https://github.com/RedHatProductSecurity/ai-guardian/compare/v1.24.0...HEAD
+[1.24.0]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.24.0
 [1.23.0]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.23.0
 [1.22.0]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.22.0
 [1.21.1]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.21.1

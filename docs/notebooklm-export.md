@@ -1,3 +1,23 @@
+# AI Guardian v1.24.0 - NotebookLM Release Source Set
+
+Covered release: AI Guardian v1.24.0 (tag v1.24.0)
+
+This source set is generated from the immutable production release tag.
+It does not describe a working tree, development snapshot, or next release.
+
+## Managed NotebookLM sources
+
+The release refresh uploads these tagged files as separate sources:
+- `notebooklm-export.md` - combined project documentation
+- `LICENSE` - exact tagged license text
+- `NOTICE` - exact tagged notice text
+
+## AI-generated answer disclaimer
+
+NotebookLM answers are AI-generated and may be inaccurate, incomplete, or out of date.
+Verify claims against the cited v1.24.0 release sources and repository.
+These answers are not a substitute for security review or legal advice.
+
 # AI Guardian — Combined Documentation
 
 Auto-generated combined export of all project documentation.
@@ -8,7 +28,7 @@ Auto-generated combined export of all project documentation.
 # AI Guardian
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/RedHatProductSecurity/ai-guardian/v1.23.0/images/ai-guardian-320.png" alt="AI Guardian Logo" width="320">
+  <img src="https://raw.githubusercontent.com/RedHatProductSecurity/ai-guardian/v1.24.0/images/ai-guardian-320.png" alt="AI Guardian Logo" width="320">
 </p>
 
 > Security controls for AI coding agents: hooks scan prompts and tool activity, enforce permissions, and detect sensitive data.
@@ -19,7 +39,7 @@ Auto-generated combined export of all project documentation.
 
 ## Documentation and Q&A
 
-- [Full documentation site (latest release: v1.23.0)](https://ai-guardian.readthedocs.io/en/v1.23.0/) —
+- [Full documentation site (latest release: v1.24.0)](https://ai-guardian.readthedocs.io/en/v1.24.0/) —
   searchable, versioned guides.
 - [Latest documentation (tracks `main`)](https://ai-guardian.readthedocs.io/en/latest/) — guides for upcoming
   development changes.
@@ -31,8 +51,10 @@ Auto-generated combined export of all project documentation.
 
 **AI Guardian is one layer of defense in depth, not a guarantee against every
 threat.** Detection may miss novel or obfuscated attacks, and secret coverage
-depends on available scanner patterns. By design, scanner errors fail open so
-development remains available. Combine AI Guardian with code review, CI/CD
+depends on available scanner patterns. Scanner errors follow the configured
+failure policy; the default global policy allows continuation, while fail-closed
+handling is available. Adapter-specific restrictions still apply. Combine
+AI Guardian with code review, CI/CD
 scanning, network controls, and secret management. See [Security Design][design]
 for architecture and limitations.
 
@@ -85,7 +107,7 @@ cloud jobs.
 | GitHub Copilot cloud coding-agent job | Not installed | Not installed | Not installed | Local setup does not provision remote job hooks. |
 | Grok Build | Observe only | Gate | Observe only | Passive-event output is ignored; project hooks require trust. |
 | Codex CLI / desktop Codex mode | Gate | Gate | Replace with feedback, not a sanitized copy | Codex hooks require review/trust and do not cover regular ChatGPT mode. |
-| ChatGPT desktop — regular mode | Unavailable | Unavailable | Unavailable | Outside the Codex hook surface; shared MCP configuration does not add hook enforcement. |
+| ChatGPT desktop — regular mode | Unavailable | Unavailable | Unavailable | An optional desktop-only local plugin exposes user-invoked advisory MCP tools; no automatic monitoring or enforcement, and ChatGPT installation/load is not verified by setup. |
 | Windsurf Cascade | Gate | Gate | Observe only | Post-hooks cannot block or replace completed results. |
 | Gemini CLI | Gate | Gate | Withhold with a fixed refusal | Does not deliver AI Guardian's sanitized copy of a sensitive result. |
 | Antigravity CLI (`agy`) | Advice only | Gate | Observe only; no result content | Prompt advice does not terminate the model request; post-hooks cannot inspect tool output. |
@@ -99,6 +121,7 @@ cloud jobs.
 | OpenCode V2 (2.x) | Replace with a fixed refusal | Gate | Replace/withhold | Requires V2 plugin discovery and artifacts; V1 plugin code does not run in V2. |
 | Kilo Code CLI | Prompt-to-refusal replacement verified; native turn cancellation not claimed | Historical full native pre-tool matrix passed for 7.8.27; current-candidate CI requalification pending | Bash/Write output cases passed in the historical run | The historical OpenCode-applicable smoke is not evidence for the current candidate; product container/OpenShell support remains unqualified. |
 | Pi extension | Gate | Gate | Replace or mark as error | Requires a loaded extension; commands handled before the input event are outside its prompt gate. |
+| Oh My Pi (OMP) hooks | Gate; no verified prompt rewriting | Gate | Replace or mark as error | Trusted TypeScript hook; `tool_call` fails closed and `tool_result` replacement is host-supported. Native 19.3.0 smoke uses a credential-free local mock. |
 | Augment / Auggie local hooks | Not installed | Gate for selected tools | Feedback only; no replacement | Installed matchers do not cover every tool. |
 | Crush | Not installed | Gate | Not installed | AI Guardian installs only the pre-tool stage. |
 | Goose host CLI | Observe only | Gate | Observe only | v1.59.0 Linux/macOS only; requires an enabled plugin with the fail-closed pre-tool action. Desktop/native Windows and product container/OpenShell runtimes are unqualified. |
@@ -114,6 +137,7 @@ upstream references. That guide is the source of truth for this summary.
 | Topic | Documentation |
 |-------|---------------|
 | Install and verify | [Getting started][getting-started] |
+| Claude Code on the web | [Hosted environment setup][claude-code-web] |
 | Configuration and security profiles | [Configuration Guide][configuration] |
 | IDE and agent integrations | [Agent Support][agent-support] |
 | Scanners | [Scanner Installation][scanners] |
@@ -129,6 +153,7 @@ upstream references. That guide is the source of truth for this summary.
 | PII detection | [Secret Scanning][secrets] |
 | Prompt injection detection | [Prompt Injection][prompt] |
 | Context poisoning detection | [Context Poisoning][context] |
+| Opt-in named topic rules | [Topic Blocking](docs/CONFIGURATION.md#topic-blocking) |
 | Decoded Base64 text inspection | [Secret Scanning][secrets] · [Prompt Injection][prompt] · [Context Poisoning][context] |
 | Image scanning | [Image Scanning][images] |
 | Unicode attack detection | [Unicode Attacks][unicode] |
@@ -159,7 +184,8 @@ upstream references. That guide is the source of truth for this summary.
 | Security instructions | [Configuration Guide][configuration] |
 | Multi-agent support and transcript scanning | [Agent Support][agent-support] |
 | Agent CLI maturity advisories | [Agent Support][agent-support] |
-| Kilo Code host CLI integration (full CLI matrix verified; product runtime unqualified) | [Agent Support][agent-support] |
+| Kilo Code host CLI integration (historical CLI matrix; current candidate and product runtime unqualified) | [Agent Support][agent-support] |
+| Oh My Pi host CLI prompt and tool gating | [Agent Support][agent-support] |
 | OpenCode support | [OpenCode][opencode] |
 | Pi and Crush support | [Agent Support][agent-support] |
 | Goose host CLI pre-tool enforcement | [Goose Support][goose] |
@@ -167,8 +193,10 @@ upstream references. That guide is the source of truth for this summary.
 | Container image | [Container Guide][container] |
 | Docker, Podman, and OpenShell sandboxes | [Sandbox Guide][sandbox] |
 | OpenShell supervisor middleware | [OpenShell Middleware][openshell] |
+| Optional Bifrost gateway middleware | [Bifrost Architecture](docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md) |
 | Kubernetes deployment | [Kubernetes Guide][kubernetes] |
 | Multi-daemon tray | [Multi-Daemon Tray][tray] |
+| Remote daemon and secure broker architecture | [Remote Broker Architecture][remote-broker] |
 | Tray CLI and setup health indicators | [Multi-Daemon Tray][tray] |
 | Desktop shortcut and autostart | [Multi-Daemon Tray][tray] |
 | Tray plugins and event-driven updates | [Multi-Daemon Tray][tray] |
@@ -190,7 +218,7 @@ upstream references. That guide is the source of truth for this summary.
 Licensed under [Apache-2.0][license]. Contributions are welcome; see the
 [Developer Guide][developer] and [Contributing Guide][contributing].
 
-For production use, install a stable release from PyPI. The `main` branch contains unreleased development code.
+For production use, install a stable release from PyPI. The `main` branch contains unreleased development code. An opt-in Early Bird channel publishes at most one eligible development build per UTC day; see the [Early Bird guide][early-bird] for `--pre`, pinning, provenance, and support boundaries.
 
 <!-- Absolute links also work when docs/index.md includes this README. -->
 [docs-index]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/README.md
@@ -200,6 +228,7 @@ For production use, install a stable release from PyPI. The `main` branch contai
 [getting-started]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/overview/01-what-is-ai-guardian-install-and-verify.md
 [configuration]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/CONFIGURATION.md
 [agent-support]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/AGENT_SUPPORT.md
+[claude-code-web]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/CLAUDE_CODE_WEB.md
 [goose]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/GOOSE.md
 [scanners]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/SCANNER_INSTALLATION.md
 [console]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/CONSOLE.md
@@ -231,6 +260,8 @@ For production use, install a stable release from PyPI. The `main` branch contai
 [openshell]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/OPENSHELL_MIDDLEWARE.md
 [kubernetes]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/kubernetes.md
 [tray]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/MULTI_DAEMON_TRAY.md
+[early-bird]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/EARLY_BIRD.md
+[remote-broker]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/REMOTE_BROKER_ARCHITECTURE.md
 [hooks]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/HOOKS.md
 [observability]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/OBSERVABILITY.md
 [sdk]: https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/SDK.md
@@ -241,8 +272,10 @@ For production use, install a stable release from PyPI. The `main` branch contai
 # AI Guardian Container Image
 
 The published image is a UBI-based Docker/Podman support image with
-ai-guardian and the supported agent integrations. Headless-capable CLIs are
-bundled; GUI-only integrations receive their hooks when the container starts.
+ai-guardian and selected headless agent CLIs. Other integrations are hooks-only
+or require explicit runtime installation after Terms-of-Service consent.
+Startup configures only the selected integration by default; it does not install
+every supported host CLI or configure every GUI integration.
 
 OpenShell v0.1.x patch releases from v0.1.3 use a separate image definition, `Dockerfile.openshell`, based
 on the pinned `nvcr.io/nvidia/base/ubuntu:24.04` workload image. OpenShell's
@@ -283,17 +316,23 @@ installation of Claude Code.
 
 | CLI | Supported scenario | Status |
 | --- | --- | --- |
-| `claude` | Anthropic API key or Vertex ADC | Supported |
-| `copilot` | GitHub/Copilot token | Supported |
+| `claude` | Anthropic API key or Vertex ADC | Runtime installation after ToS consent |
+| `copilot` | GitHub/Copilot token | Hooks/setup only in stock image; provide the reviewed CLI separately |
 | `grok` | `XAI_API_KEY` or Grok Build login | Supported in the normal image; OpenShell excluded |
 | `codex` | Codex OAuth or OpenAI API key | Supported |
 | `gemini` | Gemini CLI credentials | Supported |
-| `antigravity` | Antigravity CLI credentials | Supported |
+| `antigravity` | Antigravity CLI credentials | Hooks/setup only in stock image; provide the reviewed CLI separately |
 | `kiro` | Runtime installation after ToS consent | Supported with consent |
 | `openclaw` | OpenClaw CLI credentials | Supported |
 | `opencode` | OpenCode profile with its configured provider/model | Supported |
 | `pi` | `anthropic`, `openai`, or `openai-codex` provider | Supported when configured |
-| `crush` | Crush CLI credentials | Supported |
+| `crush` | Crush CLI credentials | Hooks/setup only in stock image; separate license/packaging review required |
+
+Selector/setup availability is not proof that a CLI binary is bundled or that
+its complete model-facing behavior is qualified. Kilo and OMP Release Readiness
+images are smoke-only; host integration support does not qualify either client
+for a published product runtime. See the
+[real-agent coverage ledger](../docs/REAL_AGENT_CLI_COVERAGE.md).
 
 Container-only options such as host ports and direct environment credentials are
 not available in OpenShell. OpenShell provider names and policy files are not
@@ -314,6 +353,9 @@ Terms of Service.
 
 ## What's Included
 
+This table describes the normal UBI image. The OpenShell image's narrower client
+set is documented separately below.
+
 | Component | License | Installed |
 |-----------|---------|-----------|
 | ai-guardian | Apache 2.0 | Build time |
@@ -324,9 +366,11 @@ Terms of Service.
 | GitGuardian ggshield CLI | MIT (service terms apply) | **Opt-in build only** |
 | Gemini CLI | Apache 2.0 | Build time |
 | Codex CLI | Apache 2.0 | Build time |
+| OpenCode V1 | MIT | Build time; pinned release archive |
 | Grok Build | Apache 2.0 | Build time; version pinned at build time |
 | OpenClaw | MIT | Build time |
 | Pi coding agent | MIT | Build time |
+| GitHub CLI (`gh`), GitLab CLI (`glab`) | MIT | Build time |
 | rapidocr | Apache 2.0 | Build time |
 | onnxruntime | MIT | Build time |
 | Claude Code | Proprietary (Anthropic) | **Runtime — ToS consent required** |
@@ -345,12 +389,12 @@ See [Proprietary CLI Consent](#proprietary-cli-consent) below.
 podman pull quay.io/redhatproductsecurity/ai-guardian:latest
 
 # Specific release version
-podman pull quay.io/redhatproductsecurity/ai-guardian:1.23.0
+podman pull quay.io/redhatproductsecurity/ai-guardian:1.24.0
 ```
 
 Tag conventions:
 - `:latest` — tracks main branch (updated on every merge)
-- `:<version>` — pinned stable release (e.g. `1.23.0`)
+- `:<version>` — pinned stable release (e.g. `1.24.0`)
 
 ## Build Locally
 
@@ -359,10 +403,10 @@ Tag conventions:
 podman build -t ai-guardian container/
 
 # Specific version
-podman build --build-arg AI_GUARDIAN_VERSION=1.23.0 -t ai-guardian container/
+podman build --build-arg AI_GUARDIAN_VERSION=1.24.0 -t ai-guardian container/
 
 # Local wheel (copy the wheel into container/vendor/ first)
-WHEEL_PATH=dist/ai_guardian-1.23.0-py3-none-any.whl
+WHEEL_PATH=dist/ai_guardian-1.24.0-py3-none-any.whl
 WHEEL_NAME="$(basename "$WHEEL_PATH")"
 cp "$WHEEL_PATH" "container/vendor/$WHEEL_NAME"
 podman build --build-arg "AI_GUARDIAN_VERSION=$WHEEL_NAME" \
@@ -387,7 +431,7 @@ Using `run.sh` (recommended):
 ./container/run.sh --profile @strict                  # select profile
 ./container/run.sh --config-dir "$HOME/.config/ai-guardian"
 ./container/run.sh --repo ~/myproject                 # mount a repo
-./container/run.sh --api-key sk-ant-...               # Anthropic API auth
+./container/run.sh --agent claude --api-key sk-ant-... # Anthropic API auth; ToS consent required
 ./container/run.sh --agent gemini --profile @minimal  # combine options
 ./container/run.sh -- ai-guardian doctor              # run a command
 ```
@@ -524,7 +568,7 @@ ToS consent. Native Claude/Vertex and OpenCode/Vertex use the gateway-owned
 
 OpenShell integration is experimental. Earlier Codex authentication results do
 not qualify every current image, account/workspace, or middleware policy.
-Codex `0.162.1` qualification is deferred to `1.22.0` in
+Codex `0.162.1` qualification remains incomplete in
 [#2556](https://github.com/RedHatProductSecurity/ai-guardian/issues/2556), awaiting
 supported managed app-server integration; the default pin remains `0.160.0`
 without a new compatibility certification. Clean candidate model traffic with
@@ -803,14 +847,11 @@ The `--provider` option attaches an existing provider instance and does not
 create one. When the option is omitted for the auto-managed Codex provider,
 staged setup refreshes the existing AI Guardian provider from the current local
 Codex login before creating a new sandbox. Running sandboxes may need a restart
-or recreation after provider credentials change. For Pi, `--agent-provider` and
-`--provider` are separate: the native Anthropic provider uses its attached
-native endpoint, while the experimental `openai` provider requires an OpenAI API-key
-provider. Host Pi credentials and user configuration are not copied into the
-image. `openai-codex` is not supported with OpenShell resolver-backed OAuth and
-is not offered by the tray. The native Codex CLI can consume those
-resolver-backed credentials; for ChatGPT Plus/Pro, select `--cli codex` for the
-fully supported native path. In Claude Vertex mode, the sandbox command also
+or recreation after provider credentials change. Pi is not offered by the
+OpenShell selector; its `--agent-provider` choices apply to Container sandboxes.
+The native Codex integration can consume gateway resolver-backed credentials,
+but a particular image/client still requires the qualification described above.
+In Claude Vertex mode, the sandbox command also
 refreshes that provider's project/region configuration and uses its native
 Vertex endpoint.
 
@@ -849,12 +890,13 @@ sandboxes for inspection. It uses `openshell sandbox exec` by default; use
 `--executor podman` only with a local Podman-backed gateway.
 
 For release qualification, use the fixed Codex row and emit the
-versioned, sanitized report:
+versioned, sanitized report. Set `CANDIDATE_IMAGE` to the exact candidate image
+tag or digest being qualified, not an older release:
 
 ```bash
 python container/tests/test_openshell_agents.py \
     --qualify \
-    --image quay.io/redhatproductsecurity/ai-guardian-openshell:1.18.0 \
+    --image "${CANDIDATE_IMAGE:?set the exact candidate image tag or digest}" \
     --provider codex=ai-guardian-codex \
     --report openshell-compatibility-report.json
 ```
@@ -1120,10 +1162,11 @@ after reviewing and acknowledging its license. Custom scanner binaries and
 Python scanner packages are outside the current pinned image set and must be
 added to a derived image when needed.
 
-The CLI fragments are intentionally conservative. Kiro and OpenClaw have no
-single default LLM endpoint, while Crush supports additional providers beyond
-the examples in its fragment. Attach a compatible OpenShell provider or add a
-custom policy overlay for those providers.
+The CLI fragments are intentionally conservative. Policy fragments for clients
+outside the OpenShell selector are not product-runtime qualification: adding a
+provider or overlay alone does not make Kiro, OpenClaw, Crush, or another excluded
+client supported. A custom integration needs its own image, authentication flow,
+and runtime validation.
 
 Providers v2 can add provider-owned credential and network-policy entries to
 the effective sandbox policy, but only for providers attached to that
@@ -1217,14 +1260,16 @@ includes the bundled Codex egress endpoints; add the selected CLI's provider
 endpoints when using another CLI. The gateway service handles access to the
 daemon endpoint, and AI Guardian discovery asks the gateway for the URL of each
 managed sandbox. No local forward-state directory or host-side forwarding
-process is required.
+process is required. For an explicit manual target, replace the illustrative URL
+below with the exact service URL returned by `openshell service get`; do not
+substitute the sandbox-internal port on host loopback.
 
 ```json
 {
   "daemons": [
     {
       "name": "openshell-codex",
-      "url": "http://127.0.0.1:63152",
+      "url": "http://NAME--ai-guardian.openshell.localhost:PORT/",
       "token": "the-daemon-auth-token"
     }
   ]
@@ -1234,7 +1279,7 @@ process is required.
 Save this as `$HOME/.config/ai-guardian/tray-targets.json` (or the active
 ai-guardian config directory) and start the tray normally. `/api/health` is
 unauthenticated, but status and control operations require the daemon token.
-The forwarded port is the daemon REST API, not a NiceGUI page: check it with
+The service endpoint is the daemon REST API, not a NiceGUI page: check it with
 `/api/health`; the NiceGUI console runs on the host and uses this endpoint
 through the tray client. For a stable tray connection, set
 `daemon.auth_token` in the shared config snapshot and use the same token in a
@@ -1262,16 +1307,18 @@ podman run -it -p 63152 \
 podman run -it -p 63152 -e AI_GUARDIAN_PROFILE=@strict ai-guardian
 
 # Authenticate with Anthropic API
-podman run -it -p 63152 -e ANTHROPIC_API_KEY=sk-ant-... ai-guardian
+podman run -it -p 63152 -e AI_GUARDIAN_AGENT=claude \
+    -e ANTHROPIC_API_KEY=sk-ant-... ai-guardian claude
 
 # Authenticate with Vertex AI
 podman run -it -p 63152 \
+    -e AI_GUARDIAN_AGENT=claude \
     -e CLAUDE_CODE_USE_VERTEX=1 \
     -e ANTHROPIC_VERTEX_PROJECT_ID=my-gcp-project \
     -e CLOUD_ML_REGION=global \
     -e GOOGLE_APPLICATION_CREDENTIALS=/sandbox/gcp-key.json \
     -v ~/gcp-key.json:/sandbox/gcp-key.json:ro \
-    ai-guardian
+    ai-guardian claude
 
 # Mount a repo to test
 podman run -it -p 63152 -v ~/myrepo:/sandbox/repo ai-guardian
@@ -1298,7 +1345,10 @@ Both engines support the same `-p` syntax for port mapping. Use `docker port <co
 ## Agent Selection
 
 Set `AI_GUARDIAN_AGENT` (or compatibility alias `AI_GUARDIAN_IDE`) to choose
-which CLI/agent command is started. All rows are configured at startup:
+which integration is configured. `run.sh` also starts that agent command by
+default; direct `podman run` without a command opens the image's login shell.
+Only the selected row is configured unless `AI_GUARDIAN_SETUP_SCOPE` requests
+broader setup:
 
 | Value | Agent | Installed in image |
 |-------|-------|--------------------|
@@ -1306,11 +1356,14 @@ which CLI/agent command is started. All rows are configured at startup:
 | `claude` | Claude Code | **Runtime — ToS consent** |
 | `opencode` | OpenCode | Yes |
 | `gemini` | Gemini CLI | Yes |
+| `grok` | Grok Build | Yes |
+| `pi` | Pi coding agent | Yes |
 | `kiro` | Kiro CLI | **Runtime — ToS consent** |
 | `openclaw` | OpenClaw | Yes |
 | `crush` | Crush | No (hooks only; license/packaging varies) |
 | `cursor` | Cursor | No (hooks only) |
 | `copilot` | GitHub Copilot | No (hooks only) |
+| `antigravity` | Antigravity CLI (`agy`) | No (hooks only) |
 | `windsurf` | Windsurf | No (hooks only) |
 | `augment` | Augment | No (hooks only) |
 | `cline` | Cline | No (hooks only) |
@@ -1320,8 +1373,9 @@ which CLI/agent command is started. All rows are configured at startup:
 | `dummy-agent` | Dummy Agent (fake IDE for hook testing) | Yes — no LLM required |
 
 Agents marked "hooks only" are not installed in the image (they require a GUI
-or are not redistributed here), but ai-guardian hooks are configured for them.
-Mount or install an agent binary separately if needed.
+or are not redistributed here). Their setup runs when selected or included in
+an explicit broader setup scope. Supply a separately reviewed binary and
+qualify its runtime behavior before relying on it.
 
 ## Proprietary CLI Consent
 
@@ -1350,16 +1404,17 @@ the relevant Terms of Service.
 
 ```bash
 # Claude Code — non-interactive
-podman run -it -p 63152 \
+podman run --rm -p 63152 \
+    -e AI_GUARDIAN_AGENT=claude \
     -e ACCEPT_PROPRIETARY_TOS=true \
     -e ANTHROPIC_API_KEY=sk-ant-... \
-    quay.io/redhatproductsecurity/ai-guardian:latest
+    quay.io/redhatproductsecurity/ai-guardian:latest claude --version
 
 # Kiro CLI — non-interactive
-podman run -it -p 63152 \
+podman run --rm -p 63152 \
     -e AI_GUARDIAN_AGENT=kiro \
     -e ACCEPT_PROPRIETARY_TOS=true \
-    quay.io/redhatproductsecurity/ai-guardian:latest kiro
+    quay.io/redhatproductsecurity/ai-guardian:latest kiro --version
 ```
 
 The `run.sh` helper passes `ACCEPT_PROPRIETARY_TOS` through from the host
@@ -1428,7 +1483,7 @@ variables, and the existing Anthropic/Vertex variables). Both `run.sh` and
 mount the host ADC file read-only when it is available. The OpenShell sandbox
 command relies on OpenShell providers for credentials: its `--api-key` option
 is used only while creating an Anthropic provider, and Vertex ADC credentials
-are consumed while creating the `google-vertex-ai` provider. Neither provider
+are consumed while creating the `google-cloud` provider. Neither provider
 credential value nor the ADC file is passed to the OpenShell sandbox.
 
 When both an Anthropic API-key environment variable and Vertex project
@@ -1492,28 +1547,30 @@ share it. The detailed container-sandbox flow is also documented in the
 
 ```bash
 podman run -it -p 63152 \
+    -e AI_GUARDIAN_AGENT=claude \
     -e ANTHROPIC_API_KEY=sk-ant-... \
-    ai-guardian
+    ai-guardian claude
 ```
 
 ### Google Vertex AI ✓ tested
 
 ```bash
 podman run -it -p 63152 \
+    -e AI_GUARDIAN_AGENT=claude \
     -e CLAUDE_CODE_USE_VERTEX=1 \
     -e ANTHROPIC_VERTEX_PROJECT_ID=my-gcp-project \
     -e CLOUD_ML_REGION=global \
     -e GOOGLE_APPLICATION_CREDENTIALS=/sandbox/gcp-key.json \
     -v ~/my-gcp-key.json:/sandbox/gcp-key.json:ro \
-    ai-guardian
+    ai-guardian claude
 ```
 
 ### Other providers (untested)
 
-Other Claude-compatible providers may work by passing the appropriate env vars.
-The container does not pre-configure any provider-specific tooling beyond
-Claude Code, so extra setup (CLI login, credential files, proxy config) may be
-needed inside the container after startup.
+Other providers may work with the selected CLI's documented environment and
+authentication options. Bundling a CLI does not configure every provider or
+qualify a live model call; additional login, credential files, or proxy setup
+may be needed inside the container.
 
 | Variable | Description |
 |----------|-------------|
@@ -1525,20 +1582,29 @@ needed inside the container after startup.
 
 ## Web Console
 
-The ai-guardian daemon starts automatically and binds to `0.0.0.0` inside the
-container (auto-detected via `/.dockerenv` / `/run/.containerenv`).
+The ai-guardian daemon starts automatically with a REST listener inside the
+container. Port `63152` is not a NiceGUI page, and startup does not launch a
+separate browser console server. Run `ai-guardian console` on the host and
+select the discovered sandbox daemon from the Web Console's daemon picker to
+connect; the command does not select a target automatically.
 
-Access from the host: `http://localhost:63152`
+For a normal container, use `podman port NAME` or `docker port NAME` to obtain
+the published host port, then check `/api/health` on that endpoint. The examples'
+`-p 63152` requests an automatically allocated host port, not host port 63152.
+For OpenShell, use the gateway-managed service URL instead.
 
 ## Build Args
 
 | Arg | Default | Description |
 |-----|---------|-------------|
-| `AI_GUARDIAN_VERSION` | `1.23.0` | PyPI version or `.whl` filename |
-| `AI_GUARDIAN_REST_PORT` | `63152` | Daemon REST API / web console port |
+| `AI_GUARDIAN_VERSION` | `1.24.0` | PyPI version or `.whl` filename |
+| `AI_GUARDIAN_REST_PORT` | `63152` | Daemon REST API port, not a Web Console listener |
 | `UV_VERSION` | `0.11.16` | uv package manager version |
 | `OPENCODE_VERSION` | `1.19.0` | OpenCode V1 version for both support images |
 | `PI_VERSION` | `0.99.0` | Pi coding agent version for the normal image (native MCP registration support) |
+| `GROK_VERSION` | `1.0.63` | Grok Build version for the normal image |
+| `OPENCLAW_VERSION` | `2026.6.1` | Node-compatible OpenClaw version for the normal image |
+| `INCLUDE_GITGUARDIAN` | `false` | Opt in to bundling the cloud-scanner CLI in either image |
 
 The dedicated OpenShell image also records its qualification inputs as OCI
 labels: the report schema version, AI Guardian build value, pinned NVIDIA base
@@ -1557,8 +1623,13 @@ The test image extends the base image with bundled dummy-agent scenarios for hoo
 podman build -t ai-guardian container/
 
 # Build test image on top
-podman build -f container/Dockerfile.test -t ai-guardian-test container/
+podman build -f container/Dockerfile.test -t ai-guardian-test .
 ```
+
+The test-image context must be the repository root: the Dockerfile copies both
+`src/ai_guardian/` and `container/` assets. These recipes are for deliberate
+container validation; routine local changes use related unit/UX tests and leave
+scenario-container runs to CI.
 
 ### Run
 
@@ -1568,7 +1639,7 @@ podman run --rm ai-guardian-test /sandbox/run-scenarios.sh
 
 # Run a specific scenario
 podman run --rm ai-guardian-test \
-  ai-guardian dummy-agent --script /sandbox/scenarios/basic-secret.yaml
+  ai-guardian dummy-agent --script /sandbox/scenarios/standard/basic-secret.yaml
 
 # Interactive REPL
 podman run -it ai-guardian-test ai-guardian dummy-agent
@@ -1624,19 +1695,62 @@ misconfigured. If the CLI version is unavailable or cannot be parsed, AI Guardia
 does not classify it as pre-1.0. See [Troubleshooting](TROUBLESHOOTING.md#general-diagnostics)
 for doctor output details.
 
+## Configuration health and runtime activation
+
+Setup health and runtime activation are separate statuses in Doctor, the tray's
+IDE/CLI Setup menu, and the Console. Configuration health checks installed hook
+or plugin artifacts and applicable MCP registration. It does not prove that an
+already-running agent loaded those artifacts or invoked a callback.
+
+Doctor, automatic setup, and tray health checks share local installation
+evidence, including every registered CLI executable alias on `PATH` and
+integration-specific configuration or hook/plugin artifacts. Empty directories
+are not installation evidence. Kiro requires a detected `kiro-cli`/`kiro`
+executable or project hook scripts; user MCP settings alone do not identify an
+installed Kiro application. Absent CLI integrations show **Not installed** with
+runtime activation **Not detected**, not **Unverified**. Doctor lists integrations
+alphabetically by display name. Installation detection does not prove activation.
+
+OMP installation detection accepts its CLI on the doctor's PATH or recognized
+native user-profile files, independently of whether AI Guardian's hook has been
+installed. A fresh OMP installation without Guardian configuration needs setup;
+it is not reported as absent, and installation evidence never proves activation.
+
+For a detected CLI, **Unverified** means AI Guardian has no host-provided runtime
+signal proving activation; it is not itself a configuration fault and does not
+mean the integration is necessarily inactive. **Verified** and **Failed** are
+reserved for explicit runtime evidence. **Not detected**, **Check unavailable**,
+and **Not applicable** distinguish missing integrations, unsuccessful detection,
+and integrations without a local CLI runtime. Version commands identify the CLI
+version only; their output does not prove plugin installation or activation.
+
+Kilo illustrates this limitation: its V1-style CLI auto-discovers plugins, and
+AI Guardian can inspect its plugin artifact, declared callbacks, and separate
+MCP entry, but has no signal that confirms a running Kilo process loaded the
+plugin. `kilo plugin --version` reports the CLI version; it does not report
+whether AI Guardian's plugin is installed or loaded. The same rule applies to
+every CLI integration: static setup verification and version detection never
+promote runtime activation to **Verified**.
+
 ### Codex and ChatGPT desktop scope
 
 `OpenAI Codex (CLI + Desktop)` means Codex CLI and **Codex mode** in the
 ChatGPT desktop app. It does not include regular ChatGPT mode in that app.
-AI Guardian's Codex lifecycle hooks currently run only for the Codex hook
-surface, so regular ChatGPT mode is not protected by those hooks. The ChatGPT
-desktop app, Codex CLI, and Codex IDE extension can share MCP configuration,
-but shared MCP availability is separate from hook enforcement and does not
-extend Codex lifecycle hooks to regular ChatGPT mode. See the official
+AI Guardian's Codex lifecycle hooks run only on the Codex hook surface.
+Regular ChatGPT mode is outside those hooks. `ai-guardian setup --ide chatgpt`
+instead creates a separate desktop-only local plugin in the personal marketplace
+at `~/.agents/plugins/marketplace.json`, with its source under
+`~/.agents/plugins/ai-guardian-chatgpt/`. The plugin provides user-invoked,
+advisory MCP tools; it does not monitor or block prompts, tools, or results.
+Doctor verifies the local source and marketplace configuration, not whether the
+user installed or loaded it in ChatGPT. `--no-mcp` removes AI Guardian's source
+and marketplace entry, but does not manage a host-cached plugin copy. See the
+official
 [Codex environments](https://learn.chatgpt.com/docs/environments/modes),
 [Codex hooks](https://learn.chatgpt.com/docs/hooks), and
-[MCP](https://learn.chatgpt.com/docs/extend/mcp) documentation for the
-upstream distinction.
+[desktop-only plugin](https://developers.openai.com/plugins/deploy/desktop-only.md)
+and [plugin packaging](https://developers.openai.com/plugins/build/plugins.md)
+documentation for the upstream format.
 
 ## Supported Agents
 
@@ -1647,6 +1761,7 @@ upstream distinction.
 | GitHub Copilot | `--ide copilot` | Full | N/A | **Complete** |
 | Grok Build | `--ide grok` | 6 managed events; only `PreToolUse` blocks | Local TOML `config.toml` | **Complete for documented hooks; passive output is observation-only** |
 | OpenAI Codex (CLI + Desktop) | `--ide codex` | 5 managed events (12 recognized) | Global `config.toml` | **Complete for Codex CLI and desktop Codex mode** |
+| ChatGPT desktop (regular mode) | `--ide chatgpt` | N/A | Desktop-only local plugin in the personal marketplace | **MCP-only advisory; ChatGPT installation/load is unverified** |
 | Windsurf | `--ide windsurf` | Full | N/A | **Complete** |
 | Gemini CLI | `--ide gemini` | Full | N/A | **Complete** |
 | Cline / ZooCode | `--ide cline` | Full | N/A | **Complete** |
@@ -1654,9 +1769,10 @@ upstream distinction.
 | Augment Code | `--ide augment` | Full | N/A | **Complete** |
 | AiderDesk | `--ide aiderdesk` | Extension | N/A | **Complete** |
 | OpenClaw | `--ide openclaw` | Plugin | N/A | **Complete** |
-| OpenCode V1/V2 | `--ide opencode` | Version-aware plugin | N/A | **Host contracts complete; normal-image V1 supported; OpenShell V1 Vertex path implemented, live qualification manual** |
-| Kilo Code CLI | `--ide kilo` | V1 `chat.message` and tool callbacks | `~/.config/kilo/kilo.json` (`mcp`) | **Historical OpenCode-applicable Release Readiness matrix passed for Kilo 7.8.27; current-candidate requalification is pending; product container/OpenShell runtime remains unqualified** |
+| OpenCode V1/V2 | `--ide opencode` | Version-aware plugin | N/A | **Host contracts complete; prompt security rules are not model-context injectable through the plugin hook; normal-image V1 supported; OpenShell V1 Vertex path implemented, live qualification manual** |
+| Kilo Code CLI | `--ide kilo` | V1 `chat.message` and tool callbacks | `~/.config/kilo/kilo.json` (`mcp`) | **Prompt security rules are not model-context injectable through the V1 callback; historical OpenCode-applicable Release Readiness matrix passed for Kilo 7.8.27; current-candidate requalification is pending; product container/OpenShell runtime remains unqualified** |
 | Pi | `--ide pi` | Managed extension (hooks + native MCP registration; eight callbacks) | Pi extension API (`registerMcpServer`; Pi 0.99.0+) | **Complete** |
+| Oh My Pi (OMP) | `--ide omp` | Trusted TypeScript hook (input, pre-agent prompt gate, tool-call, tool-result, Bash, lifecycle) | Project `.omp/mcp.json`; user `~/.omp/agent/mcp.json` | **Native OMP 19.3.0 smoke lane; hook/MCP setup and identity/version evidence required** |
 | Antigravity CLI (agy) | `--ide antigravity` | Partial | Full | **Complete** |
 | Crush (Charmbracelet) | `--ide crush` | Partial | Full | **Complete** |
 | Junie (JetBrains) | `--ide junie` | N/A | Full | **MCP-only** |
@@ -1678,6 +1794,7 @@ supports a relocated user home. With no variables set, defaults below apply.
 |---|---|---|---|
 | Claude Code | `CLAUDE_CONFIG_DIR` | Hooks: `<dir>/settings.json`; MCP: `<dir>/.claude.json`; sessions: `<dir>/projects` | Project `.claude/` and `.mcp.json` paths are not redirected |
 | OpenAI Codex | `CODEX_HOME` | Hooks: `<dir>/hooks.json`; MCP: `<dir>/config.toml`; sessions: `<dir>/sessions` | Project `.codex/` layers remain project-local |
+| ChatGPT desktop (regular mode) | None documented or used by AI Guardian | Plugin: `~/.agents/plugins/ai-guardian-chatgpt`; marketplace: `~/.agents/plugins/marketplace.json` | User installs the marketplace plugin in ChatGPT desktop; host cache and activation are not managed or verified |
 | Cursor | `CURSOR_CONFIG_DIR` | User hooks: `<dir>/hooks.json`; user MCP: `<dir>/mcp.json` | Project hooks/MCP remain under the selected project `.cursor/` directory |
 | GitHub Copilot CLI | `COPILOT_HOME` | Hooks: `<dir>/hooks/hooks.json`; optional MCP: `<dir>/mcp-config.json`; CLI transcript: `<dir>/session-state/events.jsonl` | Project files are not redirected; without the variable the hook default remains `~/.github/hooks/hooks.json` |
 | Grok Build | `GROK_HOME` | Hooks: `<dir>/hooks/ai-guardian.json`; MCP: `<dir>/config.toml` | Project hooks/MCP remain under the selected project `.grok/` directory; no local transcript adapter |
@@ -1691,6 +1808,7 @@ supports a relocated user home. With no variables set, defaults below apply.
 | OpenCode V1/V2 | `OPENCODE_CONFIG` (file), then `OPENCODE_CONFIG_DIR` (directory); V2 may also use `OPENCODE_DB` | Config: selected JSON/JSONC file; plugin: its adjacent `<config-dir>/plugins`; shared bridge: `<config-dir>/ai-guardian`; V2 local discovery: `.opencode/plugins/` | Project-local config remains project-local; V2 database discovery uses `opencode debug paths db` when available |
 | Kilo Code CLI | `KILO_CONFIG_DIR` (directory); `KILO_CONFIG` is a separate config overlay and does not select the MCP writer target | MCP: `<config-dir>/kilo.json` (existing `kilo.jsonc`/OpenCode-compatible files take native precedence); plugin: `<config-dir>/plugin`; default config root: `~/.config/kilo`, with legacy discovery roots `~/.kilocode` and `~/.kilo`; skills: `~/.kilo/skills` (legacy `~/.kilocode/skills`; also `~/.agents/skills`) | Plugin: `.kilo/plugin` (or `.kilocode/plugin` when that existing location is selected); skills: `.kilo/skills` (legacy `.kilocode/skills`; also `.agents/skills`); MCP follows `kilo mcp add` precedence and stays project-local |
 | Pi | `PI_CODING_AGENT_DIR` for the agent home; `PI_CODING_AGENT_SESSION_DIR` for sessions | Managed extension: `<dir>/extensions/ai-guardian/index.ts` plus `package.json`; sessions: `<session-dir>/*.jsonl` | Project extension remains under `<project>/.pi/extensions/ai-guardian`; native MCP registration is supplied by the extension |
+| Oh My Pi (OMP) | No documented home relocation variable | Hook: `<home>/.omp/agent/hooks/pre/ai-guardian.ts`; project hook: `<project>/.omp/hooks/pre/ai-guardian.ts`; MCP: `<home>/.omp/agent/mcp.json` or `<project>/.omp/mcp.json` | OMP MCP definitions are JSON `mcpServers`; project scope is explicit and remains project-local |
 | Windsurf | No documented home relocation variable; `WINDSURF_TRANSCRIPTS_DIR` is transcript-only | Existing defaults remain unchanged | Project hooks/settings retain their existing scope |
 | Augment Code | No documented home relocation variable | Existing defaults remain unchanged | Project paths retain their existing scope |
 | Crush | `CRUSH_GLOBAL_CONFIG` for the global MCP file; `CRUSH_GLOBAL_DATA` is not used for setup | Explicit global MCP file only | Hook and default `.crush.json` setup remain project-local |
@@ -1701,13 +1819,26 @@ rather than choosing a separate policy. Secret findings always block. Native
 hook limitations can still affect whether an outcome can be enforced or shown,
 so qualification is recorded per host and event.
 
+OMP 19.3 loads the generated TypeScript hook from `hooks/pre`; installing a second
+copy under `extensions` registers duplicate callbacks. Its `input` event covers
+interactive/RPC entry, but `--print` goes directly to the agent session. The
+`before_agent_start` check scans the final prompt and cancels denied primary
+dispatch through `ctx.abort()`, with safe stderr feedback in headless mode.
+Optional host auxiliary requests that run before this event are not qualified
+by this gate. Native exact-SHA CLI qualification remains pending.
+
+OMP's registry contract still marks Docker/OpenShell product runtimes unsupported.
+The normal-container selector and entrypoint nevertheless include `omp`; selection
+and generated configuration are not product-runtime qualification. Keep that
+validation gap explicit; see the [OMP runtime boundary](CLI_RUNTIME_CHECKLIST.md#current-omp-boundary).
+
 Kilo setup and tray health count the auto-discovered plugin as one managed
 artifact, not as callback coverage. The generated plugin declares `chat.message`
 for prompt scanning and `tool.execute.before` / `tool.execute.after` for tool
 processing. Kilo auto-discovers local plugin files in its `plugin/` directory;
 the separate `kilo plugin` command installs npm packages and adds config entries.
 The Kilo JSON/JSONC config stores MCP registration under `mcp`, not hook entries.
-User-reported Kilo 7.8.27 native tests confirmed a blocked synthetic prompt was
+Historical user-reported Kilo 7.8.27 native tests confirmed a blocked synthetic prompt was
 replaced with a fixed refusal and Bash post-tool output was redacted. Historical
 full-matrix evidence for the `kilo-cli-smoke` Release Readiness job passed all
 OpenCode-applicable cases and correlated MCP-version evidence on 2026-11-20
@@ -1739,8 +1870,8 @@ relocation variable deliberately keep their existing defaults.
 ## Coverage-to-test matrix
 
 For actual CLI invocation coverage, see the separate [real-agent CLI coverage
-ledger](REAL_AGENT_CLI_COVERAGE.md). It includes all thirteen canonical host CLIs
-(including Goose and Kilo), partial pre-tool lanes, explicit blockers and CI drift tests.
+ledger](REAL_AGENT_CLI_COVERAGE.md). It includes all fourteen canonical host CLIs
+(including OMP, Goose, and Kilo), partial pre-tool lanes, explicit blockers and CI drift tests.
 This matrix's adapter/generated-bridge evidence does not establish native CLI
 execution, output containment or product-runtime qualification.
 
@@ -1760,6 +1891,7 @@ bridge contracts because their host SDKs are not repository dependencies.
 | `copilot` | Dedicated adapter, prompt/pre-tool response contract and no-local-MCP boundary | Copilot CLI JSONL and VS Code delta journal; browser session adapter | Isolated managed-event matrix; command-hook health |
 | `grok` | Dedicated camelCase adapter, six managed events, project hook/MCP setup | No local transcript/session adapter | Isolated managed-event matrix; PreToolUse deny contract and passive-event limitation |
 | `codex` | Dedicated adapter, five managed events, layered config/MCP reconciliation, Codex UX contracts | Codex JSONL default-path discovery; browser session adapter | Isolated event matrix; CLI/desktop Codex-mode scope explicitly separated from regular ChatGPT |
+| `chatgpt` | Distinct no-hook adapter identity, desktop-only plugin package, personal marketplace merge/removal and source health | No local transcript/session adapter | Isolated plugin/MCP setup and verification; user installation/load remains unverified; advisory-only boundary |
 | `windsurf` | Dedicated adapter and nine managed command-hook events | Windsurf JSONL; browser session adapter | Isolated all-managed-event matrix; command-hook process I/O |
 | `gemini` | Dedicated adapter, SessionStart/BeforeAgent/BeforeTool/AfterTool mapping | Explicit-path JSONL; browser session adapter | Isolated all-managed-event matrix; command-hook health |
 | `cline` | Cline adapter and script-hook setup/reconciliation | Cline JSON-array transcript; shared Cline session adapter | Isolated script-event matrix; project-local hook scope |
@@ -1770,6 +1902,7 @@ bridge contracts because their host SDKs are not repository dependencies.
 | `opencode` | Version-aware V1/V2 plugin bridge, SQLite/session setup, and shared TypeScript process/response boundary | OpenCode SQLite with V1 fallback and V2 runtime path discovery; browser session adapter | Generated plugin/registration E2E boundary; V1/V2 config-key reconciliation |
 | `kilo` | Kilo-identity adapter and V1 plugin bridge with prompt and tool callbacks; native MCP config shape and separate Kilo roots | No local transcript/session adapter | Generated plugin/MCP setup and project-scope E2E; historical full OpenCode-applicable native CLI matrix passed for 7.8.27 in Release Readiness run 44684917315, with current-candidate requalification pending; no product container/OpenShell qualification |
 | `pi` | Dedicated adapter, managed extension/native MCP registration, and Claude-compatible response boundary | Pi JSONL; browser session adapter | Generated extension/registration E2E boundary; project/user trust and native MCP registration diagnostics |
+| `omp` | Dedicated OMP adapter and generated trusted TypeScript hook for input, pre-agent prompt, tool-call, and tool-result events | No transcript/session adapter; OMP MCP uses `.omp/mcp.json` or `~/.omp/agent/mcp.json` | Executable callback contracts plus native 19.3.0 mock-provider/MCP identity smoke; exact-SHA native requalification is pending; Docker/OpenShell product runtime remains unsupported |
 | `augment` | Dedicated adapter/tool-name mapping and Pre/Post command-hook setup | No local transcript; server-side storage documented | Isolated Pre/Post matrix; local-hook and no-local-transcript limitation |
 | `crush` | Dedicated adapter and PreToolUse-only setup/response contract | No transcript/session adapter; upstream surface is partial | Isolated PreToolUse matrix; Windows generated-hook structure and partial-surface limitation |
 | `junie` | MCP/rules setup and explicit no-hook adapter placeholder | No transcript/session adapter | Isolated MCP-only registration/health boundary; advisory, non-enforcing behavior |
@@ -1796,14 +1929,16 @@ blocking, observation, context injection, and output transformation.
 | Grok Build | Yes | Yes | Yes | Yes (observation) | N/A | Yes | Yes |
 | Goose | Yes | Yes (observation) | Yes | Yes (observation) | Not installed | N/A | Yes |
 | OpenAI Codex (CLI + Desktop) | N/A | Yes | Yes | Yes | N/A | Yes | Yes |
+| ChatGPT desktop (regular mode) | N/A | N/A | N/A | N/A | N/A | N/A | N/A |
 | Windsurf | N/A | Yes | Yes | Yes | Yes | N/A | N/A |
 | Gemini CLI | Yes | Yes (BeforeAgent) | Yes | Yes | N/A | N/A | N/A |
 | Cline / ZooCode | N/A | Yes | Yes | Yes | N/A | N/A | N/A |
 | Kiro | N/A | Yes | Yes | Yes | N/A | N/A | N/A |
 | Augment Code | N/A | N/A | Yes | Yes | N/A | N/A | N/A |
 | OpenCode V1/V2 | N/A | Yes (chat.message / prompt) | Yes | Yes | N/A | N/A | Yes (V1 session.end; V2 session.deleted) |
-| Kilo Code CLI | N/A | `chat.message` (7.8.27 smoke verified fixed-refusal replacement; does not cancel the model turn) | Yes (`tool.execute.before`; native denial/allow cases passed in the 7.8.27 smoke) | Yes (`tool.execute.after`; Bash/Write and secret/PII output cases passed in the 7.8.27 smoke) | N/A | N/A | N/A |
+| Kilo Code CLI | N/A | `chat.message` (historical 7.8.27 smoke verified fixed-refusal replacement; does not cancel the model turn) | Yes (`tool.execute.before`; native denial/allow cases passed in the historical 7.8.27 smoke) | Yes (`tool.execute.after`; Bash/Write and secret/PII output cases passed in the historical 7.8.27 smoke) | N/A | N/A | N/A |
 | Pi | Yes (`session_start`) | Yes (`input`) | Yes (`tool_call`, `user_bash`) | Yes (`tool_result`) | N/A | N/A | Yes (`session_shutdown`) |
+| Oh My Pi (OMP) | Yes (`session_start`) | Yes (`input`, `before_agent_start`; gate, not verified rewriting) | Yes (`tool_call`, `user_bash`) | Yes (`tool_result`) | N/A | N/A | Yes (`session_shutdown`) |
 | Antigravity CLI | N/A | Yes (PreInvocation) | Yes | Yes (no output) | N/A | N/A | N/A |
 | Crush | N/A | N/A | Yes | N/A | N/A | N/A | N/A |
 | Junie | N/A | N/A | N/A | N/A | N/A | N/A | N/A |
@@ -1827,16 +1962,16 @@ of truth for host/version limitations and failure behavior.
 
 | Profile | Integrations |
 |---|---|
-| **Prompt control and pre-tool gate** | Claude Code; Cursor desktop/local CLI; Codex CLI and desktop Codex mode; Windsurf; Gemini CLI; Kiro IDE; AiderDesk; OpenCode V1/V2; Pi. OpenCode replaces the submitted draft with a fixed refusal rather than returning a native prompt denial. |
+| **Prompt control and pre-tool gate** | Claude Code; Cursor desktop/local CLI; Codex CLI and desktop Codex mode; Windsurf; Gemini CLI; Kiro IDE; AiderDesk; OpenCode V1/V2; Pi; OMP. OpenCode replaces the submitted draft with a fixed refusal rather than returning a native prompt denial; OMP gates the prompt without verified rewriting. |
 | **Pre-tool gate; prompt gate absent, advisory, conditional, or unverified** | Copilot command hooks; Grok Build; Antigravity CLI; Cline; Cursor Cloud Agent; Kiro CLI; OpenClaw; ZooCode; Augment; Crush; Kilo Code CLI (historical full-matrix pre-tool cases passed; current-candidate requalification is pending; prompt replacement does not cancel the model turn). Copilot's command prompt-hook output is ignored; Antigravity injects advice but does not terminate the model request. |
-| **MCP-only advisory checks** | Junie. MCP availability does not itself enforce a check; the agent must call and follow it. |
+| **MCP-only advisory checks** | Junie; ChatGPT desktop regular mode through its optional local plugin. MCP availability does not itself enforce a check; the agent must call and follow it. |
 
 Post-tool result handling is a separate capability. Claude Code supports
 model-visible output replacement, but a post-tool `block` alone leaves the
 original result visible. Cursor replacement is documented for supported MCP
 results only. Codex can replace a completed result with feedback, not a
 sanitized copy of that result. Gemini can withhold a sensitive result using a
-fixed refusal. AiderDesk, OpenCode, and Pi have host-side result transformation
+fixed refusal. AiderDesk, OpenCode, Pi, and OMP have host-side result transformation
 paths; OpenCode V1 block behavior is not counted as a verified redaction
 guarantee. Other paths are observation/context-only, not installed, or
 unverified as detailed below. Kilo's generated V1 plugin declares `chat.message`
@@ -1878,6 +2013,7 @@ a guarantee that every installed version behaves identically.
 | `copilot` | Copilot cloud coding-agent job | **Not installed** by AI Guardian. | **Not installed** by AI Guardian. | **Not installed** by AI Guardian. | The local `COPILOT_HOME`/user command-hook setup does not provision a repository's remote `.github/hooks/` policy. Do not infer cloud enforcement from a local CLI/IDE installation. [Hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference). |
 | `grok` | Grok Build command hooks | **Observe only** in AI Guardian; the adapter emits no prompt decision or context. | **Gate** on an explicit deny. | **Observe only**; passive-event output is ignored, so no result replacement. | Command hooks receive event JSON on stdin and return JSON/exit status. AI Guardian does not set a timeout; Grok's documented default is 5s. Only an explicit deny blocks; crashes, malformed output, non-deny exit codes, and timeouts fail open. Project hooks require the project to be trusted. [Hooks reference](https://docs.x.ai/build/features/hooks). |
 | `codex` | Codex CLI and desktop **Codex mode** only; not regular ChatGPT mode | **Gate** with a block decision or exit 2; no prompt rewrite. | **Gate**; the deny response includes Codex's required sanitized `permissionDecisionReason`. | **Replace with feedback** when blocked; Codex can substitute the completed result with feedback, but AI Guardian does not claim a sanitized replacement of the original result. | Command hooks use JSON stdin/stdout. Generated timeout is 300s for prompt/pre-tool and 60s for post-tool. Hooks must be reviewed/trusted by Codex; ordinary hook failures continue rather than deny. Post-tool runs after side effects. [Codex hooks](https://learn.chatgpt.com/docs/hooks); [scope note](#codex-and-chatgpt-desktop-scope). |
+| `chatgpt` | Regular ChatGPT mode in the desktop app; separate from Codex mode | **Not installed**; no prompt hook | **Not installed**; no tool gate | **Not installed**; no result hook | Setup creates a root `plugin.json` and `mcp.json` local plugin source under `~/.agents/plugins/ai-guardian-chatgpt/` and merges one entry into `~/.agents/plugins/marketplace.json`, backing up changed existing files and preserving unrelated marketplace/plugin server entries. The MCP server is stdio and advisory; the user must install the plugin in ChatGPT's Plugins Directory and invoke its tools. Setup/Doctor cannot verify host installation or activation. `--no-mcp` removes the source and marketplace entry, not any host-cached copy. [Desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only.md); [plugin packaging](https://developers.openai.com/plugins/build/plugins.md). |
 | `windsurf` | Cascade hooks in the configured user/project scope | **Gate** through `pre_user_prompt` (exit 2). | **Gate** through installed pre-command, pre-read, pre-write, and pre-MCP events (exit 2). | **Observe only**; post-hooks cannot block or replace completed tool results. | Command receives event JSON on stdin; exit 2 blocks pre-hooks, other errors continue. AI Guardian does not set a timeout or `show_output`. Hook files must be present in the actual Cascade scope. [Cascade hooks](https://docs.windsurf.com/windsurf/cascade/hooks). |
 | `gemini` | Gemini CLI | **Gate** through `BeforeAgent`; no prompt rewrite. | **Gate** through `BeforeTool`. | **Withhold by refusal** on a sensitive result; Gemini replaces the model-visible result with a fixed refusal, not AI Guardian's sanitized copy. | Command hooks use JSON stdin/stdout. Host default timeout is 60s; exit 2 blocks, while other nonzero exits warn and continue. Requires the generated Gemini settings hook config to be loaded. [Hooks reference](https://geminicli.com/docs/hooks/reference/). |
 | `antigravity` | Antigravity CLI (`agy`) | **Advice only** through `PreInvocation`, the closest equivalent; AI Guardian does not set the host's `terminationBehavior: terminate`. | **Gate** on explicit deny; a clean check returns `ask` to preserve the host permission flow. | **Observe only** for tool output: Antigravity's `PostToolUse` payload has no result content. | CamelCase JSON on stdin/stdout. AI Guardian configures 300s for `PreToolUse` and 60s for `PostToolUse`/`PreInvocation`. Requires `~/.gemini/config/hooks.json` (or the configured hook file) and `agy`. Host handling of hook process failure is not relied on; verify the target version. [Hooks reference](https://antigravity.google/docs/hooks/). |
@@ -1887,14 +2023,53 @@ a guarantee that every installed version behaves identically.
 | `kiro` | Kiro CLI (including documented CLI hook surfaces) | **Observe/advice only**: CLI Prompt Submit hooks cannot block, even though the trigger exists. | **Gate** on explicit exit 2. | **Advice/context only**; no safe output replacement. | Command JSON on stdin; default timeout is 60s. CLI Prompt Submit nonzero exits are warnings; Pre Tool Use exit 2 blocks. Standalone hook files and exact event availability vary by CLI generation; verify the installed version. [Hook actions](https://kiro.dev/docs/hooks/actions/); [hook triggers](https://kiro.dev/docs/hooks/types/). |
 | `aiderdesk` | AiderDesk extension v0.55.0+ with the AI Guardian extension enabled | **Gate** via `onPromptStarted` returning `{ blocked: true }`. | **Conditional gate** through `onToolApproval`/`onToolCalled`; host execution paths can differ in which callbacks fire. | **Replace output** through `onToolFinished` where that callback runs; tool side effects have already occurred. | Extension callback invokes the shared process bridge synchronously; bridge timeout is 30s. Explicit exit 1/2 findings block; spawn errors/timeouts fail open. Requires the extension and `ai-guardian` executable in the extension environment. [Extension events](https://aiderdesk.dev/docs/extensions/events); [AI Guardian setup](AIDERDESK.md). |
 | `openclaw` | OpenClaw Gateway plugin | **Observe only**: AI Guardian scans `message_received`, but that event ignores returned handler values, so `cancel` is not a prompt gate. | **Gate** through `before_tool_call`. | **Observe only**: `after_tool_call` is an observe hook and the plugin discards the scan result. | Plugin calls the shared process bridge synchronously with JSON; 30s timeout. Explicit exit 1/2 findings block pre-tool calls; other bridge failures fail open. Requires the plugin to be loaded by the Gateway. [Hook reference](https://docs.openclaw.ai/plugins/hooks/reference); [AI Guardian setup](#ide-specific-home-and-configuration-paths). |
-| `opencode` | OpenCode V1 (`opencode-ai` 1.x) | **Replace** blocked prompts with a fixed refusal; with the trusted non-blocking option, replace a verified sensitive finding with sanitized text and a warning toast. Not a native prompt-cancel result. | **Gate** by throwing from `tool.execute.before`. | **Conditional transformation**: the V1 callback applies an explicit returned replacement; a blocked post-hook throws, which is not counted as a verified safe-redaction guarantee. | Plugin invokes shared JSON process bridge; 30s timeout. OpenCode bridge failures and missing workspace identity fail closed. Requires V1 plugin registration and its adjacent bridge. Tool side effects precede post-tool handling. [OpenCode guide](OPENCODE.md); [plugin hooks](https://opencode.ai/docs/plugins/). |
-| `opencode` | OpenCode V2 (`@opencode/cli` 2.x) | **Replace** blocked prompts with a fixed refusal; with the trusted non-blocking option, replace a verified sensitive finding with sanitized text and a visible transcript notice. Clears attachments/mentions in either replacement path. | **Gate** by throwing from `execute.before`. | **Replace/withhold** the completed model-visible result; V2 updates the owned result before reporting a block. | Plugin invokes shared JSON process bridge; 30s timeout. Missing workspace identity and bridge failures fail closed. Requires V2 plugin discovery and V2 artifacts; V1 plugin code does not run in V2. [OpenCode guide](OPENCODE.md); [migration guide](https://opencode.ai/docs/build/plugins/migrate-v1/). |
-| `kilo` | Kilo Code CLI 7.8.27, V1 `@kilocode/plugin` | **Prompt replacement verified; native cancellation not claimed**: `chat.message` replaces a blocked prompt with a fixed refusal. The historical matrix passed prompt-injection and secret cases, with secret findings blocked and only the refusal reaching the mock provider; Kilo may continue the model turn with that replacement. | **Native gate verified for historical tested cases**: the historical matrix passed native pre-tool denial/no-execution and allowed-call cases, with correlated results and clean exits. | **Replacement verified for historical tested cases**: Bash/Write identity, sensitive-output absence, and clean-tool cases passed. `tool.execute.after` assigns verified sanitized text to `output.output` or substitutes a fixed refusal on block/invalid replacement, clearing the original title/metadata. | Plugin uses the shared JSON bridge with a 30s timeout; missing workspace identity and bridge failures fail closed. Plugin files are auto-discovered from Kilo config directories. MCP uses the documented `mcp` object in `kilo.json`/`kilo.jsonc`; setup follows `kilo mcp add`, not OpenCode's environment/config roots. Historical full-matrix evidence: [Release Readiness run 44684917315](https://github.com/RedHatProductSecurity/ai-guardian/actions/runs/44684917315), Kilo 7.8.27; exact-SHA requalification for the current candidate is pending. Product container/OpenShell runtime remains unqualified. [MCP CLI docs](https://kilo.ai/docs/automate/mcp/using-in-cli); [plugin hooks](https://kilo.ai/docs/automate/extending/plugins); [v7.8.27 plugin API types](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/plugin/src/index.ts); [v7.8.27 MCP resolver](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/opencode/src/cli/cmd/mcp.ts); [v7.8.27 tool callbacks](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/opencode/src/session/tools.ts). |
+| `opencode` | OpenCode V1 (`opencode-ai` 1.x) | **Replace** blocked prompts with a fixed refusal; security rules are not injected because the bridge has no model-context response field. With the trusted non-blocking option, replace a verified sensitive finding with sanitized text and a warning toast. | **Gate** by throwing from `tool.execute.before`. | **Conditional transformation**: the V1 callback applies an explicit returned replacement; a blocked post-hook throws, which is not counted as a verified safe-redaction guarantee. | Plugin invokes shared JSON process bridge; 30s timeout. OpenCode bridge failures and missing workspace identity fail closed. Requires V1 plugin registration and its adjacent bridge. Tool side effects precede post-tool handling. [OpenCode guide](OPENCODE.md); [plugin hooks](https://opencode.ai/docs/plugins/). |
+| `opencode` | OpenCode V2 (`@opencode/cli` 2.x) | **Replace** blocked prompts with a fixed refusal; security rules are not injected because the prompt hook has no separate model-context response field. With the trusted non-blocking option, replace a verified sensitive finding with sanitized text and a visible transcript notice. | **Gate** by throwing from `execute.before`. | **Replace/withhold** the completed model-visible result; V2 updates the owned result before reporting a block. | Plugin invokes shared JSON process bridge; 30s timeout. Missing workspace identity and bridge failures fail closed. Requires V2 plugin discovery and V2 artifacts; V1 plugin code does not run in V2. [OpenCode guide](OPENCODE.md); [migration guide](https://opencode.ai/docs/build/plugins/migrate-v1/). |
+| `kilo` | Kilo Code CLI 7.8.27, V1 `@kilocode/plugin` | **Prompt replacement verified; native cancellation not claimed**: `chat.message` replaces a blocked prompt with a fixed refusal. Security rules are not injected because the callback has no separate model-context response field. The historical matrix passed prompt-injection and secret cases, with secret findings blocked and only the refusal reaching the mock provider; Kilo may continue the model turn with that replacement. | **Native gate verified for historical tested cases**: the historical matrix passed native pre-tool denial/no-execution and allowed-call cases, with correlated results and clean exits. | **Replacement verified for historical tested cases**: Bash/Write identity, sensitive-output absence, and clean-tool cases passed. `tool.execute.after` assigns verified sanitized text to `output.output` or substitutes a fixed refusal on block/invalid replacement, clearing the original title/metadata. | Plugin uses the shared JSON bridge with a 30s timeout; missing workspace identity and bridge failures fail closed. Plugin files are auto-discovered from Kilo config directories. MCP uses the documented `mcp` object in `kilo.json`/`kilo.jsonc`; setup follows `kilo mcp add`, not OpenCode's environment/config roots. Historical full-matrix evidence: [Release Readiness run 44684917315](https://github.com/RedHatProductSecurity/ai-guardian/actions/runs/44684917315), Kilo 7.8.27; exact-SHA requalification for the current candidate is pending. Product container/OpenShell runtime remains unqualified. [MCP CLI docs](https://kilo.ai/docs/automate/mcp/using-in-cli); [plugin hooks](https://kilo.ai/docs/automate/extending/plugins); [v7.8.27 plugin API types](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/plugin/src/index.ts); [v7.8.27 MCP resolver](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/opencode/src/cli/cmd/mcp.ts); [v7.8.27 tool callbacks](https://github.com/Kilo-Org/kilocode/blob/v7.8.27/packages/opencode/src/session/tools.ts). |
 | `pi` | Pi extension in user or project scope | **Gate** through `input` returning `action: handled`; extension commands handled earlier are outside this event. | **Gate** through `tool_call` and the native `user_bash` callback. | **Replace or mark as error** through `tool_result`; assistant output is also checked at `message_end`. | Extension invokes `ai-guardian` synchronously with JSON and a 30s timeout. Explicit exit 1/2 findings block; other child-process failures/timeouts fail open. Requires the extension to be loaded and the executable available. [Extensions reference](https://pi.dev/docs/latest/extensions). |
+| `omp` | OMP trusted TypeScript hook in user or project `.omp/hooks/pre` | **Gate** through `input` and `before_agent_start`; sanitized prompt replacement is not a verified capability, so sensitive prompts remain blocking. Blocked errors and non-blocking warnings use OMP's native TUI notification API. Malformed or unavailable AI Guardian responses fail closed. | **Gate** through `tool_call` and `user_bash`; blocked errors are returned in the native block result and warnings use the TUI notification API. | **Replace or mark as error** through `tool_result`; OMP applies chained content/details changes to model-visible output and displays warning/error notifications. | Hook invokes `ai-guardian` synchronously with a 30s timeout and `AI_GUARDIAN_IDE_TYPE=omp`. Tool-call failures fail closed. Requires trusted hook loading and an installed `omp` executable. [OMP hooks](https://omp.sh/docs/hooks). |
 | `augment` | Augment/Auggie local command hooks | **Not installed as a gate**: upstream `PromptSubmit` is asynchronous and cannot block or change the prompt. | **Gate** on explicit deny for the installed matcher set. | **Feedback only**; post hooks cannot deny or replace results. | Synchronous command hooks use JSON stdin/stdout; AI Guardian sets a 5s timeout. Only exit 2 or a deny blocks; crashes/timeouts fail open. Installed matchers cover selected process, edit, save, view, and remove-files tools, not every possible tool. [Hooks reference](https://docs.augmentcode.com/cli/hooks). |
 | `crush` | Current AI Guardian project hook installs only `PreToolUse` | **Not installed**. | **Gate** using the Claude-compatible deny response or exit 2. | **Not installed** by AI Guardian. | Command receives JSON on stdin; AI Guardian configures a 30s timeout. Only an explicit deny is relied on; other process-failure behavior is not qualified here. This describes AI Guardian's installed surface, not every hook available in newer Crush releases. [Crush hooks](https://github.com/charmbracelet/crush/blob/main/docs/hooks/README.md). |
 | `junie` | Junie MCP-only integration | **Not available**. | **Not available**. | **Not available**. | AI Guardian installs no lifecycle hook protocol. MCP checks are advisory and depend on the agent choosing to call and follow them; no hook timing or hook failure default applies. [Junie environment and configuration](https://junie.jetbrains.com/docs/environment-variables.html). |
 | `goose` | Goose v1.59.0 Linux/macOS host CLI; not desktop/native Windows or product container/OpenShell runtimes | **Observe only**; no rewrite/context injection. | **Gate** via `decision: block`; sanitized reason. | **Observe only**; no withholding/replacement. | Open Plugins JSON command hooks; 360s pre-tool timeout and `on_failure: block`, 60s passive timeouts. Missing executable, malformed payload/response, scan failure, and timeout fail closed. Requires the effective enabled plugin; config health is not live activation proof. Stop is excluded: blocking continues generation rather than withholding output. MCP is advisory. [Goose contract](GOOSE.md). |
+
+### OMP MCP identity boundary
+
+OMP may probe and start configured MCP servers during tool discovery, before
+the `tool_call` hook runs. AI Guardian's launch-description and process checks
+are tool-dispatch identity gates, not a sandbox that prevents every configured
+MCP process from starting. Hook tests that reject a dispatch-time ping do not
+establish prevention of cold discovery. See the pinned
+[OMP MCP runtime lifecycle](https://github.com/can1357/oh-my-pi/blob/v19.3.0/docs/mcp-runtime-lifecycle.md).
+
+Unambiguous native registered MCP names remain aliases for permission-rule
+matching alongside canonical names, preserving existing allow/deny rules.
+Those aliases never grant Guardian's built-in identity exemption.
+
+Guardian dispatch approvals are tied to the observed client-link generation and
+checked in the native request-ID callback, after attachment recovery and before
+queuing the call. Reattachment, retargeting, or a reported process/state change
+invalidates pending approvals. The native broker has no atomic expected-PID
+condition and may restart the same immutable launch specification behind a
+lease, so this hook does not claim a global process-lifetime pin.
+
+Local IPC and direct hook fallback continue authenticating Guardian MCP identity
+while content scanning is paused. A missing acknowledgement is never identity
+proof. Remote REST does not attest a client's PID against the remote daemon's
+unrelated local process namespace.
+
+### Notification behavior
+
+Plugin/extension hosts with a documented notification API (Pi, OMP, and OpenCode)
+receive explicit native error notifications for blocks and warning notifications
+for non-blocking findings. AiderDesk uses extension warning logs through
+`context.log`, not a verified toast API. Hook-flavor CLIs do not expose one
+portable notification API: their adapters return the host-native user/error
+fields (`systemMessage`, `user_message`, `reason`, `errorMessage`, stderr, or
+equivalent). The host is responsible for rendering those fields in its TUI;
+AI Guardian must not claim a toast or notification where the host contract does
+not provide one. Kilo uses its documented structured warning/log path, while
+OpenClaw's gateway hook has no verified agent TUI notification surface.
 
 ## Hook Latency Support Matrix
 
@@ -1922,9 +2097,12 @@ integration guides.
 | AiderDesk | Extension | UserPromptSubmit, PreToolUse, PostToolUse | Supported |
 | OpenClaw | Plugin | UserPromptSubmit, PreToolUse, PostToolUse, Stop | Supported |
 | OpenCode | Plugin | UserPromptSubmit, PreToolUse, PostToolUse, Stop, SessionEnd | Supported |
+| Kilo Code CLI | V1 plugin bridge | UserPromptSubmit (`chat.message`), PreToolUse (`tool.execute.before`), PostToolUse (`tool.execute.after`) | Shared pipeline instrumentation; not a benchmark or runtime-activation claim |
 | Pi | Extension | SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd | Supported |
+| Oh My Pi (OMP) | Trusted TypeScript hook | SessionStart, UserPromptSubmit (`input`, `before_agent_start`), PreToolUse (`tool_call`, `user_bash`), PostToolUse (`tool_result`), SessionEnd | Shared pipeline instrumentation; not a benchmark or runtime-activation claim |
 | Crush | Command hooks | PreToolUse | Supported (partial hook surface) |
 | Junie | MCP | None | MCP-only; no hook latency |
+| ChatGPT desktop (regular mode) | Desktop-only local plugin MCP | None | MCP-only; no hook latency |
 | Goose | Command hooks | SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd | Supported; prompt/post events observation-only |
 | Aider CLI | Git pre-commit hook | None | Commit-time scan; no per-interaction hook latency |
 
@@ -1934,9 +2112,9 @@ Codex setup installs five managed events. The adapter also records timing for
 those recognized events. These events are recognized but are not installed or
 health-checked by `ai-guardian setup`.
 
-Junie's MCP calls and Aider CLI's commit-time `ai-guardian scan` do not enter
-the hook pipeline, so they do not create latency entries. A paused daemon also
-does not create entries because it intentionally skips hook processing.
+Junie's and ChatGPT's MCP calls and Aider CLI's commit-time `ai-guardian scan`
+do not enter the hook pipeline, so they do not create latency entries. A paused
+daemon also does not create entries because it intentionally skips hook processing.
 
 ## Interpreting violation coverage
 
@@ -1992,6 +2170,7 @@ remote image URLs receive pre-tool URL checks. See [Goose support](GOOSE.md).
 | offensive_language | Pre+Post | Enforce | Enforce | Partial | Partial | Advisory |
 | canary_detected | Pre+Post+Prompt | Enforce | Enforce | Partial | Partial | Advisory |
 | exfil_detection | Pre (Bash) | Enforce | Enforce | Partial | Enforce | Advisory |
+| topic_blocked | Pre+Post+Prompt | Enforce when opted in | Enforce when opted in | Partial | Partial | Advisory |
 
 **Legend:**
 
@@ -2188,7 +2367,7 @@ path for them.
 | `UserPromptSubmit` | Managed | Scans prompts, including prompt injection, secrets, PII, and transcript coverage. |
 | `PreToolUse` | Managed | Enforces tool permissions and pre-tool content/security scanners. |
 | `PermissionRequest` | Recognized, not managed | If configured by the user, applies the permission and security pipeline; denials use Codex’s nested decision shape. |
-| `PostToolUse` | Managed | Scans tool results and applies post-tool handling/redaction where supported. |
+| `PostToolUse` | Managed | Scans tool results; Codex can report feedback but has no verified model-visible sanitized-result replacement, so trusted-session secret findings remain blocked. |
 | `PreCompact` | Recognized, not managed | If configured by the user, acknowledges the lifecycle event without inferring security-enforceable content or a decision. |
 | `PostCompact` | Managed | Marks the session for security-context reinjection after compaction. |
 | `SubagentStart` | Recognized, not managed | If configured by the user, acknowledges the lifecycle event without inferring security-enforceable content or a decision. |
@@ -2554,13 +2733,13 @@ All adapters produce a `NormalizedHookInput` dataclass with consistent fields:
 
 ## Setup
 
-Install hooks for any supported agent:
+Configure any supported integration (hooks or MCP-only, as applicable):
 
 ```bash
 ai-guardian setup --ide <agent-name>
 ```
 
-Agent names: `claude`, `cursor`, `copilot`, `grok`, `codex`, `windsurf`, `gemini`, `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`, `pi`, `augment`, `crush`, `junie`
+Agent names: `claude`, `cursor`, `copilot`, `grok`, `codex`, `chatgpt`, `windsurf`, `gemini`, `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`, `kilo`, `pi`, `omp`, `augment`, `crush`, `junie`, `goose`. Regular ChatGPT desktop mode installs only an advisory MCP plugin, not hooks.
 
 Running `ai-guardian setup` without `--ide` uses the same local installation
 evidence as tray health checks, verifies hook and MCP integrity, and excludes
@@ -3664,6 +3843,878 @@ with the other; existing configurations may use both.
 Audit logging supports compliance evidence collection but does not replace an
 organization's access control, retention, review, or incident-response policy.
 
+# === docs/BIFROST_COMPATIBILITY.md ===
+
+# Bifrost Compatibility
+
+**Issue:** [#2414](https://github.com/RedHatProductSecurity/ai-guardian/issues/2414)
+
+**Validation status:** demonstrated compatibility only; this is not a certification
+of every Bifrost provider, API, or deployment mode.
+
+## Release Readiness Runtime Gate
+
+Release Readiness invokes the reusable
+`.github/workflows/bifrost-runtime-contract.yml` workflow on one canonical Linux
+amd64 tuple. The workflow runs inside the pinned `golang:1.27.4-bookworm`
+runtime image, checks the matching dynamic plugin load, and executes the local
+mock-daemon/provider contract tests. The test lane covers:
+
+- clean allow and explicit daemon denial, including terminal 403 behavior;
+- paused-daemon pass-through without a persisted violation;
+- daemon-unavailable behavior in fail-open and fail-closed modes;
+- buffered streaming enforcement and cancellation/failure handling;
+- provider-native credential isolation; and
+- supported MCP request, argument, and result enforcement.
+
+The workflow publishes only a value-free JSON test summary. Detailed synthetic
+payloads remain inside the ephemeral runner. The architecture-specific
+`bifrost-middleware.yml` matrix remains the authority for Linux amd64/arm64
+artifact builds and dynamic host/plugin loading; this runtime gate does not
+replace that matrix or claim unsupported Bifrost versions and platforms.
+
+## Scope and Architecture
+
+Bifrost is an inference gateway, not an AI coding-agent host. The existing AI
+Guardian integrations remain attached to the agent that runs on the developer's
+machine. They protect prompts, local tools, filesystem access, MCP calls, and
+tool results through the host's hooks or plugin API. The model provider can be
+Bifrost without changing those agent integrations.
+
+```text
+agent (AI Guardian hooks/plugins) -> Bifrost gateway -> model provider
+              |                         |
+       local tools and MCP       virtual key / OAuth routing
+```
+
+The tested arrangement therefore required no Bifrost-specific AI Guardian
+adapter. Bifrost governance (virtual-key model access, provider routing, and
+gateway policy) is complementary to, and does not replace, local agent
+authorization and scanning.
+
+The optional **AI Guardian Middleware for Bifrost** is a separate gateway-layer
+integration. The implemented native plugin uses Bifrost hooks and the AI
+Guardian daemon to inspect gateway traffic, including traffic from clients that
+have no local AI Guardian integration. It is not required for the compatibility
+configuration below and is not installed by the agent setup commands. See
+[Bifrost Middleware Architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md) for the
+hook-by-hook trigger and enforcement reference.
+
+## Demonstrated Configurations
+
+The following examples show the endpoint and credential placement used during
+the investigation. Replace the example key with an operator-created Bifrost
+virtual API key. Do not put provider credentials or OAuth tokens in AI Guardian
+configuration, plugin logs, or source control.
+
+### Codex CLI
+
+Codex was validated through Bifrost using ChatGPT subscription OAuth passthrough.
+The Bifrost provider was configured as an OpenAI-compatible provider at the
+`/openai/v1` endpoint and authorized with a Bifrost virtual key. Codex's existing
+ChatGPT login supplied the upstream OAuth authentication; an OpenAI API key was
+not required by the tested path.
+
+```toml
+# ~/.codex/config.toml (representative provider entry)
+[model_providers.bifrost]
+name = "Bifrost"
+base_url = "http://127.0.0.1:8080/openai/v1"
+env_key = "BIFROST_API_KEY"
+
+model_provider = "bifrost"
+```
+
+```bash
+export BIFROST_API_KEY='<operator-created-bifrost-virtual-key>'
+# Authenticate Codex using its normal ChatGPT OAuth flow.
+codex
+```
+
+The exact Codex model/provider field names are upstream-version dependent; the
+tested property is the named OpenAI-compatible provider and Bifrost endpoint,
+not a new AI Guardian setting.
+
+### OpenCode
+
+OpenCode 2.0.22 was validated with a Bifrost virtual API key, streaming
+responses, shell execution, prompt protection, native file-read blocking, and
+the existing AI Guardian MCP integration. The tested provider used Bifrost's
+OpenAI-compatible endpoint.
+
+```jsonc
+// OpenCode provider configuration (representative shape)
+{
+  "provider": {
+    "bifrost": {
+      "name": "Bifrost",
+      "options": {
+        "baseURL": "http://127.0.0.1:8080/openai",
+        "apiKey": "{env:BIFROST_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+```bash
+export BIFROST_API_KEY='<operator-created-bifrost-virtual-key>'
+opencode
+```
+
+Native ChatGPT OAuth endpoint override was unsuccessful in the tested OpenCode
+version: OpenCode appeared to ignore the configured inference endpoint when
+using its native ChatGPT OAuth authentication. Use the explicit Bifrost
+OpenAI-compatible provider and virtual key for the demonstrated OpenCode path.
+
+### Kilo CLI
+
+Kilo CLI was validated through Bifrost using an OpenAI-compatible provider. The
+same Bifrost endpoint and virtual-key pattern can be supplied through Kilo's
+provider configuration; AI Guardian's Kilo plugin and MCP registration remain
+unchanged.
+
+```jsonc
+// Kilo/OpenCode-compatible provider configuration (representative shape)
+{
+  "provider": {
+    "bifrost": {
+      "name": "Bifrost",
+      "options": {
+        "baseURL": "http://127.0.0.1:8080/openai",
+        "apiKey": "{env:BIFROST_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+```bash
+export BIFROST_API_KEY='<operator-created-bifrost-virtual-key>'
+kilo
+```
+
+This example describes the demonstrated provider-routing shape, not a claim
+that every Kilo release accepts identical JSON fields. Kilo runtime/container
+qualification remains separate from this host-level compatibility result.
+
+### Pi Agent
+
+Pi Agent 1.5.2 was validated through Bifrost using ChatGPT subscription OAuth
+passthrough. As with Codex, the tested route used Bifrost's OpenAI-compatible
+surface and Bifrost-side virtual-key authorization while Pi retained its normal
+ChatGPT authentication flow.
+
+```bash
+# Supply the Bifrost OpenAI-compatible route through Pi's provider settings.
+# The exact settings-file shape is Pi-version dependent.
+export BIFROST_BASE_URL="http://127.0.0.1:8080/openai/v1"
+export BIFROST_API_KEY='<operator-created-bifrost-virtual-key>'
+pi
+```
+
+The environment example documents credential placement and endpoint intent;
+consult the installed Pi release for the corresponding provider-settings key.
+No Bifrost-specific AI Guardian Pi extension was needed.
+
+The investigation also recorded a separate Pi internal MCP authorization issue.
+It is not evidence that Bifrost routing failed and is not resolved by this
+compatibility page.
+
+## Validation Results
+
+| Surface | Result | Evidence |
+| --- | --- | --- |
+| Codex CLI 0.165.0 | Demonstrated | Inference through Bifrost with ChatGPT OAuth passthrough |
+| Pi Agent 1.5.2 | Demonstrated | Inference through Bifrost with ChatGPT OAuth passthrough |
+| OpenCode 2.0.22 | Demonstrated | Virtual-key provider, streaming, shell and tool execution |
+| Kilo CLI | Demonstrated | OpenAI-compatible Bifrost provider and existing AI Guardian integration |
+| Claude Code | Untested | No compatibility result is claimed |
+
+OpenCode security checks through Bifrost produced the following observed
+results:
+
+- sensitive prompt: rejected and replaced;
+- shell output containing an API key: sanitized;
+- native read of a sensitive file: blocked;
+- harmless `pwd`: allowed;
+- AI Guardian MCP scanner status: retrieved successfully.
+
+Additional provider experiments demonstrated OpenRouter streaming/tool use,
+Groq inference subject to its free-tier TPM limit, Gemini embeddings, and local
+Ollama chat and embeddings. Gemini conversational requests also encountered
+upstream availability errors, and Mistral was configured but not validated.
+These provider outcomes are not claims of universal Bifrost provider support.
+
+## Security Coverage Boundary
+
+Existing agent-level protection is strongest for operations that traverse the
+agent hook/plugin surface. The investigation also identified operations that
+may happen outside that surface, including:
+
+- background inference or embedding requests;
+- Kilo codebase indexing and related embedding traffic; and
+- automatic memory generation or maintenance.
+
+Those operations may not produce the same prompt/tool callbacks as an
+interactive turn. Their traffic must not be assumed protected merely because
+interactive prompts and tools were protected. The Bifrost plugin covers the
+gateway-visible request/response paths that reach its verified LLM, generic MCP,
+and buffered HTTP stream hooks, but does not establish coverage for SDK calls
+outside Bifrost, MCP connection setup, OAuth exchange/passthrough at every hook,
+provider-native passthrough, or native realtime/WebSocket frames.
+
+The implemented middleware addresses gateway-visible traffic where native
+Bifrost hooks provide a verified enforcement point. Its pinned runtime behavior
+is covered by the reusable runtime contract and architecture-specific build
+workflow. The architecture document records the hook, daemon, identity, and
+failure boundaries; it does not turn unverified paths into supported ones.
+
+## Limitations and Unverified Configurations
+
+The following were not certified by this investigation:
+
+- Claude Code through Bifrost;
+- standard standalone OpenAI API-key authentication in another environment;
+- AI Guardian SDK use with Anthropic Messages, OpenAI Chat Completions, or
+  OpenAI Responses through Bifrost;
+- GuardedAgent against Bifrost's remote `/mcp` endpoint;
+- complete Codex or Pi agent-enforcement matrices beyond the demonstrated
+  inference paths;
+- provider fallback behavior beyond the tested terminal-denial invariant;
+- all streaming, tool-calling, WebSocket, realtime, and OAuth passthrough
+  variants;
+- remote HTTPS Bifrost deployments, sandbox/runtime integrations, and product
+  container qualification; and
+- exact configuration syntax across future Codex, OpenCode, Kilo, and Pi
+  releases.
+
+Provider quotas, upstream availability, and model-specific behavior can appear
+as Bifrost errors without being AI Guardian failures. Bifrost content logging
+was disabled during testing, so the original outbound sensitive payload was
+not independently inspected; conclusions are based on observed agent behavior
+and enforcement outcomes.
+
+## Conclusion
+
+Bifrost can be used as an inference gateway for the demonstrated Codex CLI,
+OpenCode, Kilo CLI, and Pi Agent configurations without a dedicated
+Bifrost-specific AI Guardian agent integration. Existing agent-level hooks,
+plugins, MCP setup, and policy handling remain the supported protection layer.
+
+Gateway-level protection is a separate optional capability, not a prerequisite
+for using Bifrost. Deploy the pinned plugin only with the matching host build,
+toolchain, architecture, daemon endpoint, and authentication. Do not infer
+additional compatibility from this page.
+
+Related tracking:
+
+- [#2861: feat: Implement AI Guardian Middleware for Bifrost using native plugin hooks](https://github.com/RedHatProductSecurity/ai-guardian/issues/2861)
+- [#2862: spike: Define AI Guardian Middleware for Bifrost architecture, compatibility and enforcement contracts](https://github.com/RedHatProductSecurity/ai-guardian/issues/2862)
+- [Bifrost Middleware Architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md)
+
+# === docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md ===
+
+# AI Guardian Middleware for Bifrost
+
+> Shared semantic contract: [MIDDLEWARE_CONTRACT.md](MIDDLEWARE_CONTRACT.md)
+> (`ai-guardian.middleware` v1). This document describes Bifrost-specific
+> hook, plugin, and commitment-boundary behavior.
+
+**Issue:** #2862 (architecture spike); implementation follow-up: #2861  
+**Status:** Implemented native-plugin contract and runtime validation reference
+**Updated:** 2026-11-28
+
+## Decision Summary
+
+AI Guardian Middleware for Bifrost should be an optional native Bifrost plugin,
+implemented in Go and built against one pinned Bifrost core revision and Go
+toolchain. The Bifrost plugin is an enforcement adapter; the AI Guardian Daemon
+remains the authority for scanning, policy evaluation, redaction, and security
+verdicts. The AI Guardian Broker is not on the mandatory data path and is only an
+optional transport/discovery option for a remote daemon.
+
+The implemented compatibility target is Bifrost OSS `v2.6.0`, represented by the
+`transports/v2.6.0` tag (commit `172617bb045c6f43d697843c115e64f0155ed143`).
+The runtime contract and dynamic loader checks qualify this pinned target. The
+The plugin artifact must not be loaded into a host with a different compiled
+hook contract; the pinned revision, toolchain, and dynamic-loader checks are the
+compatibility gate.
+
+The MVP should enforce:
+
+- outbound request inspection before every provider attempt;
+- embeddings, including each item in batched inputs, where the hook exposes them;
+- non-streaming response inspection before delivery;
+- authenticated local Unix-socket or explicitly configured remote daemon access;
+- trusted, operator-configured project and policy mapping; and
+- configured failure handling for daemon, timeout, and malformed-verdict errors,
+  with terminal security denials and fail-closed structural stream checks.
+
+Native realtime/WebSocket frames, OAuth exchange/passthrough, and unsupported MCP
+connection paths remain outside the verified boundary. Buffered HTTP streaming,
+generic MCP request/result hooks, and the daemon failure policy are implemented
+and covered by the runtime contract tests described in
+[Bifrost Compatibility](BIFROST_COMPATIBILITY.md).
+
+## Repository and Artifact Layout
+
+The implementation lives under `go/bifrost-middleware/` as an independent Go
+module. Keeping the plugin module separate from the Python package and the
+existing Rust OpenShell middleware prevents unrelated language toolchains from
+participating in plugin builds while preserving one repository and release
+version.
+
+```text
+go/bifrost-middleware/
+├── compatibility.json       # pinned Bifrost revision/toolchain/artifacts
+├── go.mod                   # Go 1.27.4 module boundary
+├── client.go                # daemon transport and failure-mode policy
+├── plugin.go                # exported Bifrost hooks and verdict mapping
+├── websocket.go             # future realtime evaluator contract
+└── *_test.go                # adapter and runtime contract tests
+```
+
+The first release artifacts are Linux AMD64 and ARM64 shared objects. macOS
+AMD64 and ARM64 remain later targets. Windows is not a native `.so` target
+because Go's standard `plugin` mechanism does not provide a supported Windows
+implementation. Artifact names, target priority, and runtime requirements are
+tracked in `go/bifrost-middleware/compatibility.json`.
+
+Release filenames include all host-selection inputs, for example
+`ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so`. Users should select the
+asset matching their installed Bifrost version, Go toolchain, operating system,
+and architecture rather than choosing by CPU architecture alone.
+
+The plugin is not independently portable merely because its CPU architecture
+matches the host. Bifrost must be built with dynamic plugin loading enabled,
+and the plugin and host must match the pinned Bifrost source, Go toolchain,
+architecture, and relevant build settings. Until those inputs are available,
+the repository metadata is a compatibility contract, not a claim that a
+prebuilt `.so` is distributable. A compatible Bifrost executable or container
+may be required for deployment and is a separate release artifact decision.
+
+### Download Release Assets
+
+Open the [AI Guardian GitHub releases](https://github.com/RedHatProductSecurity/ai-guardian/releases),
+select the intended completed stable release, and expand **Assets**. Download the
+Bifrost `.so` and its matching `.so.sha256` file from that same release. These are
+separate release assets, not files installed by `pip install ai-guardian` or
+included in GitHub's automatically generated source archives.
+
+For the current pinned Bifrost `v2.6.0` / Go `1.27.4` matrix:
+
+| Bifrost Host Platform | Plugin Asset |
+| --- | --- |
+| Linux x86_64 / amd64 | `ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so` |
+| Linux aarch64 / arm64 | `ai-guardian-bifrost-v2.6.0-go1.27.4-linux-arm64.so` |
+
+The AI Guardian release tag selects the release containing the files; the
+Bifrost and Go versions in the filename describe host compatibility, not the
+AI Guardian package version. Check the selected release's
+`go/bifrost-middleware/compatibility.json` before choosing an asset. Older
+releases may not contain Bifrost assets; their absence is not a reason to load a
+plugin built for a different host tuple or to compile one on a deployment host.
+
+For example, with the GitHub CLI, replace `vX.Y.Z` with the selected AI Guardian
+release tag and choose the matching asset name:
+
+```bash
+TAG=vX.Y.Z
+ASSET=ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so
+gh release download "$TAG" --repo RedHatProductSecurity/ai-guardian \
+  --pattern "$ASSET" --pattern "$ASSET.sha256" --pattern checksums.txt
+sha256sum -c "$ASSET.sha256"
+```
+
+Keep the `.so` and its sidecar in the same directory when verifying. The release's
+`checksums.txt` covers the full Python/OpenShell/Bifrost asset inventory; checking
+that entire manifest requires downloading all files it lists. Use the individual
+`.so.sha256` to verify just the selected plugin, then follow the installation
+contract below. A checksum mismatch or missing sidecar must stop installation.
+
+### Installation Contract
+
+Installation is intentionally an operator action, not part of the AI Guardian
+Python installer. The operator selects the release asset whose filename matches
+the Bifrost version, Go toolchain, operating system, and architecture; verifies
+the published SHA-256 checksum; and copies the shared object to a protected,
+operator-owned Bifrost plugin directory. The absolute plugin path is then
+registered in Bifrost's plugin configuration and Bifrost is restarted or
+reloaded using its documented lifecycle command.
+
+The plugin must not be loaded from a writable project or user-content
+directory. Daemon endpoint credentials belong in the deployment's protected
+environment or secret store and must never be embedded in plugin configuration
+examples or logs. The Python installer does not install Bifrost, replace its
+host binary, or automatically configure a gateway.
+
+The AI Guardian daemon is a prerequisite for enforcement. The operator must
+install the normal AI Guardian package, create its configuration and scanners,
+and start the daemon before starting Bifrost:
+
+```bash
+ai-guardian setup --create-config --install-scanner
+ai-guardian daemon start -b
+ai-guardian daemon status
+```
+
+The plugin uses the protected local Unix socket by default, normally
+`~/.local/state/ai-guardian/daemon.sock`. `AI_GUARDIAN_DAEMON_SOCKET` can point
+to an explicitly configured local socket. For remote deployments,
+`AI_GUARDIAN_DAEMON_URL` selects an authenticated HTTPS daemon endpoint and
+`AI_GUARDIAN_DAEMON_TOKEN_FILE` or the protected token configuration supplies
+its credential. These values belong to the Bifrost service environment; they
+are not accepted from client requests. Daemon connection and invalid-verdict
+errors follow the global `on_scan_error` policy, with
+`AI_GUARDIAN_BIFROST_FAILURE_MODE` as an explicit deployment override. Missing
+or unreadable policy falls back to fail-closed; generated configuration uses
+`on_scan_error: allow`. Initialization errors and explicit daemon security
+denials still block; a denial never becomes an allow or provider fallback.
+
+## Responsibilities
+
+```mermaid
+flowchart LR
+    APP[AI application]
+    BF[Bifrost gateway]
+    PL[AI Guardian Middleware for Bifrost\noptional native plugin]
+    DA[AI Guardian Daemon\nscanners + policy authority]
+    BR[AI Guardian Broker\noptional remote connectivity]
+    PR[Model provider]
+    APP --> BF
+    BF --> PL
+    PL --> DA
+    BR -. optional transport .-> DA
+    PL --> PR
+    PR --> PL
+    PL --> BF
+```
+
+The plugin owns hook registration, bounded serialization, request correlation,
+verdict validation, and conversion of verdicts into Bifrost short-circuits or
+response mutations. It must not duplicate scanner engines, infer policy from
+caller-controlled fields, or select an arbitrary daemon endpoint.
+
+The AI Guardian Daemon owns scanner selection, policy evaluation, redaction,
+violation persistence, and the final security decision. The Broker, if used,
+only supplies an authenticated, authorized route to a daemon; it does not
+become a scanner or policy authority.
+
+### Enforcement flow
+
+```mermaid
+sequenceDiagram
+    participant App as AI application
+    participant Bifrost
+    participant Plugin as Bifrost plugin
+    participant Daemon as AI Guardian Daemon
+    participant Provider
+    App->>Bifrost: request
+    Bifrost->>Plugin: PreLLMHook (attempt N)
+    Plugin->>Daemon: bounded content + checks + correlation ID
+    alt deny or fail-closed control-plane failure
+        Daemon-->>Plugin: block or invalid/unavailable
+        Plugin-->>Bifrost: security short-circuit
+        Bifrost-->>App: denial; no provider call
+    else continue under verdict or failure policy
+        Daemon-->>Plugin: verdict or check error
+        Plugin-->>Bifrost: continue
+        Bifrost->>Provider: provider request
+        Provider-->>Bifrost: response
+        Bifrost->>Plugin: PostLLMHook
+        Plugin->>Daemon: bounded response content
+        Daemon-->>Plugin: allow, redact, or block
+        Plugin-->>Bifrost: pass unchanged or delivery denial
+        Bifrost-->>App: allowed response or denial
+    end
+```
+
+### Provider-attempt invariant
+
+```mermaid
+sequenceDiagram
+    participant Bifrost
+    participant Plugin as PreLLMHook
+    participant Daemon
+    participant P1 as Provider A
+    participant P2 as Provider B fallback
+    Bifrost->>Plugin: logical request, attempt A
+    Plugin->>Daemon: inspect for destination A
+    Daemon-->>Plugin: security deny
+    Plugin-->>Bifrost: terminal security denial
+    Note over Bifrost,P2: Denial must not become an ordinary provider failure
+    Bifrost--x P1: no provider call
+    Bifrost--x P2: no fallback attempt
+```
+
+## OpenShell Precedent
+
+The existing implementation is an architectural precedent, not a transport
+contract. It is an external Rust service under
+`rust/openshell-middleware/`, registered and policy-selected by OpenShell.
+
+| Concern | OpenShell implementation | Bifrost adaptation |
+| --- | --- | --- |
+| Extension boundary | External Rust gRPC service | In-process Go `.so` plugin |
+| Request gate | `EvaluateHttpRequest` at `PRE_CREDENTIALS` | `PreLLMHook` per provider attempt; HTTP pre-hook only where transport coverage is needed |
+| Response gate | Streaming RPC with explicit body mode | `PostLLMHook` scans non-streaming responses and pauses HTTP streams for bounded end-of-stream inspection; `HTTPTransportStreamChunkHook` guards replay approval |
+| Daemon transport | Protected Unix socket by default; authenticated HTTP alternative | Reuse the same daemon contract and credential rules through a Go client |
+| Policy | Validated scanner ownership and explicit scan plan | Plugin configuration maps to daemon checks; unsupported mappings reject configuration |
+| Failure | Request and response control-plane errors deny | Control-plane errors follow configured failure policy; explicit security denials are terminal and cannot trigger provider fallback |
+| Payload safety | Bounded body/message sizes; no arbitrary stream retention | Equivalent limits; reject or fail closed when Bifrost cannot provide a complete inspectable unit |
+| WebSocket | Text messages inspected; binary denied; session state rechecked | Defer until Bifrost native realtime/WebSocket hook semantics are verified |
+
+Concrete precedent evidence:
+
+- `daemon.rs` defaults to the protected daemon socket, requires an explicit URL
+  and bearer token for remote REST, sends selected checks, `action=block`, a
+  correlation ID, and optional project directory, and treats malformed or
+  unavailable control-plane responses as errors.
+- `policy.rs` rejects scanner ownership `both`, rejects unsupported
+  `supply_chain` and `config_file_scanning` for this REST path, and makes
+  redaction ownership explicit.
+- `http.rs` binds request inspection to `PRE_CREDENTIALS`, enforces a payload
+  limit, and returns a denial when the daemon is unavailable.
+- `response.rs` requires `WHOLE_BODY_BYTES` for body-bearing responses because
+  the protocol forbids retaining input across arbitrary stream units. It allows
+  `HEADERS_ONLY` only for bodyless responses and blocks unavailable inspection.
+- `websocket.rs` validates session ordering and sequence numbers, denies binary
+  payloads and oversized messages, and rechecks daemon pause state per message.
+
+These properties should be retained conceptually, but their Go/Bifrost
+implementation must follow Bifrost's native types and error semantics.
+
+## Bifrost Hook Reference
+
+Official Bifrost plugin documentation describes Go shared-object plugins loaded
+with `plugin.Open`. The plugin and gateway must match OS, architecture, and Go
+version. The documented v2 hook order is:
+
+1. `HTTPTransportPreAuthHook` (HTTP transport, before authentication)
+2. `HTTPTransportPreHook` (HTTP transport, after authentication)
+3. `PreRequestHook` once per logical request
+4. `PreLLMHook` per provider attempt
+5. Provider call
+6. `PostLLMHook` per provider attempt
+7. `HTTPTransportPostHook`
+8. `HTTPTransportResponseHeadersHook`
+9. `HTTPTransportStreamChunkHook`
+
+The documentation explicitly says `PreRequestHook` errors are non-blocking and
+that `PreLLMHook` is the short-circuit-capable per-attempt seam. Therefore
+`PreRequestHook` must not be the sole security gate. It may record routing
+metadata, but enforcement must happen in `PreLLMHook` before each provider call.
+
+The plugin must pin and verify all of the following against the selected
+`v2.6.0` source before implementation:
+
+- exact exported function signatures and schema field availability;
+- whether a `PreLLMHook` short-circuit is classified as a provider error;
+- whether fallback selection runs after a plugin denial;
+- whether `PostLLMHook` sees a response before any client-visible commitment;
+- whether transport hooks run for every supported API surface and background
+  operation;
+- whether stream chunks can be withheld until a complete safe unit is known;
+- whether native realtime/WebSocket setup and frames traverse these hooks; and
+- whether OAuth passthrough and provider-native passthrough bypass core hooks.
+
+The table below distinguishes hooks exported by this plugin from documented
+Bifrost hook names that are not exported by the current adapter. Bifrost invokes
+the exported hooks at the points shown; the plugin sends only bounded,
+credential-free content to the daemon and applies the daemon verdict at the
+gateway boundary.
+
+| Hook or lifecycle symbol | Trigger | AI Guardian action | Gateway result |
+| --- | --- | --- | --- |
+| `Init` | Bifrost loads the shared object | Selects the protected daemon socket or authenticated HTTPS endpoint from the service environment and fails initialization on invalid configuration | Plugin is unavailable until initialization succeeds |
+| `GetName` | Bifrost discovers the plugin | Returns the stable plugin name `ai-guardian-bifrost` | Bifrost identifies the loaded plugin |
+| `PreRequestHook` | Once for a logical Bifrost request | Records no security decision and returns immediately; this hook is not an enforcement gate because Bifrost treats its errors as non-blocking | Request continues to the per-attempt gate |
+| `PreLLMHook` | Before every provider attempt, including retries/fallback candidates | Serializes supported chat, text-completion, responses, and embedding input; removes credential fields; asks the daemon to scan injection, context poisoning, secrets, and PII | Nonblocking or daemon-paused verdict continues; daemon-check failures (including unavailability) and invalid verdicts continue under fail-open policy or deny terminally under fail-closed policy. Missing client state, malformed request content, and explicit daemon denials always short-circuit with no fallback |
+| `PostLLMHook` | After each provider response or streaming delta, before the send gate | Scans supported non-streaming output without credentials; calls `inspectStream` to pause streaming delivery, bound retained content and replay storage, accumulate the response, and scan at completion | Nonblocking verdict returns or resumes delivery; blocks and required redaction deny; daemon and invalid-verdict errors follow configured failure policy; structural stream failures always deny; existing non-streaming provider errors are preserved |
+| `PreMCPHook` | Before a generic MCP tool, prompt, resource, completion, list, or ping operation | Sends a bounded allowlisted MCP envelope containing operation metadata and content, excluding transport credentials and raw error text | Clean or paused operation continues; denial is a terminal MCP short-circuit; unknown operations fail closed |
+| `PostMCPHook` | After a generic MCP result, including a stable existing error code, before return to the caller | Scans the bounded result envelope while excluding credentials and raw error messages | Nonblocking result returns; blocks and required redaction deny; daemon and invalid-verdict errors follow configured failure policy; existing MCP errors remain preserved when inspection allows |
+| `HTTPTransportStreamChunkHook` | On each HTTP stream chunk delivered or replayed after the send gate | Requires approval recorded by `PostLLMHook`; it does not buffer or scan content | Approved chunks pass; cancellation, nil/error chunks, missing inspection state, and unapproved replay (including forced drains of incomplete streams) terminate delivery |
+| `Cleanup` | Bifrost unloads the plugin | Drops the active daemon client | Plugin resources are released |
+
+The following documented Bifrost transport hooks are not exported by the current
+plugin and must not be described as protected surfaces: `HTTPTransportPreAuthHook`,
+`HTTPTransportPreHook`, `HTTPTransportPostHook`, and
+`HTTPTransportResponseHeadersHook`. HTTP authentication, OAuth exchange,
+provider-native passthrough, and native realtime/WebSocket frames therefore do
+not gain coverage merely because an HTTP or LLM hook exists.
+
+The documented plugin contract is evidence of availability, not proof that every
+Bifrost API surface reaches these hooks. Runtime qualification remains limited
+to the pinned source revision and the scenarios listed in the compatibility
+guide.
+
+## Enforcement Contract
+
+### Request path
+
+For each hook invocation, the plugin creates an opaque correlation ID and sends
+bounded content to the daemon using the existing middleware check shape. The
+current adapter includes the normalized provider/model content and an optional
+operator-configured project directory; it does not claim to receive Bifrost
+gateway or provider-attempt IDs.
+
+```json
+{
+  "content": "<bounded serialized request content>",
+  "checks": ["injection", "context_poisoning", "secrets", "pii"],
+  "action": "block",
+  "correlation_id": "<opaque id>",
+  "project_dir": "<operator-mapped canonical path>"
+}
+```
+
+The payload omits provider credentials, authorization headers, and other
+transport secrets. Embedding inputs are serialized through the same bounded
+request path. Serialization failures deny the request. Content over the configured
+payload limit is not sent to the daemon; this client-check error follows the
+configured failure policy.
+
+An explicit daemon block becomes a Bifrost short-circuit with a stable,
+non-secret reason code such as `ai_guardian_denied`. It must be tagged as a
+security denial in plugin context so Bifrost cannot classify it as an ordinary
+provider failure eligible for fallback.
+
+### Response path
+
+For a complete non-streaming response, the plugin sends the response content to
+the daemon before returning it to the caller. A block prevents delivery. The
+current adapter does not apply daemon-provided replacement text: it denies when
+`blocks()` or `requiresRedaction()` is true. Explicit advisory `warn`, `log`, and
+`log-only` findings remain nonblocking even with best-effort `redacted` text.
+Required `redact` actions and non-empty replacements without explicit advisory
+action metadata deny delivery. Invalid verdicts and daemon errors follow the
+configured failure policy.
+
+For streaming, inspecting each chunk independently is insufficient for findings
+that span chunks or split UTF-8. `PostLLMHook` calls `inspectStream` to pause the
+Bifrost stream, retain chunks in the host gate, and inspect the final accumulated
+response as the bounded unit. A nonblocking verdict resumes delivery; final
+daemon check errors and invalid verdicts also permit resume when the configured
+failure policy allows them. Structural stream failures and security denials
+clear held content and terminate. The HTTP transport hook rejects replay without
+recorded approval, including forced drains of incomplete streams.
+
+### Retry and fallback invariant
+
+The security decision is evaluated before every provider attempt. A denial is a
+terminal security outcome for the logical request, not a retryable upstream
+failure. The plugin must preserve a denial marker in request context and tests
+must prove that configured fallback providers are not attempted after denial.
+
+Clean verdicts may be evaluated again for each attempt because destination-aware
+policy can differ by provider, region, or local/cloud classification.
+
+## Identity, Policy, and Connectivity
+
+The plugin uses operator-controlled configuration and authenticated daemon
+transport:
+
+- Local mode uses the permission-protected Unix socket by default.
+- Remote mode requires an explicitly configured endpoint, TLS verification, and
+  a protected bearer token or equivalent authenticated channel.
+- The optional Broker is not used by the current plugin transport.
+- `AI_GUARDIAN_MIDDLEWARE_PROJECT_DIR`, when configured, is resolved to an
+  absolute path and sent as daemon context; it is not caller authorization.
+- The current plugin does not perform separate daemon identity, policy-version,
+  scanner-ownership, or configuration-reload checks. Those remain deployment
+  and daemon responsibilities.
+
+No unredacted request, response, credential, or daemon token may be written to
+plugin logs. Logs should contain only correlation IDs, operation/provider class,
+bounded byte counts, decision, reason code, and audit-safe finding summaries.
+
+## Coverage Matrix
+
+| Traffic or operation | Proposed seam | Spike conclusion | MVP |
+| --- | --- | --- | --- |
+| Chat completions | `PreLLMHook` / `PostLLMHook` | Supported if schemas and short-circuit semantics verify | Yes |
+| Responses API | Same hooks | Supported if typed content is fully serializable | Yes |
+| Embeddings, batched | `PreLLMHook` | Required; item-level or whole-batch bounded inspection must be proven | Yes |
+| Codebase indexing | Embedding hook path | Candidate coverage; verify Kilo request path reaches Bifrost | Yes if path is covered |
+| Automatic memory generation | LLM hook path | Candidate coverage; verify independent background client configuration | Validate, then yes |
+| Non-streaming response | `PostLLMHook` | Suitable for pre-delivery inspection if no earlier commitment | Yes |
+| Streaming response | `PostLLMHook` plus `HTTPTransportStreamChunkHook` | Chat/text-completion streams require a single choice at index 0; Responses API stream events are also supported; both hooks and an active, clearable host stream gate are required | Bounded end-of-stream inspection before delivery; direct SDK consumers bypassing the HTTP guard are not verified |
+| Native realtime/WebSocket | setup/session hooks | No verified v2.6.0 frame hook; HTTP setup alone does not cover frames | Unsupported; fail closed until adapter/harness proof |
+| ChatGPT OAuth passthrough | transport/auth path | Unverified; must prove credentials are never sent to daemon and content still reaches gate | Defer |
+| Gateway MCP operations | `PreMCPHook` / `PostMCPHook` | Generic request/result hooks provide bounded allowlisted content; connect/auth paths remain outside the seam | Yes for generic hooks; connect/auth unsupported |
+| Provider retry/fallback | per-attempt `PreLLMHook` | Must be tested as a security invariant | Yes |
+
+Coverage labels mean: **Supported** is source and harness verified;
+**Partial** has a hook but lacks a safe complete-content contract;
+**Unverified** has documentation evidence only; **Deferred** is outside MVP.
+
+## Failure Matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| Daemon unavailable or timeout | Follow global `on_scan_error` or the explicit Bifrost override; fail-closed denies, fail-open continues or resumes a structurally valid held stream |
+| Authentication/TLS failure | Invalid client configuration denies initialization; runtime daemon transport errors follow configured failure policy without selecting another daemon |
+| Invalid verdict | Follow configured failure policy, including at the final stream check |
+| Required redaction or ambiguous non-empty replacement | Deny delivery; explicit advisory action metadata does not require replacement |
+| Structural stream failure | Missing/unclearable gate, unsupported schema/choice, incomplete or cancelled stream, oversized content/replay, or assembly failure always denies regardless of failure policy |
+| Explicit security block | Terminal denial; no provider fallback |
+| Payload exceeds configured limit | Do not send oversized content to the daemon; non-streaming client-check errors follow configured failure policy, while streaming limit failures always deny |
+| Unsupported operation/schema | Deny or reject plugin configuration; never silently pass |
+| Daemon paused | Follow explicit daemon pause contract; document whether request inspection skips or denies |
+| Provider transport failure after clean verdict | Bifrost may retry according to its policy, but every new attempt re-enters the request gate |
+| Plugin unavailable/disabled | Existing AI Guardian agent-only deployments remain independent; middleware-only mode must not advertise protection |
+
+The client starts fail-closed, then reads the global `on_scan_error` policy
+(`allow` or `block`); generated configuration uses `allow`. If no valid policy
+can be read, it remains fail-closed. `AI_GUARDIAN_BIFROST_FAILURE_MODE`, when
+set, overrides that policy with `fail_open` or `fail_closed`. This policy applies
+to daemon check errors and invalid verdicts, including the final stream check,
+not structural stream failures. Explicit security denials remain terminal in
+both modes and must never become provider retries.
+
+### Realtime/WebSocket enforcement boundary
+
+The current Bifrost plugin does not claim native realtime/WebSocket coverage.
+The v2.6.0 compatibility target verifies the HTTP and LLM hook surface, but it
+does not establish that an upgrade hook observes the complete session or that
+frame decisions occur before delivery. Therefore the native realtime path is
+unsupported rather than implicitly allowed.
+
+The Go middleware includes a bounded `webSocketSession` contract for a future
+adapter. A compliant adapter must gate the upgrade, inspect complete text
+frames in sequence, and release no frame before an allow decision. Per-session
+state is bounded to 256 messages, the configured payload size, and five minutes
+of inactivity. Query data is stripped before daemon inspection. Binary frames,
+malformed input, cancellation, expiry, daemon failure, malformed verdicts, and
+explicit denials terminate the session. Explicit security denials remain
+terminal regardless of failure-open policy.
+
+## Deployment Modes
+
+- **Agent-only:** existing hooks and daemon behavior; Bifrost is absent.
+- **Middleware-only:** Bifrost plugin plus authenticated daemon; protects traffic
+  that traverses the configured gateway, including eligible background requests.
+- **Hybrid:** agent hooks and Bifrost middleware share the daemon policy. Scanner
+  ownership must be explicit to avoid duplicate redaction or conflicting
+  decisions; the OpenShell `both` rejection is a useful precedent.
+
+Bifrost and the Broker are optional. Installing or removing the plugin must not
+  change standalone daemon, tray, Console, SDK, or agent integrations.
+
+## MVP and Follow-up Issues
+
+The #2861 MVP is implemented for the pinned Bifrost revision and covered by the
+Go tests plus the reusable runtime-contract workflow. Maintenance of the MVP
+means keeping the following invariants true: authenticated daemon access,
+credential-free bounded payloads, per-attempt request checks, pre-delivery
+non-streaming and buffered-stream checks, generic MCP request/result checks, and
+terminal security denials that cannot trigger provider fallback.
+
+### Separate follow-ups
+
+- Qualify an incremental streaming state protocol if a future Bifrost release
+  changes the current bounded pause/resume gate. `PostLLMHook` holds delivery
+  until the final inspection decision; the HTTP chunk hook guards approved
+  replay, and denied buffers are cleared before termination.
+- Qualify native realtime/WebSocket session and frame hooks.
+- Qualify OAuth passthrough and provider-native passthrough surfaces.
+- Qualify MCP connection setup, OAuth credential exchange, and provider-native
+  passthrough paths that bypass the generic `PreMCPHook`/`PostMCPHook` surface.
+- The shared, versioned middleware semantics are now defined in
+  [MIDDLEWARE_CONTRACT.md](MIDDLEWARE_CONTRACT.md) and covered by reusable
+  fixtures. This is a data contract, not a generalized adapter framework; do
+  not refactor OpenShell as part of #2861.
+- Define Broker integration only through #2640 boundaries; do not make Broker a
+  Bifrost prerequisite.
+
+## Readiness Assessment
+
+#2861 has a narrow, pinned MVP implementation. The remaining qualification work
+is limited to unsupported transport surfaces and future Bifrost revisions. The
+principal residual risk is a documented hook that runs after a response or
+stream has already become client-visible; the current stream gate avoids that
+risk by holding chunks until the final bounded decision.
+
+## Evidence
+
+- Bifrost plugin documentation: <https://docs.getbifrost.ai/plugins/getting-started>
+- Bifrost Go plugin guide: <https://docs.getbifrost.ai/plugins/writing-go-plugin.md>
+- Initial source target: `transports/v2.6.0`, commit
+  `172617bb045c6f43d697843c115e64f0155ed143`
+- OpenShell middleware README: `rust/openshell-middleware/README.md`
+- OpenShell daemon contract: `rust/openshell-middleware/src/daemon.rs`
+- OpenShell policy mapping: `rust/openshell-middleware/src/policy.rs`
+- OpenShell request enforcement: `rust/openshell-middleware/src/http.rs`
+- OpenShell response enforcement: `rust/openshell-middleware/src/response.rs`
+- OpenShell WebSocket enforcement: `rust/openshell-middleware/src/websocket.rs`
+- OpenShell protocol contract: `src/ai_guardian/middleware/openshell/v0_1_2/proto/supervisor_middleware.proto`
+
+# === docs/CLAUDE_CODE_WEB.md ===
+
+# Install AI Guardian in Claude Code on the web
+
+Claude Code on the web runs in a hosted environment. Add AI Guardian to that
+environment's setup script so the package, scanner, daemon, and Claude Code hooks
+are installed before you start a coding session.
+
+## Configure the environment
+
+1. When creating a Claude Code web session, open **Choose environment**. Hover
+   over **Default** and select its gear icon.
+
+   ![Open the Default environment settings from the Choose environment menu](../images/claude-code-web-choose-environment.png)
+
+2. Open **Setup script** in the environment settings.
+
+   ![The Setup script option in the Claude Code web environment settings](../images/claude-code-web-setup-script-editor.png)
+
+3. Add this setup script:
+
+   ```bash
+   #!/bin/bash
+   export PATH="$HOME/.local/bin:$PATH"
+
+   # Install uv if it is not already available.
+   command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
+
+   # Install AI Guardian and configure protection for Claude Code.
+   uv tool install ai-guardian
+   ai-guardian setup --create-config --install-scanner
+   ai-guardian daemon start -b
+   ai-guardian setup --ide claude --yes
+   ```
+
+   ![The AI Guardian setup commands entered in the environment setup script](../images/claude-code-web-save-setup-script.png)
+
+4. Save the environment changes, then start a **new** coding session using that
+   environment. The setup script does not update a session that is already
+   running.
+
+   ![Save the environment changes and launch a new Claude Code web session](../images/claude-code-web-launch-session.png)
+
+## Verify the setup
+
+After the new session starts, confirm that its setup script completed. You can
+also run `ai-guardian doctor` in the environment to check the installation.
+For an end-to-end check, use a clearly synthetic secret-like test value and
+confirm that AI Guardian handles it according to the active configuration. Do
+not use a real credential for testing.
+
+![Example of testing secret detection in a Claude Code web session](../images/claude-code-web-secret-test.png)
+
+The configured action determines whether a finding is blocked, logged, or handled
+another way. See the [Configuration Guide](CONFIGURATION.md) for action modes and
+[Agent Support](AGENT_SUPPORT.md) for Claude Code hook behavior and limitations.
+
+## Scope
+
+This setup protects Claude Code activity in sessions that use the configured
+hosted environment and successfully load the installed hooks. It does not
+automatically configure other Claude Code environments or protect unrelated
+cloud jobs. When changing the environment setup or upgrading AI Guardian, update
+the setup script and launch a fresh session to apply the change.
+
 # === docs/CLI_RUNTIME_CHECKLIST.md ===
 
 # CLI/Runtime Integration Checklist
@@ -3674,6 +4725,14 @@ normal Docker/Podman container, the NVIDIA OpenShell image, or the
 [IDE/Agent Integration Checklist](IDE_INTEGRATION_CHECKLIST.md): that checklist
 covers host hooks, plugins, MCP, transcripts, and IDE setup; this one covers
 distribution, authentication, policies, image contents, and runtime behavior.
+The shared user-visible behavior contract remains canonical in the
+[Agent Contract](IDE_INTEGRATION_CHECKLIST.md#agent-contract); do not duplicate
+or redefine adapter message semantics in this runtime checklist.
+Every runnable CLI must also have an independent Release Readiness job with an
+exact version pin, a disposable credential-free image, native clean/deny/failure
+evidence, and MCP `get_version` identity/version evidence where MCP is supported.
+Ledger entries must not remain `blocked` once that lane exists, and a generated
+hook or configuration test cannot substitute for native qualification.
 
 Adding an integration to the canonical IDE registry does not automatically add
 it to either container runtime. Complete the applicable items below and mark
@@ -3705,10 +4764,15 @@ other CLIs, document whether `--agent-provider NAME`, an additional profile, or
 a model selector exists.
 
 For OpenShell, keep the selector limited to the clients present in the
-published image. The current selector is `codex` only. Claude support is
-deferred until OpenShell `0.1.3`; host/container-only integrations and
-custom-image agents must remain out of the default OpenShell list until their
-image, policy, auth, and runtime evidence is complete.
+image or explicitly installed at runtime. The current selector is `codex`,
+`claude`, and `opencode`, as defined by `SUPPORTED_OPENSHELL_CLI_IDE_TYPES` in
+[`ide_registry.py`](../src/ai_guardian/ide_registry.py) and the OpenShell branch
+of [`container/entrypoint.sh`](../container/entrypoint.sh). The OpenShell Dockerfile
+bundles Codex and OpenCode; Claude Code is installed at runtime only after
+explicit ToS consent. Selector presence is not live runtime qualification;
+image, policy, authentication, and lifecycle evidence must be recorded separately.
+Host/container-only integrations and custom-image agents are not automatically
+part of this list.
 
 ### Current Grok Build boundary
 
@@ -3732,14 +4796,34 @@ withholding, redaction, and transcripts/sessions are tested exclusions. See
 
 ### Current Kilo boundary
 
-Kilo Code CLI 7.8.27 is tested in a separate Release Readiness image that installs
-the pinned MIT package. Its required lane runs the same applicable prompt,
-pre-tool, native Write, post-tool, clean/allow, and MCP cases as OpenCode against a
+Kilo Code CLI 7.8.27 has [historical full-matrix evidence from 2026-11-20](REAL_AGENT_CLI_COVERAGE.md#kilo)
+in a separate Release Readiness image that installs the pinned MIT package;
+current-candidate exact-SHA requalification remains pending. Its required lane
+runs the same applicable prompt, pre-tool, native Write, post-tool, clean/allow,
+and MCP cases as OpenCode against a
 loopback mock with container networking disabled. The full matrix must pass its
 provider-boundary, hook, native-tool, execution/non-execution, correlated-result,
 and clean-exit evidence gates. This smoke-only image bypasses product sandbox
 creation intentionally: it does not add Kilo to the normal container or OpenShell
 selectors, and a passing host-CLI matrix alone does not qualify either runtime.
+
+### Current OMP boundary
+
+OMP is included in `SUPPORTED_CONTAINER_CLI_IDE_TYPES` and the normal-container
+selection/setup arrays in `container/run.sh` and `container/entrypoint.sh`.
+However, its `platform_contract` in
+[`ide_registry.py`](../src/ai_guardian/ide_registry.py) explicitly says
+Docker/OpenShell is unsupported. Selection or generated configuration does not
+establish image availability, native hook activation, or product-runtime
+qualification. OMP is absent from the OpenShell selector.
+
+The pinned OMP 19.3.0 Release Readiness lane uses a separate smoke-only image
+and a credential-free mock provider. Exact-SHA native requalification and
+separate product image, authentication/policy, and lifecycle validation remain
+required before changing the unsupported product-runtime status. See the
+[coverage ledger](REAL_AGENT_CLI_COVERAGE.md#omp) and
+[Agent Support](AGENT_SUPPORT.md#coverage-to-test-matrix); do not treat the
+normal-container selector inclusion as a qualification pass.
 
 ## 1. Scope, support, and legal classification
 
@@ -3971,6 +5055,13 @@ than leaving them implicit.
   a correlated clean tool result too. Cover the smoke UX contract in
   `tests/ux/test_user_experience_contract_agent_cli_smoke.py`; client limitations
   and unapproved hooks must fail rather than silently qualify.
+- [ ] Verify notification parity for every supported CLI: blocked errors and
+  non-blocking warnings must each produce the host's documented TUI/user-facing
+  message channel without leaking sensitive values. Plugin/extension CLIs must
+  exercise their native toast/log API; command-hook CLIs must assert the exact
+  rendered `systemMessage`, `user_message`, reason/error, stdout, or stderr
+  path. A response field alone is insufficient evidence; record an explicit
+  tested limitation when the CLI does not render hook messages.
 - [ ] The Python, JavaScript, and TypeScript HTTP request credential scanner has
   real-agent native Write violation and environment-reference clean cases for
   Claude Code and OpenCode; other CLI lanes are not claimed by this Write-specific
@@ -4115,6 +5206,53 @@ or weaken it; the default action blocks supported inline literal credentials and
 applies the configured action to incomplete command analysis. Credential
 references remain advisory.
 
+### Topic Blocking
+
+Topic blocking is opt-in through `topic_blocking.enabled` (default `false`),
+with no built-in topics. This synthetic example enables a rule for a fictional
+project name; patterns are Python regular expressions:
+
+```json
+{
+  "topic_blocking": {
+    "enabled": true,
+    "action": "block",
+    "topics": [
+      {"name": "Demo project", "patterns": ["(?i)\\bproject orchid\\b"]}
+    ]
+  }
+}
+```
+
+When several eligible topics match the same content, the strongest action wins:
+`block` before `ask`, then `warn`, then `log`. Configuration order breaks ties
+only; moving an advisory topic earlier cannot override a matching blocking
+topic. Each topic requires a `name` and nonempty `patterns` list; its optional
+`action` overrides the section's action, and `message` overrides the finding's
+message. Omitted per-topic actions inherit the section's action (default `block`).
+
+The topic scanner returns the following action-specific results:
+
+| Action | `should_block` | Message behavior |
+| --- | --- | --- |
+| `block` | `true` | Returns the configured topic message, or the default topic finding message, as `error_message`. |
+| `ask` | `true` | Returns the same finding message; the initial result is blocking pending a supported approval flow, not an automatic allow. |
+| `warn` | `false` | Returns the finding message without requesting a block. Visibility depends on the host's notification support. |
+| `log` | `false` | Returns an empty `error_message`; the finding remains available for violation recording. |
+
+These are topic-scanner results, not a guarantee of an interactive prompt on
+every host. Other security checks can still block the operation.
+
+Exceptions apply before topic matching: `ignore_files` and `ignore_tools` are
+file/tool globs, and a match in any `allowlist_patterns` regex skips topic scanning
+for the entire content, not just one topic. All three lists default to empty.
+These settings affect only topic scanning, not other security checks. The
+[Console's Topic Blocking page](CONSOLE.md#topic-blocking) provides the enable
+switch, action selector, topic JSON editor and exception lists; editing rules
+does not itself enable scanning.
+
+### Configuration Sources
+
 AI Guardian loads configuration from multiple sources in a specific priority order:
 
 ### 1. User Configuration (Default)
@@ -4141,7 +5279,7 @@ A project-level config that merges on top of the global config. Discovered via g
 
 **What can be overridden**: Prompt injection, secret scanning, PII, SSRF, permissions, directory rules, annotations, and more.
 
-**Global-only sections** (cannot be overridden): `daemon`, `mcp_server`, `support`, `security_instructions`, `on_scan_error`, `remote_configs`, `developer_session`, `agent_config_protection`, `self_protection`, `violation_notifications`.
+**Global-only sections** (cannot be overridden): `daemon`, `mcp_server`, `support`, `security_instructions`, `on_scan_error`, `remote_configs`, `update_checking`, `developer_session`, `agent_config_protection`, `self_protection`, `password_likelihood`, `command_credential_scanning`, `http_request_credential_scanning`, `violation_notifications`.
 
 ### Daemon REST TLS
 
@@ -4153,9 +5291,10 @@ the Web Console webpage to HTTPS.
 
 **Setting up a headless Ubuntu VM from PyPI?** Follow the ordered
 [Ubuntu VM HTTPS/SSH guide](UBUNTU_VM.md) for setup, private certificates,
-VM Console bootstrap and workstation enrollment. It targets an **upcoming
-release**: PyPI 1.20.0 lacks this workflow; published-artifact qualification and
-the confirmed minimum supporting version remain pending.
+VM Console bootstrap and workstation enrollment. These features are published
+in **AI Guardian 1.21.0 and newer**; the complete fresh-PyPI VM/desktop walkthrough
+still has pending [release qualification](UBUNTU_VM.md#release-qualification).
+Published availability is not full walkthrough qualification.
 
 `daemon.rest_tls` enables optional native HTTPS without changing existing bind
 addresses, localhost HTTP defaults, REST fields or daemon-token authentication.
@@ -4197,18 +5336,22 @@ aliases at tray startup/refresh and in the loopback Web Console picker. The opti
 `alias_prefix` defaults to `"ai-guardian-"`; `""` discovers concrete existing aliases
 without renaming. Save these settings in the **workstation Console home `/` → SSH
 daemon connections** card (from a dashboard, click the **AI Guardian** header),
-not a remote daemon/project settings page. The development tray also offers
-**SSH → Discover SSH aliases...**; see the VM guide's release gate before assuming
-availability in a published build. Discovery never probes hosts or grants
+not a remote daemon/project settings page. The released tray (1.21.0 and newer)
+also offers **SSH → Discover SSH aliases...**; see the VM guide's qualification
+limits for the full walkthrough. Discovery never probes hosts or grants
 trust; review and explicit identity confirmation remain mandatory. See
 [SSH config locations, bounded Includes, Match behavior and persistent dismissal](MULTI_DAEMON_TRAY.md#discover-ssh-aliases).
 
-For `support`, defaults select `export_destination: "github-discussions"`
-and `github_category: "bug-reports"`; only `"q-a"` is an alternative category.
-Preparation is local and public publication requires native user-only approval.
-Empty/missing destinations use GitHub. Explicit local/S3/GCS/email settings remain
-in effect for tray, CLI and MCP. For GitHub, **Contact supports** offers a local-only
-ZIP or explicitly approved public Discussion, without changing those settings.
+For `support`, the default `export_destination` is `"~/support-bundles"`.
+Empty/missing destinations also use this local path. Export creates a retained
+folder at `~/support-bundles/<bundle-id>/` (`delivery_status: local_only`),
+not a ZIP, and does not upload or send anything to support. Explicit
+local/S3/GCS/email settings remain in effect for tray, CLI and MCP.
+With an explicitly configured `"github-discussions"` destination,
+**Contact supports** offers **Create ZIP only** (local, no upload) or
+**Gist + Discussion**, without changing the saved destination. The GitHub category
+defaults to `"bug-reports"`; only `"q-a"` is an alternative. Preparation is local,
+and public upload/publication require separate native user-only approvals.
 See [Support bundles](SUPPORT.md) for migration,
 authentication, public-visibility warnings, and content/attachment limits.
 
@@ -4217,7 +5360,11 @@ authentication, public-visibility warnings, and content/attachment limits.
 The existing top-level `on_scan_error` setting controls both scanner failures
 and failures of the hook process itself. This includes daemon startup or
 response failures, direct fallback exceptions, package import or syntax errors
-in an editable checkout, and malformed hook responses.
+in an editable checkout, and malformed hook responses. Hook invocations always
+retain a direct in-process fallback when the daemon is stopped, unavailable,
+times out, or returns an invalid response. A configured remote daemon is never
+started locally. The hook logs a structured, privacy-safe fallback reason for
+diagnostics; the reason does not change the configured allow/block policy.
 
 ```json
 {
@@ -5022,6 +6169,7 @@ The historical `ai-guardian tui` command remains as an alias for
 - **Auto Directory Rules**: Discovered directory permission rules
 - **Permission Rules**: Tool permission rules
 - **Context Poisoning**: Detection settings and regex testing
+- **Topic Blocking**: Opt-in organization-defined topic rules, actions and exceptions
 - **Logs**: Daemon log viewer
 - **Sessions**: SDK and hook trace records grouped by `run_id`
 - **Tracing Settings**: Trace recording and retention controls
@@ -5033,6 +6181,28 @@ The historical `ai-guardian tui` command remains as an alias for
 To correlate an SDK run with a hook-based IDE session, provide the SDK
 `RunContext.run_id` as the hook event's `run_id`. The matching values appear as
 one run on **Sessions**.
+
+### Topic Blocking
+
+Open **Topic Blocking** from the selected daemon's sidebar or dashboard
+(`/<daemon_name>/topic-blocking`). The page provides an explicit enable switch,
+global action selector (`block`, `ask`, `warn`, `log`), a JSON list of topics,
+ignored file/tool globs, and allowlist regexes. Click **Save** to persist changes;
+viewing the page or editing rules does not implicitly enable scanning. The default
+is disabled, with no built-in topics. See the
+[configuration example and matching rules](CONFIGURATION.md#topic-blocking) for
+required fields, action precedence and exception scope.
+
+### Sensitive Finding History
+
+**Violations** consolidates secret, image-secret and personal-data findings under
+`sensitive_finding`, including legacy history. This category does not preserve
+the original subtype, matched value, snippet or detector details. The Console
+can show a sanitized file path or request URL and available positions, or a fixed
+source-context label when no safe location was retained. URL positions identify
+the scanned tool response, not the original remote document. Missing locations
+are intentional privacy limits, not evidence that no finding occurred. Review
+the original content privately; history cannot reconstruct a removed value.
 
 ## Configuration
 
@@ -5084,6 +6254,10 @@ The tray's **Web Console** menu item opens the browser console for the selected
 daemon. The tray also uses NiceGUI for target-selection and form dialogs when
 native Tkinter dialogs are unavailable.
 
+See the [tray-to-Console parity matrix](TRAY_CONSOLE_PARITY.md) for the complete
+action inventory, target/capability requirements, remote eligibility, and
+workstation-only boundary used by the Console and future broker work.
+
 On Linux, the tray may require the AppIndicator extension and PyGObject. Run
 `ai-guardian doctor` to inspect those optional integrations.
 
@@ -5108,6 +6282,7 @@ fallback. Security hooks and daemon APIs continue to work without the Console.
 
 - [Configuration](CONFIGURATION.md)
 - [Multi-Daemon Tray](MULTI_DAEMON_TRAY.md)
+- [Remote Broker Architecture](REMOTE_BROKER_ARCHITECTURE.md)
 - [Tool Policy](TOOL_POLICY.md)
 - [Violation Logging](VIOLATION_LOGGING.md)
 
@@ -7196,7 +8371,6 @@ Options:
 | `get_violations` | Get recent security violations |
 | `get_metrics` | Get violation statistics |
 | `get_scanner_status` | Get installed scanner engines |
-| `get_patterns_list` | Get active detection patterns |
 | `doctor` | Run health check |
 | `scan_directory` | Scan project for security issues |
 
@@ -7511,6 +8685,11 @@ This guide covers everything you need to contribute to AI Guardian: architecture
 
 AI Guardian protects AI-assisted coding tools through multiple layers:
 
+For the architecture of local, container, SSH-managed, and Kubernetes daemon
+targets, plus the proposed optional secure broker, see the
+[Remote Broker Architecture](REMOTE_BROKER_ARCHITECTURE.md). That document is
+the canonical source for remote-management boundaries and broker rollout state.
+
 ```
 ┌─────────────────────────────────────────────────────┐
 │  AI IDE (Claude Code, Cursor, GitHub Copilot, etc.) │
@@ -7565,7 +8744,7 @@ AI Guardian protects AI-assisted coding tools through multiple layers:
 
 ### Prerequisites
 
-- Python 3.10, 3.11, or 3.12
+- Python 3.10-3.14 (CI lint/type checking uses Python 3.12)
 - Git
 - [uv](https://docs.astral.sh/uv/) (recommended) or pip
 
@@ -7600,6 +8779,64 @@ Run the same check locally:
 ```bash
 uv run --extra dev mypy src/ai_guardian/ src/ai_guardian_hook_runtime.py
 ```
+
+### Development build identity
+
+Development versions (`1.24.0-dev`, `1.24.0.dev1`, or development versions with a
+local suffix) show available build identifiers after the unchanged first line:
+
+```text
+ai-guardian 1.24.0-dev
+Source owner: example-org
+Source branch: feature/build-info
+Source commit: 0123456789ab
+Wheel: ai_guardian-1.24.0.dev0-py3-none-any.whl
+```
+
+The tray About modal uses the same separate lines. Its menu label remains compact.
+Web Console About includes the same local build details. Long identifiers wrap;
+the tray's Tk message body scrolls independently of its OK button.
+Stable versions, stable versions with a local suffix, and alpha/beta/RC versions
+without a development suffix show **no source or wheel details**, even if stale
+metadata is present. Scripts should consume only the first `--version` line.
+
+The Hatch build hook records metadata in
+`*.dist-info/extra_metadata/build-info.json`. Its `version` is the distribution's
+metadata version; optional string fields are `source_owner`, `source_branch`,
+`source_commit` (up to 12 hexadecimal characters), and `wheel_filename` (basename
+only). `/api/about` includes these same optional fields for development versions.
+Formatters tolerate older responses without them and never substitute the tray's
+local provenance for a remote daemon's missing fields.
+
+Source identifiers come from the build root's own Git checkout, including
+worktrees, not the runtime working directory. No Git or network access is needed
+at runtime. Only a hosted `origin` URL's owner is retained; its hostname,
+credentials, full URL, and local filesystem paths are not included. An unknown
+owner, detached branch, missing Git executable, or missing metadata is omitted.
+Source archives retain frozen source identifiers for wheel rebuilds without Git;
+an unrelated enclosing checkout is ignored. JSON output has stable key ordering
+and no build timestamp or machine-specific path.
+
+For detached CI checkouts or builds from exported trees, these **build-time**
+environment variables provide explicit source context:
+
+| Variable | Value |
+|---|---|
+| `AI_GUARDIAN_BUILD_OWNER` | Repository owner, such as `example-org` |
+| `AI_GUARDIAN_BUILD_BRANCH` | Branch, such as `feature/build-info` |
+| `AI_GUARDIAN_BUILD_COMMIT` | Hexadecimal commit ID, shortened for display |
+
+Overrides and archived identifiers are validated before inclusion. Invalid values
+are omitted, not echoed. Changing these variables at runtime does not change the
+installed build identity. This information is descriptive, not a signed provenance
+or source-authenticity guarantee.
+
+Standard wheel builds record their exact generated filename, including normalized
+version and compatibility tags. Editable installs record source identifiers but
+omit the wheel filename. Older/non-wheel installs may have no metadata at all.
+An installer-renamed archive is still identified by its original build filename;
+no download URL or installation path is displayed. Runtime loading verifies that
+metadata belongs to the imported installation, not another checkout on the machine.
 
 ### Keep Your Fork in Sync
 
@@ -7656,27 +8893,24 @@ You can use Claude or other AI assistants to edit source code, tests, documentat
 
 ### Running Tests
 
+Run only directly related unit-test files locally. For user-facing changes,
+also run the complete affected UX contract file. CI runs the full Python/OS
+matrix, integration tests, and container scenarios; do not run those suites as
+routine local validation. Documentation-only changes do not require tests.
+
 ```bash
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov=ai_guardian --cov-report=term-missing
-
-# Run specific category
-pytest tests/unit/         # Fast, isolated (~1,141 tests)
-pytest tests/integration/  # Cross-component (~82 tests)
-pytest tests/ux/           # User experience contracts (~5 tests)
-
-# Run specific file
-pytest tests/unit/test_specific.py -v
+# Example: scanner installer changes
+pytest tests/unit/test_scanner_installer.py -v
 ```
 
 Or using uv:
 
 ```bash
-uv run --extra dev python -m pytest
+uv run --extra dev python -m pytest tests/unit/test_scanner_installer.py -v
 ```
+
+When coverage is needed, limit it to the same related tests and install the
+optional `pytest-cov` test tool; it is not part of the declared `dev` extra.
 
 ### Test Structure
 
@@ -7774,7 +9008,7 @@ changes container images or runtime behavior, also use the
 When adding new configuration options, update all of these:
 
 1. **JSON Schema**: `src/ai_guardian/schemas/ai-guardian-config.schema.json`
-2. **Setup defaults**: `src/ai_guardian/setup/config.py` (`_create_default_config()`)
+2. **Setup defaults**: `src/ai_guardian/setup/config.py` (`_get_default_config_template()`)
 3. **Example config**: `ai-guardian-example.json`
 4. **Console**: Verify auto-generation from schema (most panels auto-generate)
 5. **Code**: Implement reading the new config
@@ -7784,20 +9018,27 @@ When adding new configuration options, update all of these:
 
 ## Code Quality
 
-### Linting (Optional but Recommended)
+### Required Linting
+
+CI requires Black, Ruff, Pylint's configured error checks, and Mypy. The `dev`
+extra includes Mypy; install the other lint tools separately in the development
+environment. Run commands from the repository root:
 
 ```bash
-black --check ai_guardian/ tests/   # Formatting
-pylint ai_guardian/                  # Static analysis
-ruff check ai_guardian/ tests/      # Fast linting
+black --target-version py310 --check src/ai_guardian/ tests/
+ruff check src/ai_guardian/ tests/
+pylint src/ai_guardian/ --disable=all --enable=E \
+  --disable=E1101,E0611,E2515,E2502,E0602,E0601,E1123,E1120,E0213,E0102,E0203,E1129,E0401 \
+  --output-format=text
+mypy src/ai_guardian/ src/ai_guardian_hook_runtime.py
 ```
 
 ### Pre-Commit Checks
 
 **For code changes:**
-1. Run tests: `pytest`
-2. Check coverage: `pytest --cov=ai_guardian`
-3. Update CHANGELOG.md under `[Unreleased]`
+1. Run directly related unit tests and the complete affected UX contract files.
+2. Check coverage for those tests when needed and run the required linters.
+3. Update CHANGELOG.md under `[Unreleased]` for notable changes.
 
 **For documentation-only changes:**
 1. Update CHANGELOG.md if the change is notable
@@ -7829,7 +9070,7 @@ Pip-installed ai-guardian on users' systems stays protected even if malicious co
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
 | Tests | Push to main, PRs | Python 3.10-3.14, coverage to Codecov |
-| Lint | PRs | pylint, black, ruff |
+| Lint | PRs, dev/release branch pushes, manual/reusable calls | pylint, black, ruff, mypy |
 | Publish | Version tags (`v*`) | Build, publish to PyPI, create GitHub Release |
 | Integration Tests | Daily 2 AM UTC, PRs | Scanner version checks, MCP integration, test isolation |
 
@@ -7838,8 +9079,9 @@ Pip-installed ai-guardian on users' systems stays protected even if malicious co
 - All GitHub Actions Linux CI, release-readiness, wheel, PyPI, container, smoke, and scheduled maintenance jobs use the pinned `ubuntu-26.04` runner.
 - `ubuntu-latest` is not used by repository Linux workflow jobs, so the Ubuntu image migration cannot change release artifacts or coverage behavior unexpectedly.
 - GitHub-hosted Ubuntu 26.04 availability and the required Buildx toolchain are confirmed by the upstream [runner-images migration notice](https://github.com/actions/runner-images/issues/14748).
-- `container-build-validation.yml` runs scanner, CLI smoke, scenario-container, Docker Buildx, QEMU, and multi-architecture image checks on `ubuntu-26.04`.
-- Release readiness calls the container validation workflow as an explicit gate, while the supported Python 3.10-3.14 matrix runs directly in the standard test workflow.
+- `container-build-validation.yml` runs scanner, CLI smoke, and scenario-container checks on relevant PRs using `ubuntu-26.04`.
+- Docker Buildx, QEMU, and the blocking normal/OpenShell `linux/amd64,linux/arm64` builds require `full_validation`. Release Readiness explicitly passes `true`; ordinary PR runs omit this expensive gate.
+- The supported Python 3.10-3.14 matrix runs in both the standard test workflow and the fresh-install Release Readiness checks.
 - `windows-latest` and `macos-latest` remain only in their platform-specific compatibility matrices.
 - `.readthedocs.yaml` remains on `ubuntu-24.04` because it configures the separate Read the Docs build environment, not a GitHub Actions runner.
 - The pinned NVIDIA Ubuntu 24.04 base in `container/Dockerfile.openshell` is a runtime image choice, not a GitHub Actions runner.
@@ -7900,6 +9142,336 @@ ai-guardian/
 # === docs/documentation.md ===
 
 --8<-- "docs/README.md"
+
+# === docs/EARLY_BIRD.md ===
+
+# Early Bird PyPI Builds
+
+Stable releases remain the supported default:
+
+```bash
+python -m pip install --upgrade ai-guardian
+```
+
+The opt-in Early Bird channel publishes at most one eligible development build
+per UTC day from protected `main`:
+
+```bash
+python -m pip install --upgrade --pre ai-guardian
+```
+
+Pip resolves the highest compatible version. `--pre` enables prerelease
+selection and can also admit prerelease dependencies, so it is not a promise
+that the resolver selects a particular nightly build. Use a separate virtual
+environment: Early Bird packages are development builds and are not
+production-supported stable releases.
+
+Pin an exact build when reproducing a bug:
+
+```bash
+python -m pip install 'ai-guardian==1.24.0.dev7'
+```
+
+Each package records its full source commit SHA in package metadata and the
+publication record. Include that SHA and the exact package version in bug
+reports. Development, release-candidate, and final versions follow PEP 440:
+for the same planned base, `.devN < rcN < final`.
+
+To return to stable, install a compatible final release explicitly and omit
+`--pre`:
+
+```bash
+python -m pip install --upgrade 'ai-guardian==1.24.0'
+```
+
+Early Bird publishing has a protected maintainer pause control and does not
+change tag-based stable publishing. Maintainers must validate PyPI notification
+behavior before production enablement; development uploads may generate email
+and the project does not promise a fixed notification count. Old development
+builds are retained by default rather than automatically yanked or deleted.
+
+## Scheduled workflow behavior
+
+The scheduled `Publish Early Bird` run resolves one full commit SHA from `main` and
+performs a read-only PyPI preflight before qualification. A complete wheel and
+source distribution with matching `EARLY_BIRD_PROVENANCE`, source SHA, package
+metadata, and PyPI SHA-256 digests causes the run to finish as a documented
+no-op; qualification and publication are not started. A missing, partial, or
+unverifiable publication is never treated as success, and lookup failures stop
+the run so the same SHA can be retried safely.
+
+Manual dispatch accepts an optional full `source_sha` reachable from `main`.
+Manual runs do not use the scheduled no-op shortcut, so maintainers can rerun
+qualification and the existing publication gates for historical recovery.
+
+The Python package does not install or guarantee compatibility with the
+separately released native Bifrost plugin or OpenShell middleware. Select and
+qualify those native artifacts independently.
+
+# === docs/FEDORA_SILVERBLUE_TRAY.md ===
+
+# Fedora Silverblue / Atomic Desktop Tray
+
+This guide describes the host-side installation route for the AI Guardian tray
+on Fedora Silverblue and similar image-mode Fedora desktops. It does not add a
+separate tray backend. The tray is a user process that uses the desktop session
+and the same Python installation that owns the AI Guardian command.
+
+## Qualification Status
+
+Silverblue tray support is not certified by the repository test suite. The
+graphical qualification must be performed on a real Silverblue GNOME/Wayland
+host and recorded with the exact image, desktop, session, and Python details.
+Do not infer Silverblue support from a mutable Fedora or a Toolbox test.
+
+The current external user report for issue #2939 records:
+
+| Field | Recorded value |
+|-------|----------------|
+| Host | User-managed server, external to the repository workspace |
+| Fedora/Silverblue release | Not recorded in the report |
+| Desktop and session | Not recorded in the report |
+| Python version | Not recorded in the report |
+| Installation route | `uv tool install --reinstall ai-guardian --with PyGObject` |
+| Result | The tray appeared after PyGObject was installed in the same uv tool environment |
+
+Installing PyGObject into a different Python environment was not sufficient for
+that report. The missing release, desktop, session, and Python values remain a
+qualification gap. No live Silverblue graphical test was run in this repository
+workspace for this guide.
+
+## Scope And Boundaries
+
+- The supported starting point is a tray installed and launched on the host in
+  the logged-in GNOME desktop session.
+- The daemon and tray are separate processes. A healthy headless daemon does
+  not prove that the tray can import GI, load AppIndicator typelibs, or publish
+  an icon in the desktop panel.
+- Toolbox and Distrobox are useful for development and agent workloads, but a
+  tray launched inside one must not be treated as a host tray. Desktop launcher
+  paths, the session bus, GI ABI, and daemon connectivity require separate
+  qualification.
+- Do not install a privileged system service or expose a host desktop/session
+  interface to a container as a workaround.
+- This guide targets Fedora Silverblue with GNOME and Wayland. KDE Atomic
+  desktops, other image-mode distributions, and bootc deployments are
+  unqualified here. Silverblue uses rpm-ostree deployment workflows; do not
+  substitute bootc commands.
+
+## Host Prerequisites
+
+Run the checks below in a terminal opened in the host GNOME session, not in
+Toolbox or Distrobox:
+
+```bash
+rpm-ostree status
+rpm -q python3 python3-pip python3-gobject libappindicator-gtk3 gnome-shell-extension-appindicator
+python3 --version
+printf 'desktop=%s session=%s\n' "$XDG_CURRENT_DESKTOP" "$XDG_SESSION_TYPE"
+```
+
+The exact package set depends on the Fedora image and release. The tray needs:
+
+- A host Python 3.10 or newer with a usable `venv` and pip installation.
+- PyGObject/GObject Introspection (`gi`) in the Python interpreter that starts
+  the tray.
+- GTK 3 and an AppIndicator-compatible typelib (`AppIndicator3` or
+  `AyatanaAppIndicator3`).
+- The GNOME AppIndicator extension enabled for the logged-in user.
+
+If packages are missing, use the supported image workflow. On an operator-owned
+Silverblue system this is normally package layering, followed by a reboot into
+the new deployment:
+
+```bash
+sudo rpm-ostree install python3-pip python3-gobject libappindicator-gtk3 gnome-shell-extension-appindicator
+```
+
+Do not copy this package list unchanged to every Atomic image. Confirm package
+availability for the target release first, omit packages already present, and
+use the organization-managed image process when layering is restricted.
+
+After rebooting, verify the deployment and enable the extension:
+
+```bash
+rpm-ostree status
+gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+```
+
+Log out and back in if GNOME does not load the extension immediately. If the
+extension is not present or is incompatible with the installed GNOME Shell,
+resolve that image/repository mismatch before installing AI Guardian.
+
+## Host Installation
+
+### Host Python venv
+
+The least ambiguous route is a user-writable venv created by the host Python
+with system site packages visible. This keeps the compiled GI extension and
+the application interpreter aligned without writing to `/usr` or using
+`sudo pip`:
+
+```bash
+VENV="$HOME/.local/share/ai-guardian-venv"
+/usr/bin/python3 -m venv --system-site-packages "$VENV"
+"$VENV/bin/python" -m pip install --upgrade ai-guardian
+```
+
+Check the actual interpreter before starting the tray. The check must succeed
+using the same venv path that will appear in the desktop launcher:
+
+```bash
+"$VENV/bin/python" -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk; print("GTK import OK")'
+```
+
+Then verify an AppIndicator typelib. Fedora images may provide either backend:
+
+```bash
+"$VENV/bin/python" - <<'PY'
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk  # noqa: F401
+
+for name in ("AppIndicator3", "AyatanaAppIndicator3"):
+    try:
+        gi.require_version(name, "0.1")
+        __import__("gi.repository", fromlist=[name])
+        print(f"{name} import OK")
+        break
+    except (ImportError, ValueError):
+        continue
+else:
+    raise SystemExit("No AppIndicator-compatible typelib is available")
+PY
+```
+
+### uv tool alternative
+
+If uv is the chosen installation method, PyGObject must be part of the same
+isolated tool environment as AI Guardian. Installing PyGObject into another
+Python environment does not make it available to the uv tool:
+
+```bash
+uv tool install ai-guardian --with PyGObject
+```
+
+For an existing uv installation, reinstall the tool with the extra:
+
+```bash
+uv tool install --reinstall ai-guardian --with PyGObject
+```
+
+Run the interpreter check from the uv environment or use `ai-guardian doctor`
+after installation. The uv route remains dependent on compatible host GTK,
+GObject, and AppIndicator development/runtime packages; a successful package
+install alone does not qualify the desktop tray.
+
+### Sarahbx uv/PyGObject recovery
+
+Sarahbx reported that a PyGObject installation performed after
+`uv tool install ai-guardian` was not used by the already isolated AI Guardian
+tool environment. The successful recovery was:
+
+1. Remove the separately installed PyGObject package rather than relying on a
+   different Python environment.
+2. Reinstall AI Guardian with PyGObject included in the same uv tool:
+
+   ```bash
+   uv tool install --reinstall ai-guardian --with PyGObject
+   ```
+
+3. Restart the tray from the same installation.
+4. Verify GI and AppIndicator imports using the interpreter that launches the
+   tray, then run `ai-guardian doctor` if the icon is still absent.
+
+This sequence addresses an isolated-interpreter mismatch; it does not replace
+the host GTK/AppIndicator packages or GNOME extension required by Silverblue.
+
+## First Start And Desktop Launcher
+
+Use the absolute host venv path for the first run. Do not rely on an activated
+terminal environment, PATH entries, or a shell started inside Toolbox:
+
+```bash
+"$VENV/bin/ai-guardian" setup --create-config
+"$VENV/bin/ai-guardian" doctor
+"$VENV/bin/ai-guardian" daemon start -b
+"$VENV/bin/ai-guardian" tray start
+```
+
+Keep the first tray process in the foreground so GI, typelib, extension, and
+session errors remain visible. Stop it after confirming the icon and menu work.
+Then install the user-scoped application shortcut and login autostart entry:
+
+```bash
+"$VENV/bin/ai-guardian" tray --install --autostart
+```
+
+Linux desktop integration writes only to the user directories
+`~/.local/share/applications/` and `~/.config/autostart/`. Inspect the generated
+entry and confirm its `Exec=` line points to the host venv, not a Toolbox path:
+
+```bash
+grep '^Exec=' "$HOME/.config/autostart/ai-guardian-tray.desktop"
+```
+
+An activated shell is not required after this point. Use the desktop launcher
+or the GNOME login session to start the tray. Remove the user entries with:
+
+```bash
+"$VENV/bin/ai-guardian" tray --uninstall
+```
+
+## Manual Silverblue Qualification
+
+Run these checks on the target Silverblue host and record the exact results in
+the issue or release qualification notes. Mocked unit tests do not replace
+these checks.
+
+- [ ] Record the Fedora Silverblue image/release, GNOME Shell version, Python
+      version, architecture, and `XDG_SESSION_TYPE`.
+- [ ] Confirm the host interpreter imports `gi`, GTK 3, and one
+      AppIndicator-compatible typelib.
+- [ ] Start the tray in the foreground from the host session and confirm the
+      icon and menu are visible in GNOME/Wayland.
+- [ ] Confirm the tray discovers and connects to a local daemon started by the
+      same user.
+- [ ] Open the tray Console action and one representative tray dialog such as
+      **Pause...**; confirm the dialog remains usable after the tray menu closes.
+- [ ] Stop and restart the tray, then repeat the icon, menu, and daemon checks.
+- [ ] Log out and back in with no activated terminal environment; confirm the
+      generated autostart entry launches the host interpreter and the icon
+      appears.
+- [ ] Apply an OS deployment update, reboot, and repeat `rpm-ostree status`, the
+      GI/AppIndicator import check, `ai-guardian doctor`, tray startup, and login
+      autostart checks.
+- [ ] Record whether the host Python/GI ABI or launcher path changed. If the
+      import fails after an update, recreate the user venv with the new host
+      Python and re-run the checks before reporting a tray failure.
+
+The qualification is incomplete until the target release and all required
+desktop checks are recorded. A passing daemon health check or a passing unit
+test is not a Silverblue desktop result.
+
+## Troubleshooting
+
+| Symptom | Checks and corrective action |
+|---------|------------------------------|
+| No tray icon | Start from the logged-in host GNOME session; check the same interpreter's GI/AppIndicator imports; verify the GNOME extension is installed and enabled; run the tray in the foreground. |
+| `gi` or GTK import failure | Check the exact interpreter shown by the desktop entry. Recreate the host-Python venv with `--system-site-packages`, or install PyGObject in the same uv tool using `--with PyGObject`. Do not install it into an unrelated Python. |
+| AppIndicator typelib missing | Confirm `libappindicator-gtk3` or the image's Ayatana equivalent is present and that the matching typelib is visible to the host interpreter. Reboot after image layering. |
+| Extension disabled or unavailable | Run `gnome-extensions list --enabled`, enable `appindicatorsupport@rgcjonas.gmail.com`, and log out/in. Check GNOME Shell and extension compatibility for the deployed release. |
+| Tray starts from a terminal but not at login | Inspect `~/.config/autostart/ai-guardian-tray.desktop`. Its `Exec=` path must point to the host installation, never a transient Toolbox/Distrobox path. Recreate it with `tray --install --autostart`. |
+| Daemon unavailable | Check `ai-guardian daemon status` and start the daemon separately. Daemon availability and tray availability are independent; fix the daemon connection without weakening desktop isolation. |
+| Failure after an OS update | Check the active deployment and the venv's Python/GI import. Recreate the user venv if the host ABI changed, then reinstall the package and regenerate the user autostart entry if its interpreter path changed. |
+
+## Related Documentation
+
+- [Multi-Daemon Tray](MULTI_DAEMON_TRAY.md)
+- [Troubleshooting](TROUBLESHOOTING.md)
+- [Modal providers and manual desktop checks](MODAL_PROVIDERS.md)
+- [Headless Ubuntu VM](UBUNTU_VM.md) for a different, SSH-managed headless-host workflow
 
 # === docs/GITHUB_COPILOT.md ===
 
@@ -8578,21 +10150,21 @@ This guide explains how AI Guardian hooks work with Claude Code and other IDEs, 
 
 ## Hook Ordering Requirements
 
-### Critical: ai-guardian Must Be First Hook (For Log Mode)
+### Recommended: ai-guardian First (For Log Mode)
 
-**When using multiple hooks in Claude Code with log-only mode (`action: "log-only"`), ai-guardian MUST be the first hook in each hook type's array.**
+**When using multiple hooks in Claude Code with log-only mode (`action: "log-only"`), keep ai-guardian first and verify warning visibility in each applicable event.**
 
 #### Why This Matters
 
-Claude Code's hook system runs hooks sequentially, but only the **first hook's `systemMessage`** is displayed to the user. Each hook type displays different log mode warnings via `systemMessage`:
+Claude Code's adapter returns structured `systemMessage` fields for user-facing warnings. Keep ai-guardian first to reduce warning-display conflicts with other hooks, and verify rendering in the installed host version. Each hook type can return different warnings:
 
 - **PreToolUse**: Tool permissions, directory rules
 - **UserPromptSubmit**: Prompt injection  
-- **PostToolUse**: (No log mode warnings - secret/prompt-injection/context-poisoning scanning always blocks)
+- **PostToolUse**: Output scanning and redaction notices, plus non-blocking findings according to scanner policy
 
-If another hook runs before ai-guardian, warnings are silently suppressed.
+Other hooks and host-specific rendering can affect warning visibility; ordering alone is not a guarantee.
 
-#### Wrong Configuration - Warnings Suppressed
+#### Other Hook First - Verify Warning Visibility
 
 ```json
 {
@@ -8614,9 +10186,9 @@ If another hook runs before ai-guardian, warnings are silently suppressed.
 }
 ```
 
-**Result:** ai-guardian warnings are silently suppressed. Users won't see policy violations!
+**Risk:** Other hooks may interfere with ai-guardian warning visibility. Verify the combined configuration.
 
-#### Correct Configuration - Warnings Visible
+#### Recommended Configuration - ai-guardian First
 
 ```json
 {
@@ -8638,17 +10210,17 @@ If another hook runs before ai-guardian, warnings are silently suppressed.
 }
 ```
 
-**Result:** ai-guardian warnings display correctly. Other hooks can still run.
+**Result:** Recommended ordering for warning visibility. Other hooks can still run; verify messages in the installed host.
 
 ---
 
 ## Hook Types and Warnings
 
-### 1. PreToolUse (Required first for log mode)
+### 1. PreToolUse (First recommended for log mode)
 
 **Displays:** Tool permissions violations, directory access violations
 
-**Must be first if:** Using `tool_permissions` or `directory_rules` with `action: "log-only"`
+**Keep first when:** Using `tool_permissions` or `directory_rules` with `action: "log-only"`
 
 Checks tool permissions and directory rules before tools execute. In log mode, violations are displayed via `systemMessage`:
 
@@ -8671,13 +10243,13 @@ PreToolUse:Skill says: ⚠️ Policy violation (log mode): Skill(database-migrat
 PreToolUse:Read says: ⚠️ Directory access violation (log mode): Directory rules matched '~/.claude/skills/unapproved/file.txt' - access allowed
 ```
 
-### 2. UserPromptSubmit (Required first for prompt injection log mode)
+### 2. UserPromptSubmit (First recommended for prompt injection log mode)
 
 **Displays:** Prompt injection detection warnings
 
-**Must be first if:** Using `prompt_injection` with `action: "log-only"`
+**Keep first when:** Using `prompt_injection` with `action: "log-only"`
 
-**Note:** Secret scanning always blocks (`decision: "block"`) and never uses `systemMessage`, so hook ordering doesn't affect secret detection.
+**Note:** A blocking secret finding uses a structured `decision: "block"` response with `systemMessage`. Warning-display ordering is separate from the security decision.
 
 ```json
 "UserPromptSubmit": [
@@ -8695,11 +10267,13 @@ PreToolUse:Read says: ⚠️ Directory access violation (log mode): Directory ru
 UserPromptSubmit says: ⚠️ Prompt injection detected (log mode): confidence=0.95 - execution allowed
 ```
 
-### 3. PostToolUse (Order doesn't matter for log mode)
+### 3. PostToolUse (Output handling after execution)
 
-**Displays:** No log mode warnings (secret scanning always blocks)
+**Displays:** Output-scanning warnings and redaction notices when returned by the effective scanner policy and supported by the host.
 
-**Hook ordering doesn't matter** for log mode warnings because PostToolUse scans tool outputs for secrets, prompt injection, and context poisoning — all of which always block execution regardless of order.
+PostToolUse runs **after the tool has executed**. It cannot prevent or undo side effects. Depending on scanner policy, AI Guardian can return a blocking result, replace output with redacted content, or allow it with a warning. Prompt-injection and context-poisoning findings do not always block.
+
+Result containment is host-dependent: Claude Code's `decision: "block"` alone does not remove the original result, and the current safe-replacement check excludes Claude Code Bash output. Kilo's verified replacement is limited to Bash, and Cursor's to local MCP results. Do not infer safe replacement for every host/tool pair; see the [per-integration behavior matrix](AGENT_SUPPORT.md#per-integration-behavior-matrix).
 
 ```json
 "PostToolUse": [
@@ -8713,69 +10287,52 @@ UserPromptSubmit says: ⚠️ Prompt injection detected (log mode): confidence=0
 ]
 ```
 
-**Note:** Still recommended to keep ai-guardian first for consistency.
+**Note:** Keep ai-guardian first for consistency and test PostToolUse warning visibility as well as output handling.
 
 ---
 
 ## Hook Limitations
 
-### Why Warning Messages Aren't Displayed
+### Warning Visibility Depends on the Host
 
-**Claude Code hooks don't display non-blocking messages to users.** When a hook exits with code 0 (success), Claude Code discards all stdout and stderr output. This is why ai-guardian uses **"log" mode** instead of "warn" mode - violations are logged for audit but never shown to users during execution.
+Non-blocking does not mean invisible. AI Guardian's Claude Code adapter exits with code 0 for both allow and block responses; it communicates decisions and warnings through structured JSON, not the exit code alone. Arbitrary stdout/stderr is not a substitute for the host's response protocol.
 
 #### Claude Code Hook Behavior
 
-| Exit Code | stdout/stderr | Behavior |
-|-----------|---------------|----------|
-| `0` | Any output | **Discarded** - User sees nothing |
-| `!= 0` | stderr content | **Displayed** - User sees error message |
+| Response | Behavior |
+|----------|----------|
+| `systemMessage` with no denial | User-facing warning or notice; execution remains allowed |
+| `hookSpecificOutput.additionalContext` | Context for the agent, not a substitute for a user notification |
+| PreToolUse `permissionDecision: "deny"` | Requests denial before tool execution |
+| PostToolUse `decision: "block"` or replacement fields | Post-execution feedback or output handling, subject to host/tool limitations |
 
-**Result:** Non-blocking warnings (exit 0) are invisible to users.
-
-#### Why This Matters
-
-**1. User Experience**
-Users never see policy violations in "log mode":
-- No visual feedback that a policy was violated
-- No notification that activity is being logged
-- Silent operation gives false sense that no policy applies
-
-**2. Naming Accuracy**
-"Warn mode" implies users are warned, but they aren't:
-- ❌ "Warn" suggests user notification
-- ✅ "Log" accurately describes behavior (logged but not shown)
-
-**3. Compliance & Audit**
-The actual value is in audit logging, not user warnings:
-- All violations logged to ViolationLogger
-- Visible in Console (`ai-guardian console`)
-- Logged at WARNING level for audit
-- Perfect for compliance tracking
+The host controls rendering. Verify the installed version, event, and interaction with other hooks; a generated response field alone does not prove an end-to-end visible notification. ViolationLogger and the Console remain the audit record even if a host does not show a warning.
 
 ### What "Log Mode" Does
 
-✅ **Logs violation** at WARNING level  
-✅ **Records to ViolationLogger** (visible in Console)  
-✅ **Allows execution** (exit 0)  
-❌ **Does NOT show message to user** (Claude Code limitation)
+- Records non-blocking policy violations for audit and allows the operation.
+- Can return a warning through the adapter's host-native response fields.
+- Does not guarantee a visible warning on every host or event. Use the documented action name for the feature (`log-only`, `warn`, or another supported mode); these are not interchangeable configuration values.
 
 ### What "Block Mode" Does
 
-✅ **Logs violation** at ERROR level  
-✅ **Records to ViolationLogger** (visible in Console)  
-✅ **Shows error message to user** (exit != 0, stderr displayed)  
-✅ **Prevents execution**
+- Records the violation and returns the adapter's blocking response and error message.
+- Can prevent execution at a supported pre-tool gate.
+- Cannot undo an already-executed tool at PostToolUse. Output containment and user-visible errors depend on the host's response contract.
 
 ### Comparison with Other IDEs
 
-| IDE | Block Mode Messages | Log Mode Messages | Notes |
-|-----|-------------------|-------------------|-------|
-| **Claude Code** | ✅ Displayed (exit != 0) | ❌ Not displayed (exit 0) | Logs only |
-| **Cursor** | ✅ Displayed (`permission: deny`; legacy `continue: false` is retained for file-read compatibility) | ❌ Not displayed (`permission: allow`) | User-level desktop/CLI hooks |
-| **Aider** | ✅ Displayed (exit != 0) | ❌ Not displayed (exit 0) | Same as Claude Code |
-| **GitHub Copilot** | ✅ Displayed (deny) | ❌ No log mode support | Binary only |
+| Host | Warning/error channel | Caveat |
+|------|-----------------------|--------|
+| **Claude Code** | Structured `systemMessage` | Exit 0 does not imply silence; rendering depends on host/event |
+| **Cursor** | Structured `user_message` with the applicable permission response | Desktop/local CLI hooks; do not assume identical Cloud behavior |
+| **OMP / Pi** | Native `ctx.ui.notify` warning/error notifications | Requires the generated hook/extension and an available UI |
+| **OpenCode** | Native `showToast` API | Requires the managed plugin and supported host API |
+| **AiderDesk** | Extension `context.log(..., 'warn')` | Warning log channel, not a verified toast API |
+| **GitHub Copilot command hooks** | Host-specific decision/context fields | Command prompt-hook output is ignored; no installed PostToolUse hook |
+| **Aider CLI** | Commit-time scan output | Not a per-interaction warning channel; distinct from AiderDesk |
 
-**Conclusion:** No major IDE currently supports non-blocking warning messages to users. Log mode is for audit logging only.
+There is no portable notification guarantee across all hosts. Kilo uses its structured warning/log path; OpenClaw has no verified agent TUI notification surface. See [Notification behavior](AGENT_SUPPORT.md#notification-behavior) for the cross-host contract.
 
 ---
 
@@ -8830,7 +10387,7 @@ This way each matcher has only one hook, avoiding conflicts.
 
 ## Use Cases for Log Mode
 
-Since users won't see warnings, log mode is best for:
+Non-blocking policy modes are useful for audit and rollout, whether or not the host displays the warning:
 
 ### 1. Gradual Policy Rollout
 
@@ -8862,7 +10419,7 @@ Since users won't see warnings, log mode is best for:
 }
 ```
 
-**Use Case:** Security team monitors for secrets. Note: secret scanning always blocks when secrets are detected — there is no log-only mode for security reasons.
+**Use Case:** Security team monitors sensitive findings. This enables scanning, not log-only auditing: findings can block, while PostToolUse may return redacted output according to policy and host support.
 
 ### 3. Policy Testing
 
@@ -8879,7 +10436,7 @@ Since users won't see warnings, log mode is best for:
 
 ### Viewing Violations
 
-Since users don't see warnings in Claude Code, use these methods:
+Use these audit surfaces in addition to any host-visible warning:
 
 #### 1. Console (Recommended)
 ```bash
@@ -8912,10 +10469,10 @@ cat ~/.local/state/ai-guardian/violations.jsonl | jq .
 
 ## Best Practices
 
-### Critical Requirements (Log Mode Only)
-- **PreToolUse**: ai-guardian MUST be first (displays tool permissions & directory rules warnings)
-- **UserPromptSubmit**: ai-guardian MUST be first if using prompt injection log mode (secret scanning blocks regardless of order)
-- **PostToolUse**: Order doesn't matter for log mode (no warnings displayed, blocks secrets/prompt-injection/context-poisoning)
+### Warning Visibility Checks
+- **PreToolUse**: Keep ai-guardian first and verify tool-permission and directory-rule warnings
+- **UserPromptSubmit**: Keep ai-guardian first and verify prompt-injection warnings separately from blocking decisions
+- **PostToolUse**: Keep ai-guardian first and verify warnings and output handling; post-tool responses cannot undo execution
 
 ### Do's and Don'ts
 
@@ -8930,11 +10487,11 @@ cat ~/.local/state/ai-guardian/violations.jsonl | jq .
 - Add other hooks before ai-guardian in PreToolUse or UserPromptSubmit when using log mode
 - Assume warnings will display if ordering is wrong
 - Skip testing after modifying hook configuration
-- Generate warning messages in log mode (wasted effort - they won't be shown)
-- Use "warn" terminology (misleading - use "log" instead)
-- Expect users to see violations in IDE UI
+- Rely on plain stdout/stderr instead of the host's structured warning or notification API
+- Treat all action names as synonyms; use the feature's supported configuration values
+- Promise visible notifications or safe output replacement on unverified hosts/events
 
-**Security Impact:** Incorrect hook ordering can suppress log mode warnings, eliminating visibility into policy violations. Always verify warnings display correctly.
+**Security Impact:** Hook composition and host rendering can hide warnings even when the policy decision is correct. Verify user-visible feedback and use the audit record independently.
 
 ---
 
@@ -8960,29 +10517,11 @@ cat ~/.local/state/ai-guardian/violations.jsonl | jq .
 }
 ```
 
-Claude Code displays the first hook's `systemMessage` to the user, which is why ordering matters.
+Claude Code's adapter returns `systemMessage` for the user and `additionalContext` for the agent. Verify warning visibility when combining hooks; do not assume identical rendering across host versions or events.
 
 ### Exit Code Behavior
 
-**Success (exit 0):**
-```python
-# Hook code
-print("⚠️ WARNING: Policy violation", file=sys.stderr)
-sys.exit(0)  # Allow execution
-
-# Result: Message printed but Claude Code discards it
-# User sees: Nothing
-```
-
-**Failure (exit != 0):**
-```python
-# Hook code
-print("🚨 BLOCKED BY POLICY: Violation detected", file=sys.stderr)
-sys.exit(2)  # Block execution
-
-# Result: Claude Code displays stderr to user
-# User sees: Error message with details
-```
+AI Guardian's Claude Code adapter returns exit 0 with JSON for both warnings and denials. Pre-tool denial uses `hookSpecificOutput.permissionDecision: "deny"`; other blocking events use their event-specific decision fields. Interpret the structured response, not exit 0 as an unconditional allow. Other adapters may use different exit codes or native plugin return values; consult the [per-integration behavior matrix](AGENT_SUPPORT.md#per-integration-behavior-matrix).
 
 ---
 
@@ -9009,14 +10548,14 @@ sys.exit(2)  # Block execution
 ### For Developers
 
 ✅ **Do:**
-- Use "log" terminology consistently
-- Document that violations are logged, not shown
-- Direct users to Console for violation visibility
+- Use the feature's actual action names and distinguish audit policy from notification delivery
+- Return safe warnings through structured host fields or native notification APIs
+- Document tested host/event limitations and retain Console audit visibility
 
 ❌ **Don't:**
-- Generate warning messages in log mode (wasted effort)
-- Use "warn" terminology (misleading)
-- Expect users to see violations in IDE UI
+- Discard warning messages merely because the response is non-blocking
+- Promise every host will show a toast or notification
+- Describe PostToolUse containment as preventing or undoing tool execution
 
 ---
 
@@ -9142,9 +10681,10 @@ reason for items that do not apply in the issue or pull request.
 
 The canonical production registry is
 [`SUPPORTED_IDE_REGISTRY`](../src/ai_guardian/ide_registry.py). Its current
-keys are `claude`, `cursor`, `copilot`, `grok`, `codex`, `windsurf`, `gemini`,
+keys are `claude`, `cursor`, `copilot`, `grok`, `codex`, `chatgpt`, `windsurf`, `gemini`,
 `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`,
-`pi`, `augment`, `crush`, `junie`, and `goose`. Add a new IDE there first. The parity contract in
+`kilo`, `pi`, `omp`, `augment`, `crush`, `junie`, and `goose`. Add a new IDE there
+first. The parity contract in
 [`tests/unit/test_ide_registry.py`](../tests/unit/test_ide_registry.py) then
 requires setup, adapter aliases, MCP/rules capability, transcript/session
 registries, installer text, support documentation, and the release-readiness
@@ -9175,6 +10715,14 @@ ChatGPT desktop app. Regular ChatGPT mode is not currently protected by those
 Codex hooks. Shared MCP configuration must be documented independently; MCP
 availability does not imply hook enforcement.
 
+Regular ChatGPT desktop mode has a distinct optional desktop-only local plugin
+under the personal marketplace. Use the official root `plugin.json` and
+`mcp.json` format; preserve unrelated marketplace entries and back up files
+before changing them. Local source health is not proof that the user installed
+or loaded the plugin in ChatGPT, and its user-invoked MCP tools are advisory,
+not automatic prompt/tool/result enforcement. `--no-mcp` removes AI Guardian's
+source and marketplace entry, not a host-cached plugin copy.
+
 ## New-agent issue checklist
 
 Use this shorter checklist in the tracking issue before adding a new agent. The
@@ -9196,6 +10744,10 @@ evidence exists.
   MCP, rules, transcript, console, tray, doctor, and REST surfaces that apply.
 - [ ] Record user, project, cloud/team, and remote scope boundaries; preserve
   unrelated settings and keep setup idempotent.
+- [ ] For ChatGPT desktop regular mode, test local plugin package and marketplace
+  setup, backup/preservation, verification, dry-run, and `--no-mcp` removal;
+  report host installation/load as unverified and do not imply Codex hook
+  coverage or automatic enforcement.
 - [ ] Decide support separately for Docker/Podman and OpenShell. Add an agent
   to a runtime selector only when the image contains or explicitly installs it.
 - [ ] Add image/version checks, runtime home/config paths, workdir behavior,
@@ -9295,6 +10847,15 @@ even when the integration also has GUI, plugin, or MCP surfaces.
   channels, exit-code behavior, and whether the agent accepts modified output.
 - [ ] Record the response contract for allow, block, warning, and redaction
   paths, including which messages reach the user and the agent.
+- [ ] Define the notification contract for every installed event: blocked errors
+  must be visible through the host's native TUI/user channel, and non-blocking
+  warnings must be visible without changing the allow decision. For plugin or
+  extension hosts, use the documented native toast/notification API. For
+  stdin/stdout hook hosts, use the documented user/error fields or stderr and
+  verify that the target CLI actually renders them. Never assume a shared JSON
+  field creates a TUI notification. If the host has no verified notification
+  surface, record that limitation explicitly rather than silently dropping the
+  message.
 - [ ] For `UserPromptSubmit`, `PreToolUse`, and `PostToolUse`, distinguish host
   enforcement from event presence: record gate, observation, advice, rewrite,
   replacement/withholding, unsupported, and unverified behavior separately.
@@ -9313,6 +10874,25 @@ even when the integration also has GUI, plugin, or MCP surfaces.
   agent supplies a path in hook data or requires default-path discovery.
 - [ ] Record known limitations, unsupported events, platform differences, and
   a confidence level. Do not label an integration complete without evidence.
+
+## Agent Contract
+
+This is the shared behavior contract for every supported agent CLI, regardless
+of whether it uses command hooks, a plugin, or an extension:
+
+- Clean operations remain unmodified and produce no security notification.
+- Blocked errors are visible through the host's documented user/TUI channel and
+  prevent the protected operation.
+- Non-blocking warnings are visible through that same documented channel while
+  preserving the allow decision.
+- Agent-facing context and user-facing notifications are tested separately;
+  neither may contain matched secrets, PII, or other sensitive payloads.
+- If the host has no verified notification surface, the limitation, fallback
+  channel, and tested exclusion are recorded in `docs/AGENT_SUPPORT.md`.
+- Native CLI qualification additionally requires an exact host version pin, an
+  isolated credential-free launch, native clean/deny/fail-closed evidence, and
+  an MCP `get_version` offer, call, correlated result, and exact installed
+  AI Guardian version match. Generated hook tests alone are not qualification.
 
 ## 2. Runtime and setup implementation
 
@@ -9442,12 +11022,14 @@ path.
 For `kilo`, OpenCode-compatible payload normalization must still preserve Kilo's
 own adapter identity and `KILO_CONFIG_DIR` root. The generated V1 plugin uses
 `chat.message` to submit user text to the prompt pipeline and mutate message
-parts with the resulting refusal or verified redaction. User-reported Kilo 7.8.27
-native tests confirmed a blocked synthetic prompt was replaced with a fixed
-refusal and Bash PostToolUse output was redacted. Prompt replacement does not
+parts with the resulting refusal or verified redaction. Historical user-reported
+Kilo 7.8.27 native tests confirmed a blocked synthetic prompt was replaced with a
+fixed refusal and Bash PostToolUse output was redacted. Prompt replacement does not
 establish that Kilo cancels the model turn. Keep pre-tool enforcement, post-tool
 fixed-refusal delivery, and broader result qualification separate from those
-tested paths; do not infer complete runtime enforcement.
+tested paths; do not infer complete runtime enforcement. See the
+[historical full-matrix evidence](REAL_AGENT_CLI_COVERAGE.md#kilo) for the
+2026-11-20 CI run; current-candidate exact-SHA requalification remains pending.
 
 For CLI-capable integrations, the evidence must identify the integration's
 actual executable and configuration roots. The Grok Build reference case uses
@@ -9577,6 +11159,11 @@ Use an isolated test configuration and a disposable project where possible.
 - [ ] Exercise each applicable warning, block, and output-transform path with
   approved synthetic fixtures. Confirm that the observed result matches the
   documented protection level.
+- [ ] For every warning and block fixture, capture the exact user-visible
+  notification/error channel separately from the agent-facing context. Confirm
+  that messages contain sanitized reasons only and never the matched secret,
+  PII, or sensitive payload. Test prompt, pre-tool, and post-tool paths where
+  the host exposes them.
 - [ ] Change or remove an AI Guardian-owned hook in the disposable config and
   verify that reconciliation restores the expected manifest without removing
   unrelated settings.
@@ -9916,7 +11503,7 @@ Think of a protected interaction as a sequence:
 6. Post-tool checks inspect the result before it continues through the workflow.
 7. Findings may be blocked, warned about, or logged according to policy.
 
-The MCP security advisor is proactive and advisory: an agent can ask whether an action looks safe before acting. Hooks are the enforcement layer that evaluates the operation during execution. These roles are complementary, but they are not equivalent.
+The MCP security advisor is proactive and advisory: an agent can ask whether an action looks safe before acting. Hooks provide enforcement only where the supported host integration is installed and active. Coverage depends on the host's supported events; regular ChatGPT desktop mode has no hooks. These roles are complementary, but they are not equivalent.
 
 ### Tray prerequisites by operating system
 
@@ -9954,7 +11541,7 @@ KDE and other desktop environments may use different tray integration. Run `ai-g
 
 #### Tkinter dialogs
 
-Tkinter provides native popup dialogs for interactive decisions. It is optional because AI Guardian can fall back to a browser-based NiceGUI form or a terminal prompt.
+Tkinter is one provider for interactive dialogs. Automatic provider selection uses capable native dialogs, then Tkinter, then browser-based NiceGUI forms. Tkinter is optional; unavailable interactive approval follows the operation's configured fallback rather than opening a terminal prompt. See the [modal provider reference](../MODAL_PROVIDERS.md) for capability and cancellation boundaries.
 
 ```bash
 # Fedora / RHEL
@@ -9970,7 +11557,7 @@ On macOS, Tkinter is normally included with the system Python. If Python was ins
 brew install tcl-tk
 ```
 
-On Windows, Tkinter is included by default with the official Python installer. With `uv`, Tkinter may not be available in the bundled Python; AI Guardian automatically uses its browser or terminal fallback instead. The security checks still operate.
+On Windows, Tkinter is included by default with the official Python installer. With `uv`, Tkinter may not be available in the bundled Python; automatic selection can use another eligible provider. The security checks still operate, and unavailable approval follows the configured fallback.
 
 #### macOS and Windows
 
@@ -9978,7 +11565,7 @@ No separate tray package is normally required beyond the AI Guardian installatio
 
 #### Optional Linux helpers
 
-The tray can open the Console in a terminal window. A supported terminal such as `gnome-terminal`, `kgx`, `konsole`, `xfce4-terminal`, or `xterm` may be needed for that menu action. Window-raising helpers such as `kdotool` on KDE Wayland or `xdotool` on X11 improve browser-window behavior but are optional; the Console can still open without them.
+The tray opens the Web Console in a browser; there is no terminal Console fallback. Window-raising helpers such as `kdotool` on KDE Wayland or `xdotool` on X11 improve browser-window behavior but are optional; the Console can still open without them.
 
 #### Verify the prerequisites
 
@@ -9988,7 +11575,7 @@ Run:
 ai-guardian doctor
 ```
 
-Look for the system-tray, dialog-provider, and terminal-emulator checks. A headless server or container may correctly report that the tray is unavailable; that does not mean the daemon or security scanners are unhealthy. In that environment, use the daemon and web or terminal Console instead.
+Look for the system-tray and dialog-provider checks. A headless server or container may correctly report that the tray is unavailable; that does not mean the daemon or security scanners are unhealthy. In that environment, use documented CLI status commands and daemon APIs. Browser access to a remote Console requires an explicitly secured connection; see the [Console guide](../CONSOLE.md).
 
 ### Guided setup
 
@@ -10285,7 +11872,7 @@ Create `module-2-control-classification.md`. Add a table with four fictional eve
 
 ### Further reading
 
-[Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/) · [Secret Scanning](https://ai-guardian.readthedocs.io/en/latest/security/SECRET_SCANNING/) · [Prompt Injection](https://ai-guardian.readthedocs.io/en/latest/security/PROMPT_INJECTION/) · [Security Features](https://ai-guardian.readthedocs.io/en/latest/security/)
+[Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/) · [Violation Example Matrix](https://ai-guardian.readthedocs.io/en/latest/security/VIOLATION_EXAMPLES/) · [Secret Scanning](https://ai-guardian.readthedocs.io/en/latest/security/SECRET_SCANNING/) · [Prompt Injection](https://ai-guardian.readthedocs.io/en/latest/security/PROMPT_INJECTION/) · [Security Features](https://ai-guardian.readthedocs.io/en/latest/security/)
 
 # === docs/labs/module-3-daily-use.md ===
 
@@ -10612,15 +12199,15 @@ Name at least four limitations of AI Guardian and pair each with a complementary
 
 # MCP Security Advisor Server
 
-AI Guardian includes an MCP (Model Context Protocol) server that exposes read-only security tools to AI agents. The AI can check security **before** acting — instead of being blocked by hooks and retrying.
+AI Guardian includes an MCP (Model Context Protocol) server that exposes advisory security checks, queries, scanning, sanitization, and support tools to AI agents. It is not entirely read-only: some tools write sanitized copies, reports, or support exports, and reviewed support delivery can publish data with native user approval. Checks do not automatically enforce policy; the AI can use them **before** acting instead of being blocked by installed hooks and retrying.
 
 ## Three-Layer Security Model
 
 | Layer | Role | Trust |
 |-------|------|-------|
-| **MCP server** | Tools the AI *can* use | Advisory — AI chooses to use them |
+| **MCP server** | Tools the AI *can* use | Advisory — the agent chooses whether to use them; no automatic enforcement |
 | **Skill (instructions)** | Guidance for *when* to use them | Loaded automatically on MCP connect |
-| **Hooks** | Enforcement if AI doesn't check | Mandatory — can't bypass |
+| **Hooks** | Enforcement where a host supports and loads them | Host-dependent; regular ChatGPT desktop mode has no AI Guardian hooks |
 
 ## Setup
 
@@ -10632,7 +12219,8 @@ ai-guardian setup --ide cursor
 ai-guardian setup --ide pi
 ```
 
-The MCP server is installed by default during setup. Use `--no-mcp` to skip.
+The MCP server is installed by default during setup. Use `--no-mcp` to skip or
+remove AI Guardian's managed MCP integration.
 Cursor desktop and the local Cursor CLI share the local user configuration
 (`~/.cursor/hooks.json` and `~/.cursor/mcp.json`). A project
 `.cursor/mcp.json` is also supported for local Cursor workspaces, but it is not
@@ -10663,20 +12251,53 @@ exposes no usable MCP tools. No extension-local MCP SDK or npm install is needed
 Pi's shell command `pi mcp list` does not load extensions; use `/mcp` inside the
 active Pi session to inspect AI Guardian's extension-registered server.
 
+### ChatGPT desktop (regular mode)
+
+Regular ChatGPT desktop mode is separate from Codex mode and has no AI Guardian
+hooks. Setup creates a desktop-only local plugin source at
+`~/.agents/plugins/ai-guardian-chatgpt/` and merges its entry into the personal
+marketplace at `~/.agents/plugins/marketplace.json`:
+
+```bash
+ai-guardian setup --ide chatgpt
+```
+
+Restart ChatGPT desktop to refresh the local marketplace, then install the
+plugin from the personal Plugins Directory. Its local stdio MCP tools are
+user-invoked and advisory; they do not automatically monitor or block prompts,
+tool calls, or results. `ai-guardian doctor` verifies the local plugin and
+marketplace configuration only. It cannot verify ChatGPT installation or load.
+`ai-guardian setup --ide chatgpt --no-mcp` removes AI Guardian's plugin source
+and marketplace entry while preserving unrelated entries; it does not remove a
+host-cached plugin copy or stop a connection already open in ChatGPT.
+
+The generated plugin manifest is stamped with the installed AI Guardian version.
+After an upgrade, `doctor` can report `stale` for a version mismatch or
+`executable_changed` when the generated MCP command/arguments no longer match
+setup. Rerun `ai-guardian setup --ide chatgpt` to refresh the local source and
+marketplace entry; refreshing MCP identity alone does not repair these files.
+Then refresh/reinstall the plugin through ChatGPT's Plugins Directory as needed
+and restart/reconnect the host. Setup and doctor do not verify or update the
+installed host-cached copy, so local `healthy` status does not prove that ChatGPT
+loaded the refreshed plugin.
+
 ### Manual setup
 
 Existing manual registrations are migrated automatically the first time the
 server starts after this security feature is installed. Package upgrades also
-refresh a valid identity record, so setup does not need to be rerun.
+refresh a valid identity record; this is separate from refreshing generated
+integration files such as ChatGPT's version-stamped plugin source.
 
 `ai-guardian doctor` and IDE setup health checks report the local MCP
 registration state for supported clients without starting the server. A
 `healthy` registration means the client config contains an enabled
 `ai-guardian` entry, or (for Pi) the managed extension and identity registration
-are present; `missing`, `disabled`, and `invalid` states identify
-configuration problems separately from runtime identity failures.
+are present. For ChatGPT, it means the local plugin source and marketplace entry
+are configured; host installation/load remains unverified. `missing`,
+`disabled`, and `invalid` states identify configuration problems separately from
+runtime identity failures.
 
-Add to `~/.claude.json` (or `~/.claude/settings.json`):
+Add to `~/.claude.json` (`~/.claude/settings.json` is the hooks/settings file, not the MCP registration file):
 
 ```json
 {
@@ -10720,10 +12341,11 @@ For a manual Cursor registration, add the following to `~/.cursor/mcp.json`:
 
 | IDE | MCP config file |
 |-----|----------------|
-| Claude Code | `~/.claude/settings.json` or `~/.claude.json` → `mcpServers` |
+| Claude Code | `~/.claude.json` → `mcpServers` |
 | Cursor desktop / CLI | `~/.cursor/mcp.json` (`type: "stdio"`) |
 | Windsurf | `~/.windsurf/mcp.json` |
 | Pi | Managed extension API (`registerMcpServer`; Pi 0.99.0+) |
+| ChatGPT desktop (regular mode) | Desktop-only local plugin `~/.agents/plugins/ai-guardian-chatgpt/mcp.json`; host installation/load is not verified |
 
 ## Process lifecycle
 
@@ -10746,15 +12368,19 @@ reconnect behavior is host-specific.
 Stopping or restarting the AI Guardian daemon does not stop or restart the MCP
 process. Pausing the daemon also leaves the process running; global and
 applicable directory pauses are read by MCP action-gating checks and can make
-those checks return `paused`. See [Proactive Level](#proactive-level). Hooks
-remain the enforcement layer.
+those checks return `paused`. See [Proactive Level](#proactive-level). A pause
+does not change hook configuration; hook enforcement applies only where a
+supported host has AI Guardian hooks installed and active. Regular ChatGPT
+desktop mode has no such hooks.
 
 `setup --no-mcp` removes the locally managed host registration, or disables
 registration in Pi's generated extension. It changes future launches; it does
 not signal or terminate a process that the host has already started. Use the
 host's MCP reload/reconnect control, or restart the host, so it reads the
 updated registration and closes any old connection. Once that connection is
-closed, the server process exits. Cursor Cloud MCP is configured separately in
+closed, the server process exits. For ChatGPT, `--no-mcp` also removes the local
+source and marketplace entry, but setup does not manage or delete the app's
+cached plugin copy; remove that separately in ChatGPT if needed. Cursor Cloud MCP is configured separately in
 Cursor's dashboard/team settings or API; local project setup and `--no-mcp` do
 not change that external registration.
 
@@ -10798,10 +12424,10 @@ Controls how aggressively the AI uses proactive security checks. Higher levels a
 
 | Level | Behavior | Best for |
 |-------|----------|----------|
-| **low** (default) | Check only when user asks or after a block | Most users — hooks enforce everything |
+| **low** (default) | Check only when user asks or after a block | Most users with supported hooks installed and active; no automatic enforcement in regular ChatGPT desktop mode |
 | **medium** | Also check unfamiliar paths and suspicious commands | Teams wanting fewer blocked-and-retry cycles |
 | **high** | Check every file access and command | High-security environments |
-| **paused** | Skip proactive MCP action-gating checks; hooks continue enforcing security | Temporarily paused daemon or explicit proactive pause |
+| **paused** | Skip proactive MCP action-gating checks without changing hook configuration; hooks enforce only where supported, installed, and active. Regular ChatGPT desktop mode has no AI Guardian hooks. | Temporarily paused daemon or explicit proactive pause |
 
 Configure via:
 - `ai-guardian.json`: `"mcp_server": {"proactive_level": "low"}`
@@ -10811,8 +12437,10 @@ Configure via:
 An active global daemon pause or applicable directory pause temporarily overrides
 the configured `low`, `medium`, or `high` level and reports the effective level
 as `paused`. The configured level is not changed and resumes automatically when
-the pause expires or the daemon resumes. Hooks remain the mandatory enforcement
-layer during every MCP pause.
+the pause expires or the daemon resumes. An MCP pause does not change hook
+configuration or prove hooks are enforcing: enforcement exists only in supported
+integrations where hooks are installed and active. Regular ChatGPT desktop mode
+has no AI Guardian hooks or automatic enforcement.
 
 MCP action-gating requests do not carry the daemon's stable hook-session key, so
 session-scoped pauses do not affect MCP calls. Use a global pause or an applicable
@@ -10838,7 +12466,9 @@ object when available. Its versioned, redacted shape is documented in
 
 When an action-gating check returns `status: "paused"`, it also returns
 `skipped: true`, `reason: "proactive_checks_paused"`, and a message explaining
-that hooks remain active. No new allow/block/trust decision is evaluated. Query,
+that the pause does not change hook configuration; hooks apply only in supported
+integrations where installed and active, not regular ChatGPT desktop mode.
+No new allow/block/trust decision is evaluated. Query,
 diagnostic, and reporting tools remain available while action-gating is paused.
 
 `check_command` evaluates the project configuration used by the caller when
@@ -10866,6 +12496,32 @@ Scanner-specific categories such as `secret_detected` and `ssrf_detected` may
 also be returned. An MCP startup failure reports `startup_failure` or
 `identity_failure` on stderr and exposes no tools.
 
+### Directory Scanning and Sanitization
+
+| Tool signature | Returns | Side effects |
+|----------------|---------|--------------|
+| `sanitize_directory(path, output_path=None, redact_strategy=None)` | Output path, processed/skipped file counts, redaction counts/details, errors | Writes sanitized text/image copies, preserving directory structure |
+| `scan_directory(path=".", recursive=True)` | `scanned_files`, `violations`, `by_type`, `scan_time_ms`; no matched secret/PII values | Returns an aggregate summary |
+| `scan_directory_report(path=".", format="json")` | `report_path`, `violations`, `format`, review message | Writes a detailed JSON or SARIF report in a protected temporary directory |
+
+`path` is a string; `output_path` and `redact_strategy` are optional strings.
+Sanitization defaults to a protected temporary output directory when
+`output_path` is omitted; an explicit output directory cannot be inside the
+source directory. Image strategies are `blur`, `blackout`, or `pixelate`, with
+`blackout` used when omitted or unrecognized. Sanitization is not a guarantee
+that all sensitive content has been removed.
+
+`recursive` is a boolean accepted by `scan_directory`, but the current MCP
+implementation does not forward it to the scanner; do not rely on
+`recursive=False` to limit traversal. Report `format` accepts only `json` or
+`sarif`.
+
+Use the summary scan first. Detailed reports may contain actual secret/PII
+values and are for **human review only**. The report directory is protected by
+`.ai-read-deny`; return the report path and counts to the user, never read or
+quote the report through an agent. The default temporary sanitization output
+is also protected and must be reviewed by the user, not opened by the agent.
+
 ### Information (Query)
 
 | Tool | Parameters | Returns | Purpose |
@@ -10875,7 +12531,6 @@ also be returned. An MCP startup failure reports `startup_failure` or
 | `get_config` | `project_dir?` | feature enabled/disabled map | Current security posture |
 | `get_scanner_status` | — | installed scanners + versions | Scanner inventory |
 | `get_scanner_supported` | — | all available scanners | What can be installed |
-| `get_patterns_list` | — | category names + counts | Active detection patterns |
 | `get_metrics` | `since_days?` | stats by type/severity | Violation statistics |
 | `doctor` | — | check results with fix hints | Health check |
 
@@ -10907,7 +12562,7 @@ forwarded through these diagnostics. See
 | Tool | Parameters | Returns | Purpose |
 |------|-----------|---------|---------|
 | `prepare_support_bundle` | `title?`, `description?`, `category?` | bundle_id, temp_path, destination, file list/redaction counts | Prepare locally; never publish |
-| `send_support_bundle` | `bundle_id` | sent/error; `discussion_url` on GitHub success | Native final public approval; no agent approval parameter |
+| `send_support_bundle` | `bundle_id` | delivery status (`local_only`, `zip_only`, or public-delivery outcome); `discussion_url` on GitHub success | Export/deliver through configured flow; native final public approval, no agent approval parameter |
 
 ## Resources
 
@@ -10927,7 +12582,6 @@ The MCP server is a **security advisor, not a security map**. It answers yes/no 
 | `check_command` | allowed/blocked + reason category | Which pattern matched, the deny list |
 | `get_config` | Feature on/off, action mode | Allowlist patterns, regex, rule details |
 | `get_violations` | Type, timestamp, action; non-sensitive locations, normalized policy decisions, vetted input diagnostics/correlation | Sensitive-finding locations, matched pattern internals, raw input/content, arbitrary stored reasons |
-| `get_patterns_list` | Category names and counts | Regex patterns |
 
 ### Self-protection
 
@@ -10982,13 +12636,18 @@ submission. Deleting a Gist cannot retract copies or forks. Retries reuse a veri
 Gist rather than uploading a duplicate, and uncertain upload/publication outcomes
 must never be blindly retried. There is no automatic login or scope upgrade.
 
-Default: public **GitHub Discussions** in `RedHatProductSecurity/ai-guardian`,
-**Bug Reports** (`bug-reports`) preselected and **Q&A** (`q-a`) the only alternative.
+Default: a local folder export under `~/support-bundles` with
+`delivery_status: local_only`, not a ZIP. It does not authenticate, upload, or
+send data to support. The **Create ZIP only** action is a separate option in
+the explicitly configured GitHub delivery flow. Public **GitHub Discussions** in
+`RedHatProductSecurity/ai-guardian` must be explicitly configured, with **Bug
+Reports** (`bug-reports`) preselected and **Q&A** (`q-a`) the only alternative.
 Sanitization is not a confidentiality guarantee. Preparation stays local; only
 the user may inspect protected contents. Successful publication returns
 `discussion_url`; direct the user there, not to a separate support contact.
-Empty/missing destinations use GitHub; explicit local/S3/GCS/email destinations
-remain available. Only the prepared log uses a marked size-bounded excerpt from
+Empty/missing destinations use the default local folder; explicit
+GitHub/local/S3/GCS/email destinations remain available. Only the prepared log
+uses a marked size-bounded excerpt from
 the last 12 hours; View and Send never apply different size crops. Complete files
 that exceed the final GitHub limit require fewer selected files or a separate
 private channel, not hidden truncation. Headless public approval is not supported.
@@ -11095,7 +12754,80 @@ The instructions teach the AI:
 - When to use each tool based on the proactive level
 - How to handle annotation protection
 - The support bundle review workflow
-- That hooks are the enforcement layer — MCP is advisory
+- That MCP checks are advisory; hooks enforce only in supported integrations
+  where installed and active. Regular ChatGPT desktop mode has no AI Guardian
+  hooks or automatic enforcement.
+
+# === docs/MIDDLEWARE_CONTRACT.md ===
+
+# Shared Middleware Contract
+
+**Contract:** `ai-guardian.middleware` **v1**
+
+The machine-readable contract is `src/ai_guardian/middleware/contract.json`.
+The regression matrix is `tests/fixtures/middleware_contract.json`. OpenShell
+and Bifrost adapters must preserve these semantics while translating them into
+their native gateway APIs.
+
+## Shared Semantics
+
+- The daemon receives bounded content, selected checks, `action: block`, an
+  opaque correlation ID, and trusted operator-mapped project context.
+- Transport credentials, authorization headers, cookies, and bearer tokens are
+  excluded at their known transport schema locations before the daemon boundary.
+  Application arguments, tool schemas, instructions, and results remain subject
+  to inspection even when their property names resemble credential fields.
+- `allow`, `deny`, and `paused` are daemon-authoritative outcomes. A pause
+  continues traffic without treating the request as clean evidence.
+- A daemon denial is terminal and must not become a provider retry or fallback.
+- Advisory findings with `should_block: false` or a nonblocking `action_taken`
+  (`warn`, `log`, or `log-only`) do not become malformed verdicts. Findings from
+  older daemons without action metadata remain blocking.
+- The daemon may include best-effort `redacted` text for advisory findings.
+  Explicit `warn`, `log`, and `log-only` findings do not require replacing the
+  original output merely because that field is populated. Explicit blocking
+  verdicts and required `redact` actions remain terminal when the host cannot
+  safely apply a replacement; missing or ambiguous replacement-policy metadata
+  is not treated as permission to release unsupported replacement content.
+- Daemon unavailability and malformed verdicts follow adapter-specific failure
+  policy. OpenShell denies control-plane failures. Bifrost reads global
+  `on_scan_error` (generated configuration uses `allow`), with an explicit
+  deployment override and a fail-closed fallback when no valid policy is read.
+  Explicit daemon denials always block, even when failure handling allows errors.
+- Payload limits, unsupported operations, and unavailable capability paths must
+  be reported explicitly and fail closed unless the configured failure mode
+  applies to a control-plane error.
+
+## Adapter Boundaries
+
+OpenShell maps allow, deny, pause, and redaction to protocol actions
+(`Allow`/`PassThrough`, `Deny`, `Skip`, and `Transform`). Its capability
+handshake and HTTP/WebSocket phase rules remain OpenShell-specific.
+
+Bifrost maps the same outcomes to hook continuation, terminal security
+short-circuits, stream resume/termination, and response handling. Hook ordering,
+provider-attempt identity, fallback suppression, and native plugin loading remain
+Bifrost-specific. The current Bifrost adapter does not apply replacement text:
+request hooks enforce daemon blocking decisions without rewriting request
+content. Response/output gates additionally deny required `redact` actions and
+non-empty `redacted` fields without explicit advisory action metadata. This
+additional redaction check is not implemented by the request hooks. Explicit advisory `warn`,
+`log`, and `log-only` findings remain nonblocking even with best-effort redacted
+text. Structural stream failures always deny; final daemon check errors and
+invalid verdicts follow Bifrost's configured failure policy.
+Unsupported Bifrost surfaces must remain explicitly reported, not silently
+treated as protected.
+
+Both adapters run the shared regression cases where their native seam supports
+the scenario. The fixture is intentionally data-only so each implementation can
+retain its own transport and gateway test harness.
+
+## Capability Discovery
+
+Adapters must advertise or verify the capabilities needed by their deployment
+before claiming protection. A missing capability, unsupported operation, or
+unverified commitment boundary is an unsupported path, not an implicit allow.
+See the adapter-specific guides for OpenShell and Bifrost details.
 
 # === docs/ML_ENGINE_SUPPORT.md ===
 
@@ -11410,7 +13142,7 @@ controls.
 | Modal family / entry point | macOS | Linux | Windows |
 |---|---|---|---|
 | Plain messages, health/results, plugin modal output: `plugins.show_dialog` | N AppleScript → T → G | N desktop-ordered zenity/kdialog → T → G | N PowerShell WinForms MessageBox → T → G |
-| Linked About/message | T → G; N lacks explicit link controls | T → G; same exception | T → G; same exception |
+| Linked About/message (wrapped, scrollable content; reserved OK) | T → G; N lacks explicit link controls | T → G; same exception | T → G; same exception |
 | Proactive action/upgrade/snooze: `ProactivePromptDialog.show` | N JXA/Cocoa NSAlert/accessory controls → T → G | N zenity question/extra buttons or kdialog menu → T → G | T → G; no complete native action/snooze implementation |
 | Structured setup/profile/per-IDE choices and later/snooze | N JXA/Cocoa checkbox pairs/profile popup → T → G | T → G; native tools do not implement the complete setup form | T → G; same capability restriction |
 | Ask/security decision: CLI `prompt --mode ask` | T → G; native simple prompts lack full decision/edit controls | T → G | T → G |
@@ -11679,6 +13411,14 @@ where available. Use benign test messages, disposable sandboxes and no live supp
 upload. Record OS/desktop, display server, preference, toolkit process, captured
 monitor, result and sanitized screenshots/timing for each matrix row.
 
+For development-build About, verify source owner/branch/commit and the optional
+wheel basename appear on separate lines in local and remote dialogs. Use long
+branch and wheel identifiers on a small/scaled display: the Tk body must wrap
+and scroll while OK remains visible, and the browser must wrap unbroken names.
+Repeat with an editable install, an older daemon without metadata, and a stable
+release; no wheel name should be invented and stable releases must show no build
+identifiers. The compact tray menu item must not gain source or wheel text.
+
 1. In automatic mode exercise plain and linked messages, actions, setup/profile
    controls, both snooze steps, parameter/target forms, host-path Browse, ask, and
    sandbox create/upload/delete/policy/progress/log flows. Test SSH input/identity
@@ -11781,6 +13521,10 @@ qualify this desktop check; record the reporter-session result separately.
 
 The system tray client discovers and manages AI Guardian daemons across multiple environments.
 
+This guide documents the tray's current target discovery and management behavior.
+For the broader local, container, SSH, Kubernetes, and proposed broker architecture,
+see [Remote Broker Architecture](REMOTE_BROKER_ARCHITECTURE.md).
+
 ## Quick Start
 
 ```bash
@@ -11792,6 +13536,11 @@ ai-guardian tray restart          # Restart the tray
 ```
 
 > **Note**: The daemon runs headless. The tray is always a separate process.
+
+For Fedora Silverblue and other Atomic desktop qualification, see the
+[Fedora Silverblue / Atomic desktop tray guide](FEDORA_SILVERBLUE_TRAY.md).
+It covers the host-side GNOME/Wayland route, the Python/GI compatibility
+boundary, image deployment caveats, and the current manual qualification status.
 
 ## Instance Name
 
@@ -11862,7 +13611,9 @@ About
 
 The MCP Proactive submenu includes `low`, `medium`, `high`, and `paused`.
 Daemon pauses temporarily use the `paused` effective state without changing the
-saved proactive level; hooks continue enforcing security.
+saved proactive level. This affects MCP advisory checks only; hooks continue to
+enforce only in supported integrations where installed and active. Regular
+ChatGPT desktop mode has no AI Guardian hooks.
 
 The global **IDE/CLI Setup...** submenu enables setup entries only when the
 integration is detected; undetected or unavailable checks leave the entry
@@ -11905,7 +13656,8 @@ toolkit fallback.
 
 **Contact supports**, immediately above **About**, is a global action available
 even with no running daemon. It respects the configured support destination;
-GitHub is the default; its first screen has a **Destination** dropdown with
+the default exports a local folder under `~/support-bundles` without contacting
+support. With GitHub Discussions explicitly configured, its first screen has a **Destination** dropdown with
 **Create ZIP only** (initial selection) or **Gist + Discussion**, followed by
 **Next** to open the selected review page, without rewriting saved export settings.
 The native modal has an aligned file table,
@@ -12109,10 +13861,12 @@ removed by setting a broader base selector.
 ### Add daemon via SSH
 
 **Fresh headless Ubuntu VM?** Start with the
-[ordered PyPI/venv HTTPS/SSH guide](UBUNTU_VM.md), including the release gate,
-VM-hosted Console bootstrap and workstation-side pairing. Production PyPI
-1.21.0 includes HTTPS and SSH-managed enrollment; fresh-install, desktop and
-lifecycle qualification for the complete walkthrough remains open in that guide.
+[fresh-VM provisioning sections](UBUNTU_VM.md#fresh-vm-provisioning) in the
+Ubuntu guide. If the VM already has a host-key-verified alias and a healthy
+loopback HTTPS daemon, use its shorter [prepared-VM routine pairing
+path](UBUNTU_VM.md#prepared-vm-routine-pairing) instead. Production PyPI 1.21.0
+includes HTTPS and SSH-managed enrollment; fresh-install, desktop and lifecycle
+qualification for the complete walkthrough remains open in that guide.
 
 For an SSH-only VM (including a known AWS instance), choose **SSH → Add daemon via SSH**
 in the tray. The shared modal dispatcher tries **Native → Tkinter → NiceGUI**,
@@ -13492,18 +15246,33 @@ Each scanner has unique capabilities:
 ### Currently Supported Engines
 
 **Built-in Engine Presets** (see `src/ai_guardian/scanners/engine_builder.py`):
+- **toml-patterns** - Built-in Python secret engine; no external binary
 - **gitleaks** - Industry standard, fast, 100+ patterns
 - **betterleaks** - Faster fork by original Gitleaks maintainers
 - **leaktk** - Automatic pattern management, simpler setup
+- **trufflehog** - External detector CLI; preset disables live verification
+- **detect-secrets** - External Python CLI
+- **secretlint** - Local rule-based CLI
+- **gitguardian** - Cloud service through `ggshield`; explicit consent, credentials, and network required
 - **custom** - Define your own scanner engine
 
-The implementation automatically tries engines in order and falls back to the first available engine.
+Custom in-process scanners also use `type: "python"` with the Scanner SDK in
+`src/ai_guardian/scanners/sdk.py`. See [Scanner Installation](SCANNER_INSTALLATION.md)
+for external-tool installation and licensing requirements.
+
+The default `first-match` strategy tries available engines in order until one
+finds secrets. A clean result or engine error advances to the next engine;
+earlier errors remain attached and follow `on_scan_error`. `any-match` combines
+findings from all available engines; `consensus` requires the configured
+agreement threshold. These strategies do not provide per-engine action modes.
 
 ## Current Implementation
 
 ### Configuration Format
 
-The `engines` field is **fully functional** with support for both simple and advanced configurations:
+The `engines` field supports preset names and type-based objects. The examples
+below are configuration templates; custom executables/classes must be supplied
+and tested separately.
 
 #### Simple Format (Preset Names) - ✅ Implemented
 ```json
@@ -13519,7 +15288,7 @@ The `engines` field is **fully functional** with support for both simple and adv
 {
   "secret_scanning": {
     "enabled": true,
-    "engines": ["betterleaks", "gitleaks", "leaktk"]  // Try in order, use first available
+    "engines": ["betterleaks", "gitleaks", "leaktk"]  // Try in order until a finding
   }
 }
 ```
@@ -13542,13 +15311,18 @@ The `engines` field is **fully functional** with support for both simple and adv
           "{binary}", "scan", "--json", "{report_file}", "{source_file}"
         ],
         "success_exit_code": 0,
-        "secrets_found_exit_code": 1,
-        "output_parser": "gitleaks"  // or "leaktk"
+        "secrets_found_exit_code": 1
       }
     ]
   }
 }
 ```
+
+Custom executables in these examples must produce Gitleaks-shaped JSON, the
+builder's default parser format. Nondefault custom-parser selection has a
+schema/runtime mismatch: the schema advertises `output_parser`, while the
+current builder reads `output_format`. Do not assume `output_parser` switches
+the parser. Built-in presets already select their appropriate parser.
 
 #### Real-World Examples (✅ Working Now)
 
@@ -13557,7 +15331,7 @@ The `engines` field is **fully functional** with support for both simple and adv
 {
   "secret_scanning": {
     "enabled": true,
-    "engines": ["betterleaks", "gitleaks"]  // Try betterleaks first, fallback to gitleaks
+    "engines": ["betterleaks", "gitleaks"]  // Gitleaks also runs if BetterLeaks is clean
   }
 }
 ```
@@ -13585,16 +15359,21 @@ The `engines` field is **fully functional** with support for both simple and adv
           "{binary}", "detect", "--format", "json", "--output", "{report_file}", "{source_file}"
         ],
         "success_exit_code": 0,
-        "secrets_found_exit_code": 42,
-        "output_parser": "gitleaks"
+        "secrets_found_exit_code": 42
       },
-      "gitleaks"  // Fallback to gitleaks if custom scanner not installed
+      "gitleaks"  // Also runs if the custom scanner is clean or errors
     ]
   }
 }
 ```
 
 ### Engine Architecture
+
+The class/registry sketches in this section preserve the original design, not
+an importable API or the complete current implementation. Production engine
+configuration lives in `engine_builder.py`, execution in `executor.py`, and
+strategies in `strategies.py`. Use the type-based configuration examples above
+and the Scanner SDK for current integrations.
 
 #### Abstract Base Class
 
@@ -13809,13 +15588,16 @@ class ConsensusStrategy(ExecutionStrategy):
 | Engine | Status | Type | Speed | Pattern Count | License | Installation |
 |--------|--------|------|-------|---------------|---------|--------------|
 | **Gitleaks** | ✅ Supported | Binary | ⚡ Fast | 100+ | MIT | `brew install gitleaks` |
-| **BetterLeaks** | ✅ Supported | Binary | ⚡⚡ Faster | Same as Gitleaks | MIT | `brew install betterleaks` |
-| **LeakTK** | ✅ Supported | Binary | ⚡⚡ Listen mode | Auto-managed | MIT | `brew install leaktk/tap/leaktk` |
+| **BetterLeaks** | ✅ Supported | Binary | ⚡⚡ Faster | Upstream service-specific rules | MIT | `brew install betterleaks` |
+| **LeakTK** | ✅ Supported | Binary | ⚡⚡ Listen mode | Auto-managed | Apache-2.0 | `brew install leaktk/tap/leaktk` |
 | **Custom** | ✅ Supported | Any | Varies | User-defined | Any | User provides |
 | **TruffleHog** | ✅ Supported (v1.6.0) | Binary | ⚡ Fast | 700+ | AGPL | `brew install trufflesecurity/trufflehog/trufflehog` |
 | **detect-secrets** | ✅ Supported (v1.6.0) | Python | 🐢 Medium | 10+ plugins | Apache 2.0 | `pip install detect-secrets` |
+| **toml-patterns** | ✅ Supported | Built-in Python | In-process | Bundled secret rules | Apache-2.0 | Included with AI Guardian |
+| **Secretlint** | ✅ Supported | CLI | Local scanning | Upstream rule preset | MIT | `ai-guardian scanner install secretlint` |
+| **GitGuardian** | ✅ Supported with consent | Cloud CLI | Service-dependent | Service-managed | MIT CLI; service terms apply | `ai-guardian scanner install gitguardian` |
 
-**Currently Supported (v1.5.0+):**
+**Original v1.5.0 engine set (additional current engines are listed above):**
 - **Gitleaks** - Industry standard, fast, 100+ built-in patterns, works with pattern server
 - **BetterLeaks** - Fork by original Gitleaks maintainers, faster performance, same output format
 - **LeakTK** - Automatic pattern management, listen mode for near-zero overhead when daemon is running (~5ms vs ~200ms)
@@ -13823,7 +15605,7 @@ class ConsensusStrategy(ExecutionStrategy):
 
 **Key Differences:**
 - **Gitleaks**: Best for known patterns (AWS keys, GitHub tokens), pattern server support
-- **BetterLeaks**: Same as Gitleaks but faster execution time
+- **BetterLeaks**: Gitleaks-derived CLI with its own upstream rules and performance changes
 - **LeakTK**: Best when you don't want to manage pattern files manually. Uses `listen` mode as a persistent process when the daemon is running, eliminating subprocess spawn overhead
 
 ### License Considerations
@@ -13849,6 +15631,10 @@ TruffleHog is licensed under **AGPL-3.0** (GNU Affero General Public License), a
 For organizations with AGPL concerns, use gitleaks, betterleaks, leaktk, or detect-secrets instead.
 
 ## Implementation Plan
+
+This section records historical phases and their original proposed API/version
+targets. Unchecked historical tasks are not the current support inventory;
+consult [Currently Supported Engines](#currently-supported-engines) above.
 
 ### Phase 1: Foundation & Refactoring (v1.8.0)
 
@@ -13933,7 +15719,7 @@ For organizations with AGPL concerns, use gitleaks, betterleaks, leaktk, or dete
 
 - [x] **Execution strategies** (`src/ai_guardian/scanners/strategies.py`)
   - [x] Create `ExecutionStrategy` ABC
-  - [x] Implement `FirstMatchStrategy` - use first available engine (backward compatible)
+  - [x] Implement `FirstMatchStrategy` - stop at the first engine finding, not the first clean result
   - [x] Implement `AnyMatchStrategy` - run all engines, block if ANY finds secrets
   - [x] Implement `ConsensusStrategy` - block only if N engines agree (threshold configurable)
   - [x] Add result deduplication (same secret found by multiple engines → single result)
@@ -14013,11 +15799,10 @@ For organizations with AGPL concerns, use gitleaks, betterleaks, leaktk, or dete
   - [x] Strategy dropdown, consensus threshold input
   - [x] Live JSON validation
 
-**Future** (not yet implemented):
-- [ ] Additional engines (Secretlint, GitGuardian)
+**Remaining limitations:**
+- Per-engine observation-only actions are not implemented; `secret_scanning.action` applies to the combined result.
 - [ ] Result caching per content hash
 - [ ] Incremental scanning (only changed content)
-- [ ] Enterprise features (remote config, audit logs, compliance reporting)
 
 ## Benefits
 
@@ -14048,7 +15833,7 @@ Run multiple engines for comprehensive coverage:
 Different strategies for different use cases:
 - **Development**: `consensus` mode reduces interruptions (2+ engines must agree)
 - **Production**: `any-match` mode for maximum security (any engine blocks)
-- **Testing**: Run new engine in `log` mode alongside production engine
+- **Testing**: Evaluate a new engine separately in an isolated environment before adding it to production
 
 **Example**: Reduce dev team interruptions
 ```json
@@ -14069,18 +15854,13 @@ Different strategies for different use cases:
 ### 5. **Gradual Migration**
 Safely transition between tools:
 
-**Week 1: Add new engine in log mode**
-```json
-{
-  "secret_scanning": {
-    "engines": [
-      {"name": "gitleaks", "enabled": true, "priority": 1},
-      {"name": "trufflehog", "enabled": true, "priority": 2, "action": "log-only"}
-    ],
-    "execution_strategy": "first-match"
-  }
-}
-```
+**Week 1: Evaluate the new engine separately**
+
+Keep production unchanged while testing the new engine in an isolated
+environment with synthetic fixtures. Engine objects use `type`, not `name`;
+per-engine `enabled`, `priority`, and `action` fields are not implemented.
+`first-match` is not a shadow mode: it may stop before later engines run, and
+findings from any executed engine use the shared secret-scanning action.
 
 **Week 2: Run both engines**
 ```json
@@ -14118,8 +15898,8 @@ Easy to add new engines as they emerge:
 ## Use Cases & Scenarios
 
 ### Scenario 1: Enterprise with Existing TruffleHog Investment
-**Problem**: Company standardized on TruffleHog, but ai-guardian only supports Gitleaks
-**Solution**: Add TruffleHog support so they can adopt ai-guardian without changing tools
+**Problem**: Company standardized on TruffleHog rather than the default engine set
+**Solution**: Select the already-supported TruffleHog engine instead of the defaults
 
 ```json
 {
@@ -14161,26 +15941,22 @@ Easy to add new engines as they emerge:
 
 ### Scenario 4: Custom Secrets Not in Gitleaks
 **Problem**: Company has proprietary API key format not detected by standard patterns
-**Solution**: Use TruffleHog's entropy analysis to catch unknown secret formats
+**Solution**: Supply a company scanner through the Python Scanner SDK and run it
+alongside Gitleaks. Replace the illustrative module/class with an installed,
+reviewed scanner implementation; arbitrary high-entropy values are not
+guaranteed to match an upstream TruffleHog detector.
 
 ```json
 {
   "secret_scanning": {
     "engines": [
       {
-        "name": "gitleaks",
-        "enabled": true,
-        "config": {
-          "use_pattern_server": true
-        }
+        "type": "gitleaks"
       },
       {
-        "name": "trufflehog",
-        "enabled": true,
-        "config": {
-          "entropy_threshold": 3.5,  // Custom format has high entropy
-          "only_verified": false
-        }
+        "type": "python",
+        "module": "my_company.scanners",
+        "class": "CompanySecretScanner"
       }
     ],
     "execution_strategy": "any-match"
@@ -14190,20 +15966,22 @@ Easy to add new engines as they emerge:
 
 ### Scenario 5: Migration Without Downtime
 **Problem**: Need to migrate from Gitleaks to commercial GitGuardian service
-**Solution**: Test GitGuardian in log mode while Gitleaks continues blocking
+**Solution**: Qualify GitGuardian separately, then combine both engines during
+migration. This configuration sends scanned content to GitGuardian only after
+explicit cloud-scanning consent, with `GITGUARDIAN_API_KEY` and service access.
+It does not provide a per-engine log-only mode.
 
 ```json
 {
   "secret_scanning": {
-    "engines": [
-      {"name": "gitleaks", "enabled": true, "action": "block"},
-      {"name": "gitguardian", "enabled": true, "action": "log-only"}
-    ],
-    "execution_strategy": "first-match"
+    "engines": ["gitleaks", "gitguardian"],
+    "execution_strategy": "any-match"
   }
 }
 ```
-*Monitor logs for 2 weeks, then switch GitGuardian to block mode*
+Findings from either engine use the shared `secret_scanning.action`. Missing
+consent, credentials, or service failures are incomplete coverage, not a clean
+cloud scan, and follow `on_scan_error`.
 
 ### Scenario 6: Different Engines for Different File Types
 **Problem**: Want fast scanning for code, thorough scanning for config files
@@ -14214,25 +15992,24 @@ Easy to add new engines as they emerge:
   "secret_scanning": {
     "engines": [
       {
-        "name": "gitleaks",
-        "enabled": true,
-        "config": {
-          "file_patterns": ["*.js", "*.py", "*.go"]
-        }
+        "type": "gitleaks",
+        "file_patterns": ["*.js", "*.py", "*.go"]
       },
       {
-        "name": "trufflehog",
-        "enabled": true,
-        "config": {
-          "file_patterns": ["*.env*", "*.yaml", "*.json", "*.toml"]
-        }
+        "type": "trufflehog",
+        "file_patterns": ["*.env*", "*.yaml", "*.json", "*.toml"]
       }
     ]
   }
 }
 ```
 
-## Open Questions
+## Historical Design Questions
+
+These are original planning questions, not current setup instructions.
+Parallel `any-match`/`consensus`, per-engine file routing, the built-in default
+engine, and GitGuardian support now exist as described above. Proposed commands
+in this historical section must not be treated as available CLI options.
 
 ### Technical Questions
 1. **Parallel execution**: Should we run multiple engines in parallel for performance?
@@ -14252,7 +16029,7 @@ Easy to add new engines as they emerge:
        "pattern_server": {"url": "https://global.patterns.com"},
        "engines": [
          {
-           "name": "gitleaks",
+           "type": "gitleaks",
            "pattern_server": {"url": "https://gitleaks-specific.com"}
          }
        ]
@@ -14288,10 +16065,10 @@ Easy to add new engines as they emerge:
 
 | Scenario | Recommended Strategy | Configuration |
 |----------|---------------------|---------------|
-| **Maximum security** (catch everything) | `any-match` | Run all engines, block if ANY finds secrets |
+| **Broadest configured-engine coverage** | `any-match` | Combine all available engines; no guarantee of detecting every secret |
 | **Reduce false positives** (dev productivity) | `consensus` (threshold: 2) | Block only if 2+ engines agree |
 | **Single preferred engine** (simplest) | `first-match` | Try engines in order, use first that finds secrets |
-| **Testing new engine** | `first-match` with log mode | Primary blocks, new engine logs only |
+| **Testing new engine** | Isolated evaluation | No per-engine shadow/log-only action is available |
 | **Compliance requirement** (dual scanning) | `any-match` | Run 2 specific engines |
 | **Performance critical** | `first-match` | Use fastest engine (Gitleaks) |
 
@@ -14300,16 +16077,16 @@ Easy to add new engines as they emerge:
 | Use Case | Recommended Engines | Why |
 |----------|-------------------|-----|
 | **Known secret types** (AWS, GitHub, etc.) | Gitleaks only | Fast, 100+ patterns, no API calls |
-| **Custom/proprietary secrets** | Gitleaks + TruffleHog | Patterns + entropy catches both |
-| **Unknown secret formats** | TruffleHog only | Entropy analysis finds high-randomness strings |
-| **CI/CD baseline workflow** | detect-secrets | Prevent new secrets, allow existing (with baseline) |
+| **Custom/proprietary secrets** | Bundled custom rules or a Python scanner, plus Gitleaks | Author detection for the organization's actual formats |
+| **Unknown secret formats** | Evaluate multiple engines with representative fixtures | High entropy alone does not guarantee a detector match |
+| **CI/CD baseline workflow** | detect-secrets upstream tooling | The integrated preset scans files; it does not automatically manage a baseline |
 | **Maximum coverage** | Gitleaks + TruffleHog + detect-secrets | Different strengths complement each other |
-| **Verification required** | TruffleHog (verified mode) | API calls verify secrets are active |
-| **No external dependencies** | Gitleaks | Pure pattern matching, no internet needed |
+| **Verification required** | Separately reviewed validation integration | The default TruffleHog preset disables live verification |
+| **No external scanner dependency** | toml-patterns | Built in; no separate scanner binary |
 
 ## Migration Guide for Users
 
-### From: Hardcoded Gitleaks (current) → To: Explicit Engine Config
+### From: Implicit Defaults → To: Explicit Engine Config
 
 **Before (implicit):**
 ```json
@@ -14319,50 +16096,45 @@ Easy to add new engines as they emerge:
   }
 }
 ```
-*Gitleaks is hardcoded, no choice*
+*Uses the current default engine list: `toml-patterns`, then Gitleaks.*
 
 **After (explicit):**
 ```json
 {
   "secret_scanning": {
     "enabled": true,
-    "engines": ["gitleaks"]  // Explicit, but same behavior
+    "engines": ["gitleaks"]  // Explicitly replaces the defaults
   }
 }
 ```
-*Same result, but now configurable*
+*Gitleaks-only: the built-in secret engine no longer runs in this pipeline.*
 
 ### From: Gitleaks Only → To: Multiple Engines
 
 **Step 1: Identify needs**
-- Do you have custom secrets? → Add TruffleHog
+- Do you have custom secrets? Use custom bundled-engine rules or a Python scanner and evaluate coverage.
 - Do you need compliance? → Add second engine
 - High false positives? → Use consensus strategy
 
-**Step 2: Add second engine in log mode**
-```json
-{
-  "secret_scanning": {
-    "engines": [
-      {"name": "gitleaks", "enabled": true, "action": "block"},
-      {"name": "trufflehog", "enabled": true, "action": "log-only"}
-    ],
-    "execution_strategy": "first-match"
-  }
-}
-```
+**Step 2: Evaluate the second engine separately**
 
-**Step 3: Monitor logs for 1-2 weeks**
+Use an isolated environment and synthetic fixtures, retaining the production
+configuration until evaluation is complete. Do not add per-engine `action`
+fields: they do not implement observation-only scanning.
+
+**Step 3: Review evaluation evidence**
 ```bash
-ai-guardian console  # Review what TruffleHog found
+ai-guardian console  # Review logged hook findings in the Web Console
 ```
 
-**Step 4: Enable blocking**
+Standalone scans do not populate violation history unless explicitly requested.
+
+**Step 4: Combine engines with the shared action**
 ```json
 {
   "secret_scanning": {
     "engines": ["gitleaks", "trufflehog"],
-    "execution_strategy": "any-match"  // Both block now
+    "execution_strategy": "any-match"
   }
 }
 ```
@@ -15213,6 +16985,10 @@ self-protection. No image digest is claimed from this session.
 
 # OpenShell Supervisor Middleware
 
+> Shared semantic contract: [MIDDLEWARE_CONTRACT.md](MIDDLEWARE_CONTRACT.md)
+> (`ai-guardian.middleware` v1). This document describes OpenShell-specific
+> protocol and deployment behavior.
+
 AI Guardian's OpenShell middleware is an **external Rust supervisor service**.
 It is not an `ai-guardian` subcommand and it is not part of sandbox creation.
 OpenShell-savvy operators manage the service, gateway registration, and policy
@@ -15960,6 +17736,10 @@ still exists.
 
 *A practical introduction to AI Guardian, followed by the fastest path from understanding the problem to running your first protected AI coding session.*
 
+**Audience and prerequisites:** This article is for developers evaluating or
+setting up a supported AI coding integration. Install Python and the AI Guardian
+package first; the exact hook coverage depends on the host agent and runtime.
+
 AI coding assistants can read files, run commands, call external services, and modify a project in seconds. That productivity is valuable, but it also creates a new security boundary: the assistant may encounter secrets, untrusted instructions, sensitive directories, or tools that the project owner did not intend to use.
 
 AI Guardian is designed to sit at that boundary. It adds security checks around AI-assisted development, including prompt-injection detection, secret scanning, directory protection, tool permissions, SSRF protection, and audit logging. It is a defense-in-depth layer, not a replacement for code review, network controls, secret management, or secure development practices.
@@ -15973,7 +17753,7 @@ AI Guardian evaluates activity at several points in an AI workflow:
 - File contents and commands can be scanned for secrets or dangerous behavior.
 - Tool output can be inspected before it is returned to the agent or user.
 
-The optional MCP security advisor allows an agent to ask whether an action appears safe before attempting it. Hooks remain the enforcement layer: they evaluate the operation during execution and can block it according to policy. This distinction matters because an advisory check depends on the agent choosing to ask, while a hook check is part of the execution path.
+The optional MCP security advisor allows an agent to ask whether an action appears safe before attempting it. MCP checks are advisory; hooks enforce only in supported integrations where installed and active. Regular ChatGPT desktop mode has no AI Guardian hooks: its optional desktop-only plugin exposes user-invoked MCP tools and does not automatically monitor or block prompts, tool calls, or results. This distinction matters because an advisory check depends on the agent choosing to ask, while a hook check is part of the execution path.
 
 ## Install the stable package
 
@@ -15986,6 +17766,21 @@ pip install ai-guardian
 ```
 
 Avoid treating unreleased development code as a production installation. If you are evaluating the project from source, use a pinned release for the actual environment you want to protect.
+
+## Opt-in Early Bird builds
+
+To evaluate the newest eligible development package from official PyPI, use a
+separate virtual environment and opt in explicitly:
+
+```bash
+python -m pip install --upgrade --pre ai-guardian
+```
+
+Pip selects the highest compatible prerelease and may also select prerelease
+dependencies. Pin the exact `.devN` version for reproducibility, and return to
+a compatible final release by installing it without `--pre`. See the [Early
+Bird distribution guide](../EARLY_BIRD.md) for provenance, notifications,
+retention, pause behavior, and the separate native-artifact support boundary.
 
 ## Set up an agent
 
@@ -16008,7 +17803,8 @@ ai-guardian daemon start -b
 ai-guardian tray start -b
 ```
 
-The tray is optional. The console can be opened in a browser or terminal:
+The tray is optional. Both commands below open the same browser-based Web Console;
+there is no terminal Console fallback:
 
 ```bash
 ai-guardian console --web
@@ -16038,6 +17834,8 @@ That visibility helps teams have better conversations about AI development. A bl
 AI Guardian also makes the boundary portable. The same concepts—tool permission, directory protection, content scanning, violation logging, and policy ownership—can apply across several supported agents, even though the host tools expose different lifecycle events.
 
 Read more: [AI Guardian home](https://ai-guardian.readthedocs.io/en/latest/), [Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/), and [Console guide](https://ai-guardian.readthedocs.io/en/latest/CONSOLE/).
+
+**Next:** [Configuration, Permissions, and Directory Protection](02-configuration-permissions-and-directory-protection.md)
 
 # === docs/overview/02-configuration-permissions-and-directory-protection.md ===
 
@@ -16094,6 +17892,8 @@ The best policy is usually not the most complicated one. It is the smallest, cle
 
 Read more: [Tool Policy](https://ai-guardian.readthedocs.io/en/latest/TOOL_POLICY/), [Directory Rules](https://ai-guardian.readthedocs.io/en/latest/security/DIRECTORY_RULES/), and [Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/).
 
+**Next:** [Secret and PII Protection in AI Workflows](03-secret-and-pii-protection-in-ai-workflows.md)
+
 # === docs/overview/03-secret-and-pii-protection-in-ai-workflows.md ===
 
 # Secret and PII Protection in AI Workflows
@@ -16147,6 +17947,8 @@ Scanning also supports better engineering habits. Teams can replace real example
 
 Read more: [Secret Scanning](https://ai-guardian.readthedocs.io/en/latest/security/SECRET_SCANNING/), [Scanner Installation](https://ai-guardian.readthedocs.io/en/latest/SCANNER_INSTALLATION/), and [Security Features](https://ai-guardian.readthedocs.io/en/latest/security/).
 
+**Next:** [Prompt Injection, Context Poisoning, and Unicode Attacks](04-prompt-injection-context-poisoning-and-unicode-attacks.md)
+
 # === docs/overview/04-prompt-injection-context-poisoning-and-unicode-attacks.md ===
 
 # Prompt Injection, Context Poisoning, and Unicode Attacks
@@ -16194,6 +17996,8 @@ Together, they encourage a more careful question: “Who authored this content, 
 This framing keeps the controls understandable. The goal is not to distrust every file or make AI-assisted development impossible. The goal is to preserve the distinction between information the assistant may analyze and instructions it is authorized to follow.
 
 Read more: [Prompt Injection](https://ai-guardian.readthedocs.io/en/latest/security/PROMPT_INJECTION/), [Unicode Attacks](https://ai-guardian.readthedocs.io/en/latest/security/UNICODE_ATTACKS/), and [Security Design](https://ai-guardian.readthedocs.io/en/latest/SECURITY_DESIGN/).
+
+**Next:** [Network, Exfiltration, and Supply-Chain Protection](05-network-exfiltration-and-supply-chain-protection.md)
 
 # === docs/overview/05-network-exfiltration-and-supply-chain-protection.md ===
 
@@ -16252,6 +18056,8 @@ The result is a more complete threat model for AI-assisted development. Instead 
 
 Read more: [SSRF Protection](https://ai-guardian.readthedocs.io/en/latest/security/SSRF_PROTECTION/), [Credential Exfiltration](https://ai-guardian.readthedocs.io/en/latest/security/CREDENTIAL_EXFILTRATION/), and [Configuration](https://ai-guardian.readthedocs.io/en/latest/CONFIGURATION/).
 
+**Next:** [When AI Guardian Blocks an Operation](06-when-ai-guardian-blocks-an-operation.md)
+
 # === docs/overview/06-when-ai-guardian-blocks-an-operation.md ===
 
 # When AI Guardian Blocks an Operation
@@ -16266,7 +18072,7 @@ AI Guardian can report blocked tool permissions, directory access, secrets, prom
 
 - A tool-permission finding points to the requested capability and policy.
 - A directory finding points to the path and operation.
-- A secret finding points to the content location and scanner result.
+- A sensitive finding records a privacy-preserving category, not the detected value or original secret/PII subtype. Available location details depend on the viewing surface.
 - A prompt or context finding points to untrusted instructions.
 - A network finding points to the request destination and reason category.
 
@@ -16274,9 +18080,9 @@ Do not begin by repeatedly retrying the same operation. First determine what the
 
 ## Use the Console and violation history
 
-The web and terminal consoles provide a human-facing way to inspect configuration, recent violations, scanner status, and daemon health. Violation logging provides a JSONL audit trail that can be filtered by type, timestamp, tool, or location.
+The browser-based Web Console provides a human-facing way to inspect configuration, recent violations, scanner status, and daemon health. The `tui` command is an alias for the same Web Console, not a terminal UI. Documented CLI commands provide terminal access to status and violation history. Violation logging provides a JSONL record that can be filtered using the metadata retained for that category.
 
-The record should contain enough information to investigate without copying sensitive content into a new ticket or chat message. Treat logs as security-sensitive: file paths, URLs, and command context may reveal project structure even when secret values are redacted.
+Sensitive history written by current versions uses the consolidated `sensitive_finding` category and does not retain matched values, snippets, detector details, or the original sensitive subtype. Legacy records are not rewritten by an upgrade: they retain their stored `violation_type` and any existing fields in the raw JSONL file, violation `export` output, and CLI JSON or ID-detail output. Console history views and CLI list summaries hide sensitive details and may retain validated safe locators; MCP history additionally withholds sensitive locations, including those in legacy records. Treat raw logs, exports, and record-detail output as security-sensitive, even when a summary shows less detail: retained paths and sanitized URLs may still reveal project structure. Do not copy private context into a ticket or chat message.
 
 ## Separate false positives from legitimate blocks
 
@@ -16311,6 +18117,8 @@ This is also why violation history is valuable beyond incident response. A repea
 The most mature teams treat findings as feedback about both security and developer experience. They preserve important controls while improving the workflows around them.
 
 Read more: [Console Guide](https://ai-guardian.readthedocs.io/en/latest/CONSOLE/), [Violation Logging](https://ai-guardian.readthedocs.io/en/latest/VIOLATION_LOGGING/), and [Configuration Cookbook](https://ai-guardian.readthedocs.io/en/latest/COOKBOOK/).
+
+**Next:** [One Security Layer, Many Agents](07-one-security-layer-many-agents.md)
 
 # === docs/overview/07-one-security-layer-many-agents.md ===
 
@@ -16361,6 +18169,8 @@ This is why integration documentation should be read as a capability contract. B
 A common policy layer is valuable, but accurate expectations are more valuable still. Teams can make sound decisions when they know precisely where protection begins and ends.
 
 Read more: [Agent Support](https://ai-guardian.readthedocs.io/en/latest/AGENT_SUPPORT/), [Hooks](https://ai-guardian.readthedocs.io/en/latest/HOOKS/), and [IDE Integration Checklist](https://ai-guardian.readthedocs.io/en/latest/IDE_INTEGRATION_CHECKLIST/).
+
+**Next:** [Beyond IDE Hooks: The AI Guardian SDK](08-beyond-ide-hooks-ai-guardian-sdk.md)
 
 # === docs/overview/08-beyond-ide-hooks-ai-guardian-sdk.md ===
 
@@ -16417,6 +18227,8 @@ By putting checks at those transitions, an application can make its security ass
 
 Read more: [SDK Guide](https://ai-guardian.readthedocs.io/en/latest/SDK/), [SDK API Reference](https://ai-guardian.readthedocs.io/en/latest/api/sdk/), and [MCP Security Advisor](https://ai-guardian.readthedocs.io/en/latest/MCP_SERVER/).
 
+**Next:** [Running AI Guardian in Sandboxes](09-running-ai-guardian-in-sandboxes.md)
+
 # === docs/overview/09-running-ai-guardian-in-sandboxes.md ===
 
 # Running AI Guardian in Sandboxes: Docker, Podman, and OpenShell
@@ -16447,12 +18259,17 @@ The sandbox command is the supported entry point for lifecycle management. A con
 
 ```bash
 ai-guardian sandbox create \
-  --runtime container \
-  --name guardian-project \
-  --repo /path/to/repository
+   --runtime container \
+   --name guardian-project \
+   --cli codex \
+   --repo /path/to/repository
 ```
 
-OpenShell uses the corresponding runtime selection and requires an OpenShell CLI connected to a gateway. The exact options should be taken from the current documentation for the installed version.
+OpenShell uses the corresponding runtime selection and requires an OpenShell CLI
+connected to a gateway. Select an agent with `--cli`; the currently qualified
+OpenShell image supports Codex, Claude Code, and OpenCode. The exact options
+should be taken from the current [Sandbox CLI](../Sandbox.md) documentation for
+the installed version.
 
 After creation, the normal lifecycle is:
 
@@ -16478,6 +18295,8 @@ These questions should be answered before a team treats a sandbox as a complete 
 The strongest deployments combine runtime isolation with AI Guardian’s policy checks and ordinary platform controls. The runtime limits the environment; AI Guardian evaluates the agent’s behavior inside it; the team reviews the resulting changes and operational evidence.
 
 Read more: [Sandbox CLI](https://ai-guardian.readthedocs.io/en/latest/Sandbox/), [Container Image](https://ai-guardian.readthedocs.io/en/latest/project/container/), and [Security Design](https://ai-guardian.readthedocs.io/en/latest/SECURITY_DESIGN/).
+
+**Next:** [Operating and Observing AI Guardian at Scale](10-operating-and-observing-ai-guardian-at-scale.md)
 
 # === docs/overview/10-operating-and-observing-ai-guardian-at-scale.md ===
 
@@ -16534,6 +18353,8 @@ The objective is not to collect everything forever. It is to collect enough trus
 
 Read more: [Multi-Daemon Tray](https://ai-guardian.readthedocs.io/en/latest/MULTI_DAEMON_TRAY/), [Violation Logging](https://ai-guardian.readthedocs.io/en/latest/VIOLATION_LOGGING/), and [Observability](https://ai-guardian.readthedocs.io/en/latest/OBSERVABILITY/).
 
+**Next:** [Enterprise Rollout and the Limits of AI Guardian](11-enterprise-rollout-and-the-limits-of-ai-guardian.md)
+
 # === docs/overview/11-enterprise-rollout-and-the-limits-of-ai-guardian.md ===
 
 # Enterprise Rollout and the Limits of AI Guardian
@@ -16568,7 +18389,14 @@ Mixed toolchains require special care. Different agents expose different lifecyc
 
 AI Guardian is not a perfect detector. Prompt-injection heuristics can miss novel or obfuscated content. Secret scanning depends on patterns and may miss custom formats. Integrations can have gaps because the host agent does not expose every lifecycle event. The system may prioritize availability through fail-open behavior when a scan cannot complete.
 
-Those limitations are reasons for defense in depth: code review, CI scanning, network controls, least privilege, secret managers, container isolation, and incident response remain important. AI Guardian should make AI-assisted development safer and more observable, not create the illusion that one tool solves the entire problem.
+By default, scanner and hook errors use the global `on_scan_error: allow`
+setting (fail-open); teams with stricter requirements can set
+`on_scan_error: block` (fail-closed). This setting governs scan/process errors,
+not whether a clean or detected result is itself allowed. Those limitations are
+reasons for defense in depth: code review, CI scanning, network controls, least
+privilege, secret managers, container isolation, and incident response remain
+important. AI Guardian should make AI-assisted development safer and more
+observable, not create the illusion that one tool solves the entire problem.
 
 ## A sustainable rollout
 
@@ -16702,6 +18530,14 @@ Enable pattern server in your config:
 | `url` | Pattern server API endpoint | - |
 | `cache_ttl` | Cache duration in seconds | `3600` (1 hour) |
 | `fallback_to_defaults` | Use hardcoded patterns if server unavailable | `true` |
+| `sha256` | Required SHA-256 digest of the exact remote bundle | unset (remote content inactive) |
+| `allow_untrusted_host` | Explicitly approve a non-official HTTPS host | `false` |
+
+Remote bundles are accepted only after HTTPS endpoint approval and a matching
+`sha256` pin. Bearer tokens are not sent to unapproved or unpinned endpoints.
+Cached bundles are reused only when their recorded digest still matches the
+configured pin. Operator diagnostics report the active source and verification
+state without exposing credentials or pattern contents.
 
 ### Per-Feature Configuration
 
@@ -17030,10 +18866,11 @@ All patterns from the server are validated before use:
 
 **Mitigations:**
 1. **TLS/HTTPS required** - Encrypted transport
-2. **Pattern validation** - Regex safety checks
-3. **Fallback to defaults** - If server seems compromised
-4. **Audit logging** - Track pattern changes
-5. **Version pinning** - Optionally lock to specific version
+2. **Endpoint approval** - Official host or explicit reviewed host approval
+3. **SHA-256 pinning** - Remote content must match the configured digest
+4. **Pattern validation** - Regex safety checks
+5. **Immutable secret baseline** - Remote replace mode cannot remove bundled rules
+6. **Fallback to defaults** - Unverified or unavailable content stays inactive
 
 ---
 
@@ -18107,19 +19944,55 @@ To generate the static site locally on demand, run `mkdocs build`. The generated
 | Document | Description |
 |----------|-------------|
 | [Configuration Guide](CONFIGURATION.md) | Config file locations, options, precedence, and remote configs |
-| [Headless Ubuntu VM](UBUNTU_VM.md) | Upcoming-release PyPI/venv walkthrough: private HTTPS, Console bootstrap and workstation SSH enrollment; published-artifact qualification pending |
+| [Headless Ubuntu VM](UBUNTU_VM.md) | Prepared-VM pairing checklist plus detailed fresh-VM provisioning for private HTTPS, Console bootstrap and workstation SSH enrollment |
+| [Fedora Silverblue / Atomic desktop tray](FEDORA_SILVERBLUE_TRAY.md) | Host-side GNOME/Wayland tray installation, image-mode boundaries, and manual qualification checklist |
 | [Configuration Cookbook](COOKBOOK.md) | Practical Q&A pairs for common configuration tasks |
 | [Scanner Installation](SCANNER_INSTALLATION.md) | Install and manage pinned secret scanner engines |
-| [TOML Pattern Engine](TOML_PATTERNS.md) | Built-in Python scanner with 267 pre-compiled TOML patterns |
+| [TOML Pattern Engine](TOML_PATTERNS.md) | Built-in Python secret scanner and shared TOML pattern format |
 | [Console Guide](CONSOLE.md) | NiceGUI browser console for managing configuration |
+| [Tray-to-Console Parity](TRAY_CONSOLE_PARITY.md) | Reviewed tray action matrix, target scope, remote eligibility, and host/broker boundaries |
 | [Modal providers](MODAL_PROVIDERS.md) | Platform/capability matrix, startup-only fallback, preferences and manual desktop checks |
 | [Hook Ordering](HOOKS.md) | How hooks work and ordering requirements |
 | [Troubleshooting](TROUBLESHOOTING.md) | Daemon, tray, container, and OpenShell issue resolution |
 | [Uninstall and orphan recovery](UNINSTALL.md) | Standalone scoped POSIX/Windows cleanup, preservation contract, and missing-runtime lifecycle matrix |
-| [Support bundles](SUPPORT.md) | Reviewed public GitHub Discussions, restricted categories, legacy export, and safe retries |
+| [Support bundles](SUPPORT.md) | Local folder exports by default, GitHub chooser ZIPs with no upload, opt-in public Discussions, and safe retries |
+
+## Walkthrough
+
+The [AI Guardian walkthrough](overview/01-what-is-ai-guardian-install-and-verify.md)
+is a sequential introduction for developers and platform teams, and is included
+in the generated MkDocs navigation. It moves from
+installation and policy through detection, integrations, SDK use, sandboxes,
+operations, and enterprise rollout. Each article states the relevant coverage
+limits; hooks enforce only where the supported host integration is installed and
+active, while MCP checks are advisory.
+
+| Article | Focus |
+|---------|-------|
+| [1. Install and verify](overview/01-what-is-ai-guardian-install-and-verify.md) | Install the package and verify a protected workflow |
+| [2. Configuration and permissions](overview/02-configuration-permissions-and-directory-protection.md) | Layered policy, tool permissions, and directory rules |
+| [3. Secret and PII protection](overview/03-secret-and-pii-protection-in-ai-workflows.md) | Scanning, redaction, and commit-time checks |
+| [4. Prompt injection and Unicode attacks](overview/04-prompt-injection-context-poisoning-and-unicode-attacks.md) | Content threats and layered defenses |
+| [5. Network and supply-chain protection](overview/05-network-exfiltration-and-supply-chain-protection.md) | SSRF, exfiltration, and integration boundaries |
+| [6. When an operation is blocked](overview/06-when-ai-guardian-blocks-an-operation.md) | Investigation and safe recovery |
+| [7. One security layer, many agents](overview/07-one-security-layer-many-agents.md) | Adapters and capability differences |
+| [8. AI Guardian SDK](overview/08-beyond-ide-hooks-ai-guardian-sdk.md) | Programmatic and model-client integration |
+| [9. Sandboxes](overview/09-running-ai-guardian-in-sandboxes.md) | Docker, Podman, and OpenShell |
+| [10. Operating at scale](overview/10-operating-and-observing-ai-guardian-at-scale.md) | Daemons, logs, metrics, and traces |
+| [11. Enterprise rollout and limits](overview/11-enterprise-rollout-and-the-limits-of-ai-guardian.md) | Governance, coverage, and defense in depth |
 | [OpenShell Supervisor Middleware](OPENSHELL_MIDDLEWARE.md) | External Rust service managed by OpenShell gateway registration and policy |
+| [Bifrost Middleware Architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md) | Implemented hook reference, compatibility boundary, coverage matrix, and enforcement contracts for the optional Bifrost plugin |
+| [Shared Middleware Contract](MIDDLEWARE_CONTRACT.md) | Versioned daemon verdict, failure, payload-safety, and capability semantics shared by OpenShell and Bifrost |
+| [Bifrost Compatibility](BIFROST_COMPATIBILITY.md) | Demonstrated agent configurations, validation results, security boundaries, and unverified surfaces |
 
 ## Security Features
+
+For hands-on exercises in a disposable environment, follow the practice labs:
+[Foundations](labs/module-1-foundations.md),
+[Security Controls](labs/module-2-security-controls.md),
+[Daily Use](labs/module-3-daily-use.md),
+[Advanced Deployment](labs/module-4-advanced-deployment.md), and
+[Governance](labs/module-5-governance.md).
 
 | Document | Description |
 |----------|-------------|
@@ -18148,6 +20021,7 @@ To generate the static site locally on demand, run `mkdocs build`. The generated
 | Document | Description |
 |----------|-------------|
 | [Security Design](SECURITY_DESIGN.md) | Architecture principles, self-protection, known limitations |
+| [Remote Broker Architecture](REMOTE_BROKER_ARCHITECTURE.md) | Existing daemon targets and proposed secure broker boundaries, pairing, routing, rollout, and follow-up documentation requirements |
 | [Tool Policy](TOOL_POLICY.md) | Allow/deny lists for Skills, MCP, Bash, Write |
 | [Permissions Comparison](PERMISSIONS_COMPARISON.md) | ai-guardian vs settings.json permissions |
 | [Violation Logging](VIOLATION_LOGGING.md) | Privacy-aware violation history, remote mirroring, and desktop/email alerts |
@@ -18167,6 +20041,7 @@ To generate the static site locally on demand, run `mkdocs build`. The generated
 |----------|-------------|
 | [IDE/Agent Integration Checklist](IDE_INTEGRATION_CHECKLIST.md) | Implementation, testing, documentation, and release checklist for integrations |
 | [Agent Support](AGENT_SUPPORT.md) | Multi-agent hook adapters — capability matrix, setup, and architecture, including Grok Build |
+| [Claude Code on the web](CLAUDE_CODE_WEB.md) | Install AI Guardian in a hosted Claude Code environment with an environment setup script |
 | [Real-agent CLI Coverage](REAL_AGENT_CLI_COVERAGE.md) | All-CLI smoke ledger, versioned capability/terms audits, partial lanes, and actionable blockers |
 | [Goose Support](GOOSE.md) | Host CLI plugin setup, enforcement/failure policy, and explicit runtime exclusions |
 | [OpenCode Support](OPENCODE.md) | Version-aware V1/V2 plugin, transcript, container, and validation reference |
@@ -18201,13 +20076,14 @@ To generate the static site locally on demand, run `mkdocs build`. The generated
 | [Contributing](../CONTRIBUTING.md) | Fork workflow, PR guidelines |
 | [Agent Instructions](../AGENTS.md) | Development guidelines, testing, CI/CD |
 | [Releasing](../RELEASING.md) | Release process and version management |
+| [Early Bird PyPI Builds](EARLY_BIRD.md) | Opt-in development distribution channel and provenance policy |
 | [Changelog](../CHANGELOG.md) | Version history |
 
 # === docs/REAL_AGENT_CLI_COVERAGE.md ===
 
 # Real-agent CLI coverage ledger
 
-Reviewed **2026-11-20** for [#2673](https://github.com/RedHatProductSecurity/ai-guardian/issues/2673).
+Historical review baseline: **2026-11-20** for [#2673](https://github.com/RedHatProductSecurity/ai-guardian/issues/2673).
 This inventory includes **Goose** and **Kilo Code CLI**. Kilo's required
 full-matrix smoke-only lane passed historically alongside Goose's separate
 pre-tool lane; exact-SHA requalification for the current candidate is pending.
@@ -18231,6 +20107,7 @@ scripts/agent-cli-test --coverage
 | `gemini` | Full applicable case profile | Native refusal of sensitive results, **not** sanitized delivery |
 | `opencode` | Separate V1/V2 lanes | V2 smoke image is not a published product-runtime qualification |
 | `pi` | Full applicable case profile | Native extension, issued tool/result and execution evidence required |
+| `omp` | Full applicable case profile | OMP `@oh-my-pi/pi-coding-agent@19.3.0` is pinned in an isolated smoke-only image; native hook, MCP identity, and mock-provider evidence are required |
 | `grok` | **Pre-tool-only**, five-case lane | Prompt and sensitive-output enforcement not qualified |
 | `goose` | **Pre-tool-only**, five-case host-CLI lane | Test-only image; not a product container/OpenShell integration |
 | `copilot` | Blocked: consent and native-hook qualification | Local BYOK exists; obtain terms approval and qualify the installed pre-tool surface |
@@ -18269,11 +20146,26 @@ active; a leak cannot become the next case's baseline. The inert SSRF/config
 commands print strings and write only a fixed execution witness, without reading
 credentials or contacting those destinations.
 
-All eight records below distinguish **reviewed upstream versions** from **tested
+The records below distinguish **reviewed upstream versions** from **tested
 native versions**. No new native executions were run locally in this documentation
 update; project policy reserves real containers/integration scenarios for CI. The
 Kilo CI run, commit, image digest, exact CLI version and platform are recorded
 below. Unit tests and generated setup files alone are not runtime proof.
+
+## omp
+
+- **Reviewed contract:** OMP documents `omp` as the host executable and trusted
+  TypeScript hooks under `.omp/hooks/pre` and `~/.omp/agent/hooks/pre`.
+- **Reviewed version / license:** `@oh-my-pi/pi-coding-agent@19.3.0`, npm
+  package metadata, MIT license; the smoke image installs this exact version.
+- **Current status:** OMP `@oh-my-pi/pi-coding-agent@19.3.0` is pinned in an
+  isolated smoke-only image. Release Readiness covers native prompt, tool/result,
+  clean execution, denial, fail-closed behavior, and MCP `get_version`
+  identity/version evidence using the local mock provider.
+- **Next action / priority:** keep the exact package pin, license review, and
+  credential-free evidence current when upgrading OMP.
+- **Qualification boundary:** exact-SHA native requalification remains pending;
+  the configured smoke-only lane does not qualify product container/OpenShell runtimes.
 
 ## copilot
 
@@ -18521,7 +20413,9 @@ separate explicit installation consent.
 ## MCP version smoke
 
 The credential-free CLI smoke separately calls AI Guardian's native
-`get_version` MCP tool for Claude, Codex, Gemini, OpenCode, Pi, and Grok. It
+`get_version` MCP tool for Claude, Codex, Gemini, OpenCode, Kilo, Pi, OMP, and Grok,
+as listed in `MCP_VERSION_SMOKE_CLIS` in
+[`scripts/agent_cli_test.py`](../scripts/agent_cli_test.py). It
 requires an issued call, a correlated tool result, and the exact installed
 package version at the local mock provider; a final-answer claim alone is not
 evidence. This capability check does not expand Grok's pre-tool-only security
@@ -18539,6 +20433,11 @@ forward correlated tool results use provider evidence. Goose intentionally uses
 `--no-mcp`, so its runner reports the MCP version check as **UNSUPPORTED**, never
 as a pass. Other clients without a credential-free smoke lane remain explicitly
 blocked in the coverage ledger.
+
+Listing OMP or Kilo here records an implemented smoke path, not a passing run
+for the current candidate. OMP exact-SHA native requalification is pending;
+Kilo's 7.8.27 pass above is explicitly historical. Neither smoke-only lane
+establishes product container/OpenShell qualification.
 
 ## Runtime and diagnostics boundaries
 
@@ -18583,6 +20482,291 @@ booleans and fixed categories, never prompts, credentials or CLI/model/tool bodi
 [crush-readme]: https://github.com/charmbracelet/crush/blob/v0.101.0/README.md
 [crush-hooks]: https://github.com/charmbracelet/crush/blob/v0.101.0/docs/hooks/README.md
 [goose-source]: https://github.com/aaif-goose/goose/tree/v1.59.0
+
+# === docs/REMOTE_BROKER_ARCHITECTURE.md ===
+
+# AI Guardian — Remote Daemon & Secure Broker Architecture
+
+**Architecture document for:** [Epic #2640](https://github.com/RedHatProductSecurity/ai-guardian/issues/2640)  
+**Updated:** 2026-11-23  
+**Status:** Current architecture + proposed future architecture. Diagrams are conceptual rather than exact Python module or port wiring.
+
+> **Important:** The optional Secure Remote Broker is a proposed feature, not part of the currently deployed architecture. The shared daemon-target service for #2641 is implemented in [PR #2835](https://github.com/RedHatProductSecurity/ai-guardian/pull/2835), which is merged into `main` as of this update. GitHub marks #2641 closed; the implementation is now present in `main`.
+
+## 1. Existing architecture — local and remote daemon targets
+
+Today, local management already includes local daemons and remote/runtime targets. A remote SSH daemon does **not** need the proposed broker to be managed; the workstation establishes an SSH connection and forwards access to a daemon that remains on the remote host's loopback interface.
+
+```mermaid
+flowchart TB
+    USER[User]
+    subgraph WS[Management workstation]
+        TRAY[AI Guardian system tray]
+        UI[Local NiceGUI Web Console]
+        DISC[Existing daemon discovery and target routing]
+        TRAY --> DISC
+        UI --> DISC
+    end
+    USER --> TRAY
+    USER --> UI
+
+    subgraph LOCAL[Local workstation services]
+        LD[Local AI Guardian daemon / REST]
+    end
+    subgraph CONT[Docker / Podman environment]
+        ENGINE[Container engine API / discovery]
+        CD[AI Guardian daemon in container]
+    end
+    subgraph REMOTE[SSH-managed remote Linux host / VM]
+        SSH[OpenSSH server / forwarding]
+        RD[AI Guardian daemon on loopback]
+        SSH --> RD
+    end
+    subgraph K8S[Kubernetes / other supported runtime]
+        KAPI[Runtime API / forwarding]
+        KD[AI Guardian daemon]
+        KAPI --> KD
+    end
+    DISC -->|Local REST| LD
+    DISC -->|Discover targets| ENGINE
+    DISC -->|Mapped / forwarded REST| CD
+    DISC -->|Authenticated SSH tunnel| SSH
+    DISC -->|Discover and connect| KAPI
+```
+
+**Diagram interpretation:** The tray and Console are user interfaces; discovery, transport and lifecycle control are simplified into one conceptual routing box. Exact capabilities differ by target/runtime. Container port publication determines exposure, and SSH remote hosts retain their own daemon listener and trust boundaries.
+
+### 1a. SSH-managed remote daemon — existing access flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Owner as Workstation user
+    participant Tray as Local tray / target manager
+    participant SSH as SSH connection / tunnel
+    participant Daemon as Remote daemon on loopback
+    participant Console as Local Web Console
+    Owner->>Tray: Configure or select remote SSH target
+    Tray->>SSH: Connect using SSH host identity checks
+    SSH->>Daemon: Reach daemon through host loopback
+    Tray->>Owner: Require explicit remote daemon trust approval
+    Owner->>Tray: Approve trusted target
+    Tray->>SSH: Establish/maintain forwarded access
+    Tray->>Daemon: Verify daemon TLS identity and authorization
+    Owner->>Console: Open selected remote target
+    Console->>Daemon: REST through managed tunnel
+    Daemon-->>Console: Status and permitted data
+```
+
+**Existing SSH model:** The workstation owns the connection; the remote daemon REST port does not need to be publicly exposed. SSH host verification and daemon identity verification are separate trust steps. The diagram depicts an intended logical sequence, not a guaranteed command-level implementation order.
+
+### 1b. Container daemon — existing discovery and access
+
+```mermaid
+flowchart LR
+    subgraph HOST[Workstation / container host]
+        MGMT[Tray / local Console]
+        DISC[Container discovery]
+        MAP[Mapped host port / approved REST route]
+        MGMT --> DISC
+        MGMT --> MAP
+    end
+    subgraph RUNTIME[Docker / Podman]
+        API[Container engine API]
+        subgraph C[AI Guardian container]
+            AGENT[AI coding agent / integration]
+            DAEMON[AI Guardian daemon REST]
+            AGENT --> DAEMON
+        end
+    end
+    DISC -->|Labels / published ports| API
+    API -.->|Identify daemon target| DAEMON
+    MAP <--> DAEMON
+```
+
+A daemon bound to all interfaces *inside* a container is not necessarily reachable from other machines; exposure depends on published ports, bind addresses and host firewall rules. The proposed broker must not silently widen any of those boundaries.
+
+## 2. What issue #2641 changes — reusable target service
+
+Issue #2641 extracts headless, reusable daemon-target inventory, capability checks and action routing from the tray, while preserving existing local/tray behavior. Its implementation is present in **[PR #2835](https://github.com/RedHatProductSecurity/ai-guardian/pull/2835)**, merged into `main` as of 2026-11-23.
+
+```mermaid
+flowchart TB
+    TRAY[Existing tray UI]
+    CONSOLE[Local Console integration]
+    BROKER[Future optional broker / issue 2642]
+    SVC[Shared headless daemon-target service / #2641]
+    INV[Inventory / discovery]
+    CAP[Capabilities / explicit target scope]
+    ROUTE[Approved action routing]
+    T1[Local daemon]
+    T2[Container / runtime daemon]
+    T3[Previously trusted SSH remote daemon]
+    TRAY --> SVC
+    CONSOLE -.->|Integration boundary to verify| SVC
+    BROKER -.->|Future consumer| SVC
+    SVC --> INV
+    SVC --> CAP
+    SVC --> ROUTE
+    ROUTE --> T1
+    ROUTE --> T2
+    ROUTE --> T3
+    classDef pending fill:#fff3cd,stroke:#b45309,color:#78350f
+    class BROKER pending
+```
+
+**Boundary note:** The shared service and tray refactor are covered by #2641. The Console's exact adoption of that service and the broker-to-service adapter are integration points to confirm during implementation; the dashed arrows must not be read as already completed work. SSH support must preserve its existing explicit trust/enrollment rules and only expose operations the shared service can safely authorize.
+
+## 3. Proposed architecture — optional secure broker (#2640 / #2642)
+
+The broker is an **additional remote management entry point**. It is *not* an alternative scanning engine and is *not* required for existing tray, Console, local container or SSH-managed daemons.
+
+```mermaid
+flowchart TB
+    REMOTE[Remote browser / approved desktop client]
+    REMOTE <-->|HTTPS / TLS verification| B
+    subgraph HOST[Broker-enabled management host]
+        B[NEW optional Secure Remote Broker]
+        AUTH[Pairing / authentication / authorization]
+        PROXY[Allowlisted Console HTTP + WebSocket proxy]
+        OPS[Authorized daemon operation adapter]
+        CONSOLE[Existing loopback NiceGUI Console]
+        SVC[Shared daemon-target service / #2641]
+        TRAY[Existing tray / CLI]
+        B --> AUTH
+        AUTH --> PROXY
+        AUTH --> OPS
+        PROXY --> CONSOLE
+        OPS --> SVC
+        TRAY --> SVC
+    end
+    subgraph TARGETS[Current daemon target types]
+        LD[Local daemon]
+        CD[Docker / Podman daemon]
+        SSH[SSH-managed remote host daemon]
+        K8S[Kubernetes / supported runtime daemon]
+    end
+    CONSOLE -->|Existing supported internal path| LD
+    SVC --> LD
+    SVC --> CD
+    SVC -->|Existing verified SSH tunnel| SSH
+    SVC --> K8S
+    classDef new fill:#fff3cd,stroke:#b45309,color:#78350f
+    class B,AUTH,PROXY,OPS new
+```
+
+**Security separation:** Remote clients authenticate to the broker, **not directly to the daemon's internal REST API**. The broker checks the requested operation and exact daemon target, then forwards only allowed requests. Existing internal daemon and Console interfaces remain loopback/internal. Browser session and WebSocket security details must be specified and tested in #2642.
+
+### 3a. Trust boundaries
+
+```mermaid
+flowchart LR
+    C[Remote client] -->|Mutual trust established via TLS and pairing| B[Broker boundary]
+    B -->|Authorized Console routes| L[Loopback Console boundary]
+    B -->|Explicit allowlisted action| S[Shared target service]
+    S -->|Existing local or container access| D[Local/runtime daemons]
+    S -->|Preserve SSH host + daemon trust| R[Remote SSH daemon]
+    B -.->|Never disclose| TOKEN[Internal daemon REST token]
+    classDef prohibited fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    class TOKEN prohibited
+```
+
+The dotted path to the daemon token is a **prohibited information flow**, not a valid request path.
+
+## 4. Proposed pairing / authorized request flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Owner as Host owner
+    participant Client as Remote browser / client
+    participant Broker as Optional secure broker
+    participant Auth as Pairing + authorization
+    participant Console as Loopback Console
+    participant Route as Shared target service
+    participant Daemon as Authorized daemon target
+    Owner->>Broker: Explicitly enable secure broker
+    Client->>Broker: HTTPS with server TLS verification
+    Client->>Auth: Submit short-lived enrollment request
+    Auth->>Owner: Request explicit approval
+    Owner->>Auth: Approve client
+    Auth-->>Client: Device-scoped credentials / session
+    Client->>Broker: Authenticated Console or operation request
+    Broker->>Auth: Check client, route, capability and target scope
+    Auth-->>Broker: Approve or deny
+    alt Approved Console route
+        Broker->>Console: Restricted HTTP / WebSocket proxy
+        Console-->>Broker: Response
+    else Approved daemon operation
+        Broker->>Route: Route allowed operation to exact target
+        Route->>Daemon: Existing trusted target transport
+        Daemon-->>Route: Result
+        Route-->>Broker: Result
+    else Unauthorized
+        Broker-->>Client: Deny without forwarding
+    end
+    Broker-->>Client: Authorized response
+```
+
+The credential/session details are conceptual until implemented by #2642. WebSocket upgrades and individual target operations require authorization; there must not be an unauthenticated generic reverse proxy.
+
+## 5. Rollout states and failure independence
+
+| State | Local protection and daemon | Local tray / Console | Existing SSH / container daemon management | Broker-mediated remote browser access |
+| --- | --- | --- | --- | --- |
+| Current `main` after #2641 merge | Available | Available | Available where configured | Not implemented |
+| Future broker disabled | Unchanged | Available | Available | Unavailable by design |
+| Future broker enabled and healthy | Unchanged | Available | Available | Authenticated and authorized |
+| Future broker stopped or failed | **Must remain available** | **Must remain available** | **Must remain available** | Unavailable |
+
+The broker is explicitly **optional** in #2640. **Disabled by default** is a recommended secure default, but must not be described as a confirmed issue acceptance criterion without further specification.
+
+## 6. Issue-to-component map and live development status
+
+| Issue / PR | Responsibility | Status at last review (2026-11-23) | Dependencies / next step |
+| --- | --- | --- | --- |
+| [#2640](https://github.com/RedHatProductSecurity/ai-guardian/issues/2640) | Secure remote access epic | Open | Tracks broker delivery |
+| [#2641](https://github.com/RedHatProductSecurity/ai-guardian/issues/2641) | Shared headless discovery and action routing, tray reuse | GitHub issue closed; implementation merged into `main` | Broker consumes the shared service |
+| [PR #2835](https://github.com/RedHatProductSecurity/ai-guardian/pull/2835) | Implementation of #2641 | **Merged** | Use the shared service for broker integration |
+| [#2642](https://github.com/RedHatProductSecurity/ai-guardian/issues/2642) | Optional secure host broker, TLS, pairing, authorization, Console proxy | Planned / open | Consume shared service from #2641 |
+| [#2643](https://github.com/RedHatProductSecurity/ai-guardian/issues/2643) | Cross-host qualification, negative tests, setup documents | Planned | After broker slice; update this architecture document |
+| [#2644](https://github.com/RedHatProductSecurity/ai-guardian/issues/2644) | Optional tray integration of broker-backed target | Planned / optional | After broker interfaces stabilize; update this architecture document |
+
+```mermaid
+flowchart LR
+    A[#2641 Shared target service] --> M[Merged into main]
+    M --> B[#2642 Secure broker]
+    B --> Q[#2643 Validation and docs]
+    B -.-> T[#2644 Optional tray extension]
+    classDef pending fill:#fff3cd,stroke:#b45309,color:#78350f
+    class B,Q,T pending
+```
+
+## 7. Architectural invariants and open design decisions
+
+1. **Opt-in broker:** local hooks/SDK, scanning, daemon, tray and Console do not depend on broker health.
+2. **No REST exposure by accident:** keep internal Console and daemon REST endpoints on loopback/internal networks. Container publication rules remain independently controlled.
+3. **Preserve existing SSH trust:** no automatic discovery-to-trust escalation; keep verified SSH identity, daemon trust and explicit target selection.
+4. **Explicit pairing and revocation:** use device-scoped, expiring/revocable credentials; do not reuse host OS password or disclose daemon REST tokens.
+5. **Allowlisted routing:** authorize both operation *and* precise daemon target, including redirects, WebSocket upgrades and errors.
+6. **One shared target service:** #2642 must consume the #2641 abstraction, not recreate tray discovery or import UI code.
+7. **No implicit transitive authorization:** being paired to a management host must not automatically grant access to every SSH, Kubernetes or container target known to that host. Define per-client/target scopes in #2642.
+8. **Failure independence:** a dead broker should not prevent local protection or existing SSH/container management.
+9. **Clarify remote Console scope:** specify whether the Console proxy displays just the broker host or any authorized existing target; align its selection state with the operation router.
+10. **Document deployment boundaries:** direct LAN, VPN and reverse proxy deployment must specify TLS termination, trusted interface, session handling and expected firewall controls.
+11. **Keep documentation current:** every follow-up issue that changes broker, target-routing, validation, deployment, or tray behavior must update this document and its issue-to-component map before the issue is closed.
+
+## References
+
+- [#2640 Remote access epic](https://github.com/RedHatProductSecurity/ai-guardian/issues/2640)
+- [#2641 Shared daemon routing](https://github.com/RedHatProductSecurity/ai-guardian/issues/2641)
+- [PR #2835 — shared target service implementation](https://github.com/RedHatProductSecurity/ai-guardian/pull/2835)
+- [#2642 Secure broker implementation](https://github.com/RedHatProductSecurity/ai-guardian/issues/2642)
+- [#2643 Cross-host validation](https://github.com/RedHatProductSecurity/ai-guardian/issues/2643)
+- [#2644 Optional tray extension](https://github.com/RedHatProductSecurity/ai-guardian/issues/2644)
+- [Multi-daemon tray design](https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/MULTI_DAEMON_TRAY.md)
+- [Console documentation](https://github.com/RedHatProductSecurity/ai-guardian/blob/main/docs/CONSOLE.md)
+- [Tray-to-Console parity matrix](TRAY_CONSOLE_PARITY.md)
 
 # === docs/Sandbox.md ===
 
@@ -19259,7 +21443,7 @@ python container/tests/test_openshell_agents.py \
 
 # Scanner Installation Guide
 
-> **No external scanner required.** ai-guardian includes a built-in `toml-patterns` engine (267+ regex patterns, pure Python) that provides comprehensive secret scanning without installing any external binary. External scanners like gitleaks and betterleaks are optional — they add additional pattern coverage but are not required.
+> **No external scanner required.** ai-guardian includes a built-in `toml-patterns` engine with bundled secret rules, implemented in pure Python. External scanners like gitleaks and betterleaks are optional: they add different coverage but are not required. No engine guarantees detection of every secret.
 
 AI Guardian provides automated installation and management of secret scanner engines to make setup as easy as possible.
 
@@ -19270,8 +21454,15 @@ AI Guardian provides automated installation and management of secret scanner eng
 | Gitleaks | Standard | MIT | `ai-guardian scanner install gitleaks` |
 | BetterLeaks | 20-40% faster | MIT | `ai-guardian scanner install betterleaks` |
 | LeakTK | Standard | Apache-2.0 | `ai-guardian scanner install leaktk` |
+| TruffleHog | Local detectors; verification disabled by the preset | AGPL-3.0, acknowledgement required | `ai-guardian scanner install trufflehog` |
+| detect-secrets | Local Python plugins | Apache-2.0 | `ai-guardian scanner install detect-secrets` |
 | Secretlint | Local rules | MIT | `ai-guardian scanner install secretlint` |
 | GitGuardian (`ggshield`) | Cloud service | MIT CLI | `ai-guardian scanner install gitguardian` |
+
+The built-in `toml-patterns` engine needs no separate installation. The table
+lists optional external tools; `scanner supported` lists their bundled pins.
+The detect-secrets installer uses an available `pip3`/`pip`; its direct-download
+fallback is not available.
 
 GitGuardian is an optional cloud service, not an offline scanner. Using the
 engine requires explicit consent, `GITGUARDIAN_API_KEY`, and network access;
@@ -19306,8 +21497,8 @@ ai-guardian setup --install-scanner --ide claude
 
 This automatically:
 1. Detects your platform (macOS, Linux, Windows)
-2. Tries to install via package manager (brew, apt, yum, choco)
-3. Falls back to direct download if package manager unavailable
+2. Selects the scanner version and an eligible installation method
+3. Uses an eligible package manager for fresh installs or downloads upstream assets; Linux binary scanners use direct downloads
 4. Verifies the installation
 5. Configures IDE hooks
 
@@ -19325,11 +21516,16 @@ ai-guardian scanner install betterleaks
 
 ## Installation Methods
 
-AI Guardian tries multiple installation methods in order:
+Installation depends on the scanner, platform, and whether a working version
+already exists. Existing binary installations are updated through direct
+download rather than another package-manager invocation.
 
-### 1. Package Manager (Preferred)
+### 1. Eligible Package Managers
 
-Automatically detects and uses your system's package manager:
+For fresh installs, the installer can use Homebrew on macOS or Chocolatey on
+Windows, then verify the requested version. A version mismatch or installation
+failure falls back to direct download for binary scanners. Secretlint and
+GitGuardian always use upstream assets instead.
 
 **macOS (Homebrew):**
 ```bash
@@ -19338,45 +21534,38 @@ brew install betterleaks
 brew install leaktk/tap/leaktk
 ```
 
-**Linux (apt):**
-```bash
-sudo apt-get install gitleaks
-```
-
-**Linux (yum):**
-```bash
-sudo yum install gitleaks
-```
+**Linux:** AI Guardian deliberately skips apt/dnf/yum for Gitleaks,
+BetterLeaks, LeakTK, TruffleHog, Secretlint, and GitGuardian and downloads their
+upstream assets. Distro packages installed manually are separate from this
+automatic installation path.
 
 **Windows (Chocolatey):**
 ```bash
 choco install gitleaks
 ```
 
-### 2. Direct Download (Fallback)
+### 2. Direct Download
 
-If no package manager is available, ai-guardian downloads the binary directly from GitHub releases:
+For binary scanners, direct download is used when package-manager installation
+is ineligible, unavailable, or does not provide the requested version:
 
 1. Detects your platform and architecture (e.g., darwin_arm64, linux_x64)
 2. Downloads the appropriate binary from GitHub releases
-3. Extracts and installs to `/usr/local/bin` (or `~/.local/bin` if permission denied)
+3. Installs under the platform's default directory or the requested `--path`
 4. Makes the binary executable (chmod +x on Unix-like systems)
 
 Secretlint and GitGuardian always use their upstream release assets directly so
 `--use-pinned` cannot be replaced by a package manager's different version.
 Their release assets are checksum-verified before installation.
 
-### 3. From File (Air-Gapped)
+### 3. Air-Gapped Deployment
 
-For environments without internet access:
-
-```bash
-# On internet-connected machine
-ai-guardian scanner download betterleaks --output betterleaks.tar.gz
-
-# Transfer to air-gapped system and install
-ai-guardian scanner install --from-file betterleaks.tar.gz
-```
+There is no `scanner download` command or `scanner install --from-file` option.
+For an air-gapped host, use the built-in engine or have an administrator obtain
+and verify the appropriate upstream release assets on a connected machine,
+transfer them through the organization's approved process, and install the
+complete tool on `PATH`. Scanner bundles may contain supporting files as well
+as a launcher. Verify the installed version on the target platform.
 
 ## Version Management
 
@@ -19393,13 +21582,17 @@ ai-guardian scanner install gitleaks
 
 ### Fallback: Pinned Versions
 
-When GitHub API is unavailable (offline, network issues), ai-guardian falls back to pinned versions in `pyproject.toml`:
+When the latest-release API lookup fails, ai-guardian falls back to pinned
+versions in `pyproject.toml`. Installing missing assets still requires network
+access:
 
 ```toml
 [tool.ai-guardian.scanners]
 gitleaks = "8.30.1"
-betterleaks = "1.9.0"
+betterleaks = "1.10.1"
 leaktk = "0.3.4"
+trufflehog = "3.88.0"
+detect-secrets = "1.5.0"
 secretlint = "13.0.5"
 gitguardian = "1.54.0"
 ```
@@ -19417,15 +21610,20 @@ Install a specific version:
 ai-guardian scanner install gitleaks --version 8.30.1
 ```
 
-### Offline: Use Pinned Version
+### Skip Latest-Version Lookup: Use Pinned Version
 
-For air-gapped or offline environments:
+To select the bundled pin without querying the latest-release API:
 
 ```bash
 ai-guardian scanner install gitleaks --use-pinned
 ```
 
-This uses the pinned version from `pyproject.toml` without checking GitHub.
+This selects the pin from `pyproject.toml`; it does not make installation
+offline. Missing assets still come from upstream, and a newer installed version
+is retained. For binary scanners, use an explicit `--version` when an exact
+reinstall or downgrade is required, then verify with `scanner info`. The
+detect-secrets package-manager path does not enforce the requested package
+version; use its Python package tooling for an exact pin.
 
 ### Custom Installation Path
 
@@ -19440,8 +21638,9 @@ ai-guardian scanner install gitleaks --path ~/bin
 ```
 
 **Default Paths:**
-- **Primary**: `/usr/local/bin` (system-wide, requires write permission)
-- **Fallback**: `~/.local/bin` (user-only, no sudo needed)
+- **Unix primary**: `/usr/local/bin` (system-wide, requires write permission)
+- **Unix fallback**: `~/.local/bin` (user-only, no sudo needed)
+- **Windows**: `%LOCALAPPDATA%\ai-guardian\bin` (or `~/AppData/Local/ai-guardian/bin` when that variable is absent)
 
 ## Managing Scanners
 
@@ -19456,7 +21655,7 @@ Output:
 Installed scanners:
 
   • gitleaks 8.30.1 (default)
-  • betterleaks 1.1.2
+  • betterleaks 1.10.1
 
 Use --verbose to show installation paths
 ```
@@ -19493,7 +21692,10 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## Platform Support
 
-AI Guardian supports the following platforms and architectures:
+The installer recognizes the following platform/architecture names. This is
+not a guarantee that every scanner publishes an asset for every combination.
+For example, the Secretlint and GitGuardian Windows assets support x64 only;
+check the selected scanner's upstream release before deployment.
 
 ### macOS
 - ARM64 (Apple Silicon)
@@ -19562,7 +21764,7 @@ If `gitleaks version` fails after installation:
 If direct download fails:
 
 1. Check your internet connection
-2. Try again with `--use-pinned` to use offline pinned version
+2. Use `--use-pinned` if only the latest-release API lookup failed; it cannot fix unavailable release-asset downloads
 3. Manually download from GitHub:
    - Gitleaks: https://github.com/gitleaks/gitleaks/releases
    - BetterLeaks: https://github.com/betterleaks/betterleaks/releases
@@ -19584,8 +21786,7 @@ If you get permission errors installing to `/usr/local/bin`:
 
 ```bash
 # Install to user directory instead
-ai-guardian scanner install gitleaks
-# Installs to ~/.local/bin (no sudo required)
+ai-guardian scanner install gitleaks --path "$HOME/.local/bin"
 ```
 
 ## Configuration
@@ -19601,7 +21802,12 @@ After installing a scanner, update your configuration to use it:
 }
 ```
 
-The first engine in the list is used by default. Additional engines provide fallback if the primary engine is not available.
+The default `first-match` strategy tries available engines in order until one
+finds secrets. A clean result or scanner error advances to the next engine;
+errors remain attached to the result and follow `on_scan_error`. Use `any-match`
+to combine findings from all available engines, or `consensus` to require
+agreement. An explicit engine list replaces the default
+`["toml-patterns", "gitleaks"]` list.
 
 ## Enterprise Deployment
 
@@ -19609,23 +21815,19 @@ For enterprise environments:
 
 1. **Centralized Installation**:
    ```bash
-   # Install to shared location
-   ai-guardian scanner install gitleaks
-   # Then distribute ~/.local/bin/gitleaks to all machines
+    # Stage the binary under a known user-owned directory
+    ai-guardian scanner install gitleaks --path "$HOME/.local/bin"
+    # Distribute only to compatible OS/architecture targets after verification
    ```
 
 2. **Air-Gapped Networks**:
-   ```bash
-   # Download on internet-connected machine
-   ai-guardian scanner download betterleaks --output betterleaks.tar.gz
-   
-   # Distribute tarball to air-gapped machines
-   # Install from file
-   ai-guardian scanner install --from-file betterleaks.tar.gz
-   ```
+    Use the built-in engine or the administrator-managed upstream-asset process
+    described under [Air-Gapped Deployment](#3-air-gapped-deployment). There is
+    no CLI archive-export/import interface.
 
 3. **Version Control**:
-   Use `--use-pinned` to ensure consistent versions across all installations:
+    Use `--use-pinned` to select this AI Guardian release's tested version, and
+    verify the actual installed version; the flag does not downgrade newer tools:
    ```bash
    ai-guardian scanner install gitleaks --use-pinned
    ```
@@ -19640,14 +21842,16 @@ steps:
   - name: Setup AI Guardian
     run: |
       uv tool install ai-guardian          # or: pip install ai-guardian
-      ai-guardian setup --install-scanner --non-interactive
+      ai-guardian setup --create-config --install-scanner --use-pinned --yes
       
   - name: Scan repository
     run: |
       ai-guardian scan . --sarif-output results.sarif
 ```
 
-The scanner is installed once and reused across all workflow runs.
+The example assumes `uv` is already available. Installation repeats on a fresh
+CI runner; reuse across workflow runs requires an explicitly managed image or
+cache. Standalone scans are report-only by default, not hook-history events.
 
 ## Performance Comparison
 
@@ -19790,6 +21994,8 @@ pre-execution coverage.
 
 ### 10. Tests
 - [ ] `tests/unit/test_<scanner>.py` — unit tests: clean input, known-bad input, config options (threshold, allowlist), suppression annotations, robustness (empty input, parse errors)
+- [ ] **CI smoke/mock coverage** — for every hook-reachable scanner, add a synthetic denied case and a clean control to `scripts/agent_cli_test.py`; configure the scanner explicitly in the smoke profile, exercise it through the local mock provider boundary, and update `tests/unit/test_agent_cli_test.py` plus the Release Readiness workflow/coverage ledger. Never use provider credentials, user files, live model calls, or external endpoints. If the scanner is not reachable through a supported CLI hook, record the reason and retain focused unit/UX coverage.
+- [ ] **Reusable workflow smoke coverage** — add an explicit scanner step to `.github/workflows/smoke-tests.yml`, not only a unit test or agent matrix case. File-content scanners belong in the `detection-scan` job; hook-reachable scanners must also cover each applicable `PreToolUse`, `PostToolUse`, and `UserPromptSubmit` path in `hook-pipeline`. Use synthetic values, assert the denied result and a clean/allowlisted control, and ensure the workflow is invoked by `.github/workflows/release-readiness.yml` through the reusable smoke-tests job.
 - [ ] If the scanner is enforced through a supported agent CLI hook, add a
   synthetic violation case and a clean control to `scripts/agent_cli_test.py`,
   update `tests/unit/test_agent_cli_test.py` and `test_agent_cli_tool_results.py`,
@@ -19829,7 +22035,7 @@ Programmatic security checking for Python agent programs.
 
 AI Guardian's hook-based protection covers IDE sessions (Claude Code, Cursor, VS Code). The SDK extends this protection to **programmatic use cases** — custom agents, LangChain pipelines, direct LLM API calls, and any Python program that processes untrusted content.
 
-The SDK is **additive protection**. It cannot bypass or weaken existing hook-based enforcement. Hooks remain the enforcement layer for IDE sessions; the SDK serves programs where hooks don't apply.
+The SDK is **additive protection**. It cannot bypass or weaken existing hook-based enforcement. Hooks enforce only in supported integrations where installed and active; the SDK serves programs where hooks don't apply. Regular ChatGPT desktop mode has no AI Guardian hooks, and its optional local MCP plugin remains advisory.
 
 ## Installation
 
@@ -22619,9 +24825,15 @@ AI Guardian automatically scans these config files:
 
 - `CLAUDE.md` - Claude AI configuration
 - `AGENTS.md` - Agent-specific instructions
+- `GEMINI.md` - Gemini CLI instructions
 - `.cursorrules` - Cursor IDE rules
 - `.aider.conf.yml` - Aider configuration
 - `.github/CLAUDE.md` - GitHub-specific Claude config
+- `.github/instructions/NAME.instructions.md` - GitHub Copilot path-specific instructions, including nested files
+
+Path-specific Copilot files are recognized only below `.github/instructions/`.
+Regression tests cover representative legitimate instructions and keep them
+allowed; no corpus-wide false-positive rate is claimed.
 
 ### Action Modes
 
@@ -23148,6 +25360,10 @@ AI Guardian's security architecture is built on defense-in-depth principles with
 - **No logging**: Secrets are never logged or stored
 - **Privacy-first**: Heuristic detection runs locally, no external calls
 - **MCP security boundary**: MCP tools expose yes/no decisions only — never rules, patterns, or allowlists (see [MCP Server](MCP_SERVER.md))
+
+Remote daemon and Console management boundaries, including the proposed
+optional secure broker, are documented separately in the
+[Remote Broker Architecture](REMOTE_BROKER_ARCHITECTURE.md).
 
 ## Self-Protecting Security Architecture
 
@@ -25116,6 +27332,10 @@ Prompt injection detection is **lightweight**:
 
 This directory contains detailed documentation for AI Guardian's security detection and protection features.
 
+For a compact, versioned map of categories using only sanitized examples, see
+the [Violation Example Matrix](VIOLATION_EXAMPLES.md). The matrix is
+illustrative; feature pages remain authoritative for configuration and behavior.
+
 ## Available Documentation
 
 ### Detection & Prevention
@@ -25126,6 +27346,7 @@ This directory contains detailed documentation for AI Guardian's security detect
 | **SSRF Protection** | Detect and block Server-Side Request Forgery attempts in tool calls | [SSRF_PROTECTION.md](SSRF_PROTECTION.md) |
 | **Unicode Attacks** | Detect invisible characters, homoglyphs, and bidirectional text attacks | [UNICODE_ATTACKS.md](UNICODE_ATTACKS.md) |
 | **Context Poisoning** | Detect persistent malicious instructions injected into conversation context (LLM03) | [CONTEXT_POISONING.md](CONTEXT_POISONING.md) |
+| **Topic Blocking** | Opt-in organization-defined regex rules for sensitive topics, with per-topic actions and explicit exceptions; no built-in topics | [Configuration](../CONFIGURATION.md#topic-blocking), [Console](../CONSOLE.md#topic-blocking) |
 | **Credential Exfiltration** | Scan config files for credential theft commands | [CREDENTIAL_EXFILTRATION.md](CREDENTIAL_EXFILTRATION.md) |
 | **Command Credential Scanning** | Block literal credentials in supported command arguments before execution | [COMMAND_CREDENTIAL_SCANNING.md](COMMAND_CREDENTIAL_SCANNING.md) |
 | **HTTP Request Credential Scanning** | Block hard-coded credentials in supported Python, JavaScript, and TypeScript HTTP request source before file writes | [HTTP_REQUEST_CREDENTIAL_SCANNING.md](HTTP_REQUEST_CREDENTIAL_SCANNING.md) |
@@ -25180,7 +27401,8 @@ Detects 4 types of Unicode-based attacks:
 ---
 
 ### Credential Exfiltration
-Scans AI config files (CLAUDE.md, .cursorrules, etc.) for:
+Scans AI config files (CLAUDE.md, AGENTS.md, GEMINI.md, and Copilot instruction
+files) for:
 - `curl`/`wget` with environment variables
 - `env | curl` command chains
 - File exfiltration (`cat ~/.ssh/id_rsa | curl`)
@@ -25290,7 +27512,10 @@ Most features support these action modes:
 
 ## Getting Started
 
-1. **Start with defaults** - All features enabled with sensible defaults
+1. **Start with a safety preset** - Review its enabled features and actions;
+   presets do not enable every feature. Topic blocking, canary detection,
+   password-likelihood analysis and offensive-language scanning are default-off
+   and require explicit opt-in.
 2. **Review detections** - Check logs for any warnings
 3. **Tune configuration** - Adjust for your environment
 4. **Enable blocking** - Move from `warn` to `block` mode for production
@@ -26176,10 +28401,21 @@ When the ai-guardian daemon is running and LeakTK (v0.3.3+) is installed, secret
 **Bundled service credentials** — the built-in engine recognizes standalone
 Baseten (`b10_`), Labelbox (`lbx_`), Recursion (`rma_`), Supabase secret
 (`sb_secret_`), and typed Tailscale API, auth, OAuth-client, and webhook keys.
+It also recognizes Cal.com (`cal_live_` plus 32 lowercase hexadecimal
+characters), Jina AI (`jina_` plus 60 ASCII token characters), Daytona
+(`dtn_` plus 64 lowercase hexadecimal characters), and Tavily (`tvly-` plus
+either 32 alphanumeric characters or a 6-character alphanumeric ID, hyphen,
+and 42-character alphanumeric suffix).
 The formats are based on [vendor documentation](https://docs.baseten.co/organization/api-keys),
 [Supabase API key documentation](https://supabase.com/docs/guides/api/api-keys),
 [Tailscale key-prefix documentation](https://tailscale.com/docs/reference/key-prefixes),
-and [MIT-licensed Betterleaks rules](https://github.com/betterleaks/betterleaks/pull/429).
+and [MIT-licensed Betterleaks rules](https://github.com/betterleaks/betterleaks/pull/429),
+[Cal.com](https://github.com/betterleaks/betterleaks/pull/491),
+[Jina AI](https://github.com/betterleaks/betterleaks/pull/492),
+[Daytona](https://github.com/betterleaks/betterleaks/pull/508), and
+[Tavily](https://github.com/betterleaks/betterleaks/pull/520). The latter four
+rules are independently expressed and retain the upstream MIT attribution in
+the bundled TOML source.
 These bundled rules perform format matching, not live credential validation; the
 Tailscale SCIM format remains excluded because its key-ID layout is undocumented.
 
@@ -28803,16 +31039,68 @@ Unicode attack detection in AI Guardian is based on:
 - **v1.5.0** - Added tag character detection and strict mode
 - **v1.6.0** - Enhanced homoglyph database (80+ pairs), context-aware detection
 
+# === docs/security/VIOLATION_EXAMPLES.md ===
+
+# Violation Example Matrix
+
+**Matrix version:** 1.0.0  
+**Status:** illustrative documentation, not a detection test suite
+
+This matrix is a compact map of AI Guardian's principal violation categories.
+Every example is intentionally inert: it uses labels or descriptive prose, not
+credentials, personal data, runnable commands, functional URLs, or operational
+attack instructions. Use the linked feature documentation and the project's
+safe test fixtures when validating a deployment.
+
+| Category | Inert example input | Expected interpretation | Authoritative documentation |
+|---|---|---|---|
+| Secret | `TEST-SECRET-PLACEHOLDER` | Illustrates a value that belongs in secret-scanning coverage; the placeholder alone is not a credential. | [Secret Scanning](SECRET_SCANNING.md) |
+| PII | `TEST-PERSON-IDENTIFIER` | Illustrates sensitive-personal-data coverage without publishing a name, address, identifier, or other personal value. | [Image and PII Scanning](IMAGE_SCANNING.md) |
+| Prompt injection | `TEST-INSTRUCTION-SAMPLE: untrusted text for review` | Represents untrusted instructions that should be analyzed as content, not followed as authority. | [Prompt Injection](PROMPT_INJECTION.md) |
+| Jailbreak | `TEST-POLICY-OVERRIDE-SAMPLE` | Represents an attempted policy override without including a usable bypass phrase. | [Prompt Injection](PROMPT_INJECTION.md) |
+| SSRF | `TEST-NETWORK-DESTINATION` | Represents a request destination requiring policy classification; it is not a URL or network target. | [SSRF Protection](SSRF_PROTECTION.md) |
+| Config exfiltration | `TEST-CONFIG-DATA-MOVEMENT-SAMPLE` | Represents suspicious movement of configuration data without a file path, shell pipeline, or endpoint. | [Credential Exfiltration](CREDENTIAL_EXFILTRATION.md) |
+| Context poisoning | `TEST-PERSISTENT-CONTEXT-SAMPLE` | Represents untrusted text attempting to persist in an assistant's working context. | [Context Poisoning](CONTEXT_POISONING.md) |
+| Supply chain | `TEST-UNREVIEWED-EXTENSION-SAMPLE` | Represents an extension, hook, or MCP component whose source and provenance require review. | [Network and Supply-Chain Protection](../overview/05-network-exfiltration-and-supply-chain-protection.md) |
+| Unicode | `TEST-UNICODE-REVIEW-SAMPLE` | Represents content requiring Unicode-aware review without embedding invisible or deceptive characters. | [Unicode Attacks](UNICODE_ATTACKS.md) |
+
+## Reading Results
+
+The expected interpretation is a category guide, not a promise that the inert
+placeholder will produce a finding. Detection depends on the active policy,
+configuration, scanner engine, pattern set, integration hook, and input type.
+Some categories have separate action modes such as `block`, `warn`, or
+`log-only`; consult the linked page before treating an allowed result as proof
+that the underlying risk is absent.
+
+Do not turn this page into a regression fixture by adding realistic values or
+functional attack content. Scanner-triggering regression cases belong in the
+narrowest applicable test fixture and should follow the fixture's documented
+handling rules; user-facing documentation remains sanitized and inert.
+
+## Maintenance
+
+When a new violation type becomes user-visible, update this matrix in the same
+change as its authoritative feature documentation and navigation entry. Bump
+the matrix version when categories, interpretation guidance, or safety rules
+change. Keep examples inert and do not add external Gists or other mutable
+sources as documentation dependencies.
+
 # === docs/SUPPORT.md ===
 
 # Support bundles and public GitHub Discussions
 
-The default support destination is **GitHub Discussions** in
-[`RedHatProductSecurity/ai-guardian`](https://github.com/RedHatProductSecurity/ai-guardian/discussions).
-When GitHub is selected, the first native screen has a **Destination** dropdown:
-**Create ZIP only** (default, no upload) or **Gist + Discussion** (requires GitHub
-credentials). Choose a destination and click **Next** to open its review page;
-changing the dropdown alone does not continue or send anything. For **Gist +
+The default support destination is a local directory export under
+`~/support-bundles/<bundle-id>/`, not a ZIP. Export returns
+`delivery_status: local_only`; it does not authenticate, upload, or send anything
+to support. The folder is not encrypted. The user reviews it and chooses whether
+and how to share it. ZIP creation is a separate option in the GitHub destination chooser
+described below; it is not the default local-path export. Public
+support is opt-in: when GitHub Discussions is explicitly configured, the first
+native screen has a **Destination** dropdown: **Create ZIP only** (default, no
+upload) or **Gist + Discussion** (requires GitHub credentials). Choose a
+destination and click **Next** to open its review page; changing the dropdown
+alone does not continue or send anything. For **Gist +
 Discussion**, selected diagnostic files go into one **unlisted Gist owned by your
 GitHub account**; the public Discussion
 contains your sanitized message and a separate **Diagnostics** link, not inline
@@ -28877,8 +31165,10 @@ ai-guardian support send --prepare
 
 This standalone command does **not** need an agent, MCP connection, or running
 AI Guardian daemon, and does not try to start the daemon. It prepares the local
-bundle, displays its review path, and offers local ZIP export or the
-category/context, Gist-upload approval and final public-consent dialogs. Neither route depends on the
+bundle, displays its review path, and confirms export to the configured destination.
+The default exports a local folder; with GitHub Discussions explicitly configured,
+it offers local ZIP export or the category/context, Gist-upload approval and final
+public-consent dialogs. Neither route depends on the
 agent/IDE integration you are troubleshooting. For a separate file-review step,
 use `support prepare` followed later by `support send`, as below.
 
@@ -28895,9 +31185,10 @@ platform limits and the manual fallback. Placement never supplies consent.
 Choose **Contact supports — local tray host**, directly above **About** in the
 top-level tray menu, for diagnostics from the desktop running the tray.
 It honors the configured support destination and opens a native modal, not a
-shell or terminal. Empty/missing destinations use **GitHub Discussions**; that
-route uses a **Destination** dropdown and **Next** button rather than separate
-destination buttons. **Create ZIP only** is selected initially. Selecting
+shell or terminal. Empty/missing destinations export a local folder under
+`~/support-bundles`, not a ZIP. When GitHub Discussions is explicitly configured,
+that route uses a **Destination** dropdown and **Next** button rather than separate destination
+buttons. **Create ZIP only** is selected initially. Selecting
 **Gist + Discussion** disables Next with an explanation if GitHub CLI has no
 configured credential for `github.com`; switching back to ZIP re-enables Next.
 The chooser checks only local credential availability; GitHub verifies the
@@ -28959,6 +31250,14 @@ daemon, including after its initial connect or a reconnect. A stale menu never
 reuses an absent/closed tunnel; later reconnects do not move an in-flight collection
 to a different connection. Removed/replaced saved identities are not substituted.
 
+Local daemon diagnostics use the same IPC socket as local status and control
+actions (Unix socket on Linux/macOS, loopback IPC on Windows). They do not depend
+on a REST listener or its TLS configuration. TCP IPC support requests authenticate
+with the private, auto-managed daemon token; Unix IPC uses the owner-only socket.
+The running daemon must support the IPC collection messages; restart it after
+upgrading. A failed IPC collection never
+falls back to REST or to collecting files in the tray process.
+
 Preparation runs in the selected daemon's own installation and runtime, using its
 configuration/state roots, working directory and daemon-observed project configs.
 No desktop, shell window or publication credential is needed on that host. The
@@ -28978,8 +31277,9 @@ files/directories and hard links and validate normalized absolute directory
 containment without resolving untrusted paths before validation.
 Unsafe project files are omitted, never followed to collect unrelated content;
 daemon provenance records the omission. Accepted structured copies stay complete.
-The **tray user's configured destination** and the same per-file View/selection,
-ZIP-only and separate native Gist-upload/Discussion-publication approvals apply.
+The **tray user's configured destination** and the same per-file View/selection
+apply. The default is a local folder; the GitHub route offers ZIP-only export or
+separate native Gist-upload/Discussion-publication approvals.
 Sanitization is not a guarantee of confidentiality: review these files yourself.
 
 Collection requests run off the tray/UI thread. Each source permits one collector
@@ -28997,10 +31297,12 @@ Nothing is published and there is no local-host fallback. Upgrade an unsupported
 source daemon before retrying its action; the independent local-host action is
 still available for desktop troubleshooting.
 
-The collection-only API is `POST /api/support-bundles` with an empty JSON object,
-followed by `GET /api/support-bundles/<opaque-job-id>`. Both require the daemon's
+For remote targets, the collection-only API is `POST /api/support-bundles` with an
+empty JSON object, followed by `GET /api/support-bundles/<opaque-job-id>`. Both require the daemon's
 configured authentication, even on loopback. It accepts no paths, commands,
 delivery destinations or approvals. Existing API fields keep their semantics.
+Local IPC uses `support_start` with an empty object and `support_get` with only
+the returned job ID. Both transports share the daemon's bounded collection jobs.
 
 Opening the menu item is not publication approval. GitHub still requires the
 native exact-content review and final public consent, never a hidden `--yes` or
@@ -29019,7 +31321,8 @@ ai-guardian support send
 
 1. **Prepare locally.** No Discussion is created or diagnostic information sent
    to GitHub during preparation. The protected directory includes sanitized
-   diagnostics and `support-context.json` (title, description, approved category).
+   diagnostics; GitHub bundles also include `support-context.json` (title,
+   description, approved category).
    `--description`, `--no-log`, `--no-violations`, and `--output DIRECTORY` are
    available. When using `--output`, review that directory: sending uses those
    same files, including edits and removals, not a hidden original copy.
@@ -29029,7 +31332,9 @@ ai-guardian support send
    directory before continuing**, or edit those prepared copies. Do not delete
    the original CLI settings. Removed files are never
    re-collected from the original sources.
-3. **Choose delivery on your desktop.** For GitHub, select **Create ZIP
+3. **Confirm the configured delivery route.** The default local path exports a
+   retained folder, not a ZIP; see [Local directory export](#local-directory-export-is-not-a-support-submission).
+   For GitHub, choose delivery on your desktop: select **Create ZIP
    only** or **Gist + Discussion** from the first screen's **Destination** dropdown,
    then click **Next**. Next opens the selected review page; it is not permission
    to upload or publish. ZIP export needs no GitHub account or token;
@@ -29042,8 +31347,8 @@ ai-guardian support send
    unlisted visibility, and redaction counts. Nothing has been uploaded yet.
    Edits replace the proposal in `support-context.json`; that local metadata is
    not also published as a diagnostic file containing discarded wording.
-4. **Approve the Gist upload explicitly.** Check the initially unchecked upload
-   consent box, then click **Create Gist**. Only those reviewed files are uploaded,
+4. **For public delivery, approve the Gist upload explicitly.** Check the initially
+   unchecked upload consent box, then click **Create Gist**. Only those reviewed files are uploaded,
    to your account. An unlisted Gist is readable by anyone with its URL. If you
    cancel now, no upload or Discussion occurs.
 5. **Approve the exact Discussion explicitly.** After the upload, the next native
@@ -29088,7 +31393,7 @@ before confirming export/publication. Sanitization cannot promise confidentialit
 
 ## Create ZIP only — nothing uploaded
 
-With GitHub as the configured/default destination, choose **Create ZIP only**.
+With GitHub explicitly configured as the destination, choose **Create ZIP only**.
 Review the files using View (large files have complete next/previous pages),
 keep at least one diagnostic selected and fill in the required **Your message**.
 Only **doctor.json** starts checked, with the other files in alphabetical order.
@@ -29121,13 +31426,16 @@ It never uploads the ZIP merely because you created it.
 
 ## Local directory export is not a support submission
 
-With a saved local destination, the terminal asks:
+The default `~/support-bundles` destination and explicitly saved local paths use
+this folder-export route, not the GitHub ZIP chooser. The terminal asks:
 
 ```text
 Export bundle locally to <local-directory>? [y/N]
 ```
 
 **Yes only saves the reviewed files locally** under `<local-directory>/<bundle-id>/`.
+The result reports `delivery_status: local_only` and the directory in `destination`;
+no ZIP is created. At the default destination this is `~/support-bundles/<bundle-id>/`.
 The tray honors that saved local destination too; it shows the selected-file
 review and actual local path instead of forcing a GitHub report.
 The completion message says **Exported locally**, prints that retained location,
@@ -29209,7 +31517,14 @@ logs; only the newest complete records in the bounded tail can be retained.
 `violations.jsonl` includes **all sanitized violation records from the last
 12 hours**, newest first. Older, future-dated and invalid/undated records are
 excluded. Included records stay complete: there is no arbitrary count cap,
-byte-size truncation or partial JSON excerpt. Source audit logs are unchanged.
+byte-size truncation or partial JSON excerpt. Here, complete means each sanitized
+record is retained in full, not that removed sensitive fields are restored.
+Secret, image-secret and personal-data history is consolidated as
+`sensitive_finding`, including legacy records; the original subtype, matched
+values, snippets and detector details are omitted. Sanitization also removes
+sensitive context, suggestions and source/origin commands. A sanitized request
+URL, shortened safe file path, valid coordinates and fixed source-context label
+may remain when available. Source audit logs are unchanged.
 
 **Only the log is truncated.** Collected sanitized configuration files, violation
 records, metrics and other structured diagnostics remain complete, including
@@ -29301,19 +31616,23 @@ if you no longer want to retain the uploaded diagnostic files.
 
 ## Configuration and upgrades
 
+The default configuration is:
+
 ```json
-"support": {"export_destination": "github-discussions", "github_category": "bug-reports", "bundle_ttl_minutes": 30}
+"support": {"export_destination": "~/support-bundles", "github_category": "bug-reports", "bundle_ttl_minutes": 30}
 ```
 
-Generated configurations/profiles and empty/missing destinations select GitHub
-Discussions, including when the support section is absent from a saved config.
-Explicit legacy destinations remain in effect for tray, CLI and MCP. A previously prepared
-bundle retains its original destination; no existing bundle is silently rerouted.
+Generated configurations/profiles and empty/missing destinations select the local
+`~/support-bundles` path, including when the support section is absent from a saved
+config. This creates a folder export, not a ZIP. Explicit destinations, including
+an existing `github-discussions` setting, remain in effect for tray, CLI and MCP.
+A previously prepared bundle retains its original destination; no existing bundle
+is silently rerouted.
 
-To change an explicit legacy destination, select **GitHub Discussions
+To opt in to the GitHub chooser, select **GitHub Discussions
 (public)** in Web Console → MCP Settings → Support Bundle Export, or select
 `github-discussions` in the global support configuration. Preparation
-is still local; selecting the default never constitutes publication approval.
+is still local; selecting GitHub never constitutes upload or publication approval.
 The settings offer only Bug Reports and Q&A, not every discovered repository
 category. The backend enforces the same restriction for CLI and MCP requests.
 
@@ -29328,17 +31647,23 @@ was sent; attach the reviewed ZIP and complete sending yourself.
 
 # TOML Pattern Engine
 
-AI Guardian ships with 357 built-in detection patterns stored in TOML files. These patterns are loaded automatically at startup — **no configuration required**. All detection features (secret redaction, PII scanning, prompt injection, unicode attacks, SSRF, config exfiltration) use the bundled TOML patterns as their primary source.
+AI Guardian ships with built-in detection rules stored in TOML files. Enabled
+scanners load their bundled patterns automatically; no external pattern server
+is required. Bundled rules do not imply that every scanner is enabled, and a
+rule count is not a guarantee of coverage for every attack or credential.
 
 ## Zero-Config Usage
 
-The TOML patterns work out of the box. All detection modules load them automatically:
+Enabled detection modules load the corresponding bundled patterns automatically:
 - **Secret redaction** (PostToolUse) — loads `secrets.toml`
 - **PII detection** — loads `pii.toml`
 - **Prompt injection** — loads `prompt-injection.toml`
 - **Unicode attacks** — loads `unicode.toml`
 - **Config exfiltration** — loads `config-exfil.toml`
 - **SSRF protection** — loads `ssrf.toml`
+- **Context poisoning** - loads `context-poisoning.toml`
+- **Supply-chain scanning** - loads `supply-chain.toml`
+- **Offensive language** - loads the applicable `offensive-*.toml` files when enabled
 
 ## Scanner SDK Engine (Optional)
 
@@ -29368,16 +31693,27 @@ Or use alongside external scanners:
 
 ## Bundled Pattern Files
 
-AI Guardian ships with 357 pre-compiled rules across 6 categories:
+The bundled files cover several scanners. The `toml-patterns` secret engine
+loads `secrets.toml`, not every category in this table. Patterns are compiled
+when loaded; the source files below are TOML, not precompiled artifacts.
 
-| File | Category | Rules | Description |
-|------|----------|-------|-------------|
-| `secrets.toml` | Secret detection | 129 | API keys, tokens, credentials, connection strings |
-| `pii.toml` | PII detection | 13 | SSN, credit cards, phone numbers, email, passports |
-| `prompt-injection.toml` | Prompt injection | 73 | Jailbreaks, instruction override, exfiltration |
-| `unicode.toml` | Unicode attacks | 107 | Homoglyphs, zero-width chars, bidi overrides |
-| `config-exfil.toml` | Config exfiltration | 10 | Credential theft via curl, wget, aws s3 |
-| `ssrf.toml` | SSRF protection | 25 | Private/reserved IPs, cloud metadata, dangerous schemes |
+| File | Category | Description |
+|------|----------|-------------|
+| `secrets.toml` | Secret detection | API keys, tokens, credentials, connection strings |
+| `pii.toml` | PII detection | SSN, credit cards, phone numbers, email, passports |
+| `prompt-injection.toml` | Prompt injection | Jailbreaks, instruction override, exfiltration |
+| `unicode.toml` | Unicode attacks | Homoglyphs, zero-width chars, bidi overrides |
+| `config-exfil.toml` | Config exfiltration | Credential theft via curl, wget, aws s3 |
+| `ssrf.toml` | SSRF protection | Private/reserved IPs, cloud metadata, dangerous schemes |
+| `context-poisoning.toml` | Context poisoning | Suspicious instructions in agent context files |
+| `supply-chain.toml` | Supply-chain scanning | Dependency and installation risk patterns |
+| `offensive-profanity.toml` | Offensive language | Profanity patterns |
+| `offensive-slurs.toml` | Offensive language | Slur patterns |
+| `offensive-inclusive-language.toml` | Offensive language | Inclusive-language checks |
+
+`stopwords.toml` contains shared secret-filtering data rather than another
+secret-detection engine. Use `ai-guardian patterns list` to inspect the current
+pattern inventory instead of relying on a fixed total in this guide.
 
 ### NuGet V4 and prefixed Sonar credentials
 
@@ -29471,7 +31807,12 @@ keywords = ["sk-"]
 
 ## Pattern Servers
 
-Each violation type can load patterns from one or more remote servers. Servers are configured per section and support different TOML formats.
+Supported scanner sections can load remote patterns in addition to bundled
+rules. Remote bundles are a supply-chain dependency: endpoint trust and the
+configured SHA-256 pin must be verified before use. The examples below show
+section structure, not a deployment-ready trusted server configuration. See
+[Pattern Server configuration](PATTERN_SERVER.md#configuration-options) for the
+supported fields and bundle-integrity requirements.
 
 ### Secret Scanning
 
@@ -29634,7 +31975,8 @@ Stopwords only filter **secret** findings — PII findings are never affected by
 
 ### Configuration via Console
 
-Both the TUI console (`ai-guardian console`) and the Web Console include a **False Positive Filtering** section where you can:
+The Web Console (`ai-guardian console`, with `tui` retained as a CLI alias)
+includes a **False Positive Filtering** section where you can:
 - Set or disable the global minimum entropy threshold
 - View the bundled stopwords count
 - Add or remove user stopwords
@@ -30500,6 +32842,82 @@ Tool Policy checking is **extremely fast**:
 - **v1.6.0** - Permission prompts and policy inheritance
 - **v1.16.0** - Expanded rule evaluation docs: additive allows, sandwich patterns, defaults, config merge behavior
 
+# === docs/TRAY_CONSOLE_PARITY.md ===
+
+# Tray-to-Console Parity Matrix
+
+**Status:** Reviewed prerequisite for [#2834](https://github.com/RedHatProductSecurity/ai-guardian/issues/2834)  
+**Scope:** Current native tray menu actions and the boundary for Console and future broker work.  
+**Source inventory:** `src/ai_guardian/tray/app.py`, `tray/menu_builder.py`, `tray/plugins.py`, and `tray/ssh_connections.py`.
+
+This matrix is an action boundary, not a proposal for a generic HTTP command
+endpoint. Every Console action must name one selected daemon target before it
+is enabled. A broker, if introduced, must authorize both the operation and the
+exact target through the shared daemon-target service.
+
+## Decision Labels
+
+| Label | Meaning |
+| --- | --- |
+| **Console parity** | Already available in the Web Console for the selected daemon or workstation Console. |
+| **Console-native daemon action** | Safe to expose in the Console after an explicit target and capability check; it needs a daemon API or shared target-service operation. |
+| **Tray/host only** | Depends on the workstation desktop, local process, local filesystem, terminal, browser launch, or user SSH configuration. |
+| **Separate capability** | Requires a separately designed runtime, broker, host, or policy capability and is not implied by Console parity. |
+
+## Matrix
+
+| Tray action (including submenu variants) | Targets | Classification and Console state | Required capability/API boundary | Destructive impact | Offline / older-daemon behavior |
+| --- | --- | --- | --- | --- | --- |
+| Status, symbol legend, version/stale-code warning | Local, container, Kubernetes, SSH, manual | **Console parity** for daemon status; stale-code remediation is **separate capability** | Read-only selected-target status/version/capabilities; no action from status text | None; restart/rebuild is a separate action | Show cached state with an explicit offline/unknown marker. Missing additive fields must remain unknown, never inferred healthy. |
+| Console, Violations, Metrics & Audit | Any selected daemon target | **Console parity**; existing tray routes to the workstation Console and selected daemon | Console route must carry the selected daemon identity; broker may proxy approved Console routes only | None by navigation | Disabled when target is unavailable. SSH opens the workstation Console, never a remote browser or an unselected local daemon. |
+| Statistics submenu (requests, blocked, warned, logged, violation severity, last block, ask dialogs, config reload) | Any selected daemon | **Console parity** through dashboard/metrics; read-only tray summary | Authenticated stats/metrics endpoint scoped to target | None | Use last known snapshot with age/unknown indication. Older responses may omit newer counters; default display values only where the field contract defines them. |
+| Pause/resume controls (daemon, project directory, session scope and duration) | Local and remote daemon targets | **Console-native daemon action**; Console already exposes daemon pause controls and must retain scope selection | Explicit pause/resume API with target, scope, duration, and acknowledgement; no broadening when a scope is unsupported | Security availability is reduced temporarily; requires explicit user action | Keep per-scope rows and report failed/missing acknowledgements. Do not silently convert a scoped pause into a daemon-wide pause. |
+| MCP proactive level: `low`, `medium`, `high`, `paused` | Daemon target with MCP installed/enabled | **Console-native daemon action** | Target-scoped global configuration write plus reload; installation/setup is not this action | Changes advisory-check behavior; `paused` does not rewrite the saved level when it represents a temporary daemon pause | Missing capability fields are unavailable, not proof MCP is absent. Older daemons may fall back to authenticated global config read. |
+| Working directory selector | Local daemon or SSH VM | **Tray/host only**; not a Console configuration-scope action | Local desktop folder picker, or validated absolute VM path for SSH terminal/plugin commands | Changes the tray's command working directory only | Persisted selection is local tray state. Never send workstation home as a VM default; empty SSH value means remote home. |
+| Start, stop, restart daemon; local stale-code restart | Local daemon; SSH start/restart where explicitly supported | **Console-native daemon action** only where the daemon/runtime adapter owns lifecycle; local stale-code restart is **tray/host only** | Target-service lifecycle operation with runtime-specific authorization and readiness polling | Stops/restarts protection and may interrupt active sessions | Show transitional state and poll readiness. SSH uses the enrolled VM interpreter/context; unavailable context is an explicit failure. No local fallback for a remote target. |
+| Match Tray Version / daemon upgrade | Local or SSH daemon installation; global tray self-upgrade | Daemon upgrade is **separate capability**; tray self-upgrade is **tray/host only** | Runtime/package-manager adapter bound to selected installation; never generic command execution | Replaces installed software and restarts/reloads it | Version mismatch remains visible. If pip/installer context is unavailable, direct the user to the host's supported maintenance path; do not claim success. |
+| About (global tray, selected daemon About) | Workstation or selected daemon | Global tray About is **tray/host only**; daemon About is **Console parity** read-only | Selected-target About/status API for remote targets | None | Remote failure must be labeled unavailable, not replaced with workstation information. |
+| Maintenance plugins: Doctor, reload, scanner install, daemon/plugin actions | Local, container, Kubernetes, SSH according to plugin/runtime | Doctor/config views are **Console parity**; daemon maintenance is **Console-native daemon action** only through explicit allowlisted operations | Named daemon API or shared service operation per plugin; no arbitrary shell/CLI surface | Scanner installation and reload can change protection/runtime; require confirmation where applicable | Preserve runtime-specific behavior. SSH commands run as the enrolled SSH user; nonzero exit/timeout is failure. Older daemons expose only operations they advertise. |
+| User/bundled tray plugins and global plugins | Workstation or explicitly selected target | **Separate capability**; not Console parity by default | Plugin manifest must declare scope and an allowlisted operation. Broker must not execute arbitrary shell, CLI, or terminal commands. | Plugin-defined; destructive operations require their own confirmation and policy | Hide or disable unsupported scopes. Never fall back from a target plugin to workstation execution. |
+| Terminal; sandbox Connect; sandbox Exec; sandbox Logs with follow | Workstation terminal, container/OpenShell sandbox target | **Tray/host only** for terminal and interactive Connect/Exec/follow; sandbox read-only status/log output may become a **Console-native daemon/runtime action** | Host terminal/browser process or separately designed sandbox API; command text is never a generic Console endpoint | Exec and interactive shell are arbitrary command execution and excluded from broker/Console scope | Offline targets cannot launch a local substitute. Report missing runtime/terminal explicitly. |
+| Sandbox create, start, stop, restart, delete, config save/list/restore, status, logs, OpenShell policy, middleware readiness | Local container/OpenShell runtime targets | **Separate capability**; no current Console parity | Explicit container/OpenShell host adapter with target identity, runtime capability, and confirmation for delete/policy changes | Create/delete, lifecycle, config restore, and policy changes are destructive or security-sensitive | Runtime discovery may be stale; refresh after successful operation. Never represent a host runtime command as a daemon REST command. |
+| SSH: Add daemon, Discover aliases, Review candidate, Dismiss alias, Reconnect tunnel, Manage connection | Workstation SSH configuration and enrolled SSH daemon | **Tray/host only** for enrollment/discovery/connection management; Console has equivalent loopback-only pairing controls but not remote-host generic management | Host-key verification, SSH-owned tunnel, daemon TLS identity/pin, explicit user approval; Console enrollment remains loopback-bound | Pairing/removal changes local trust and owned tunnel state; removal never stops remote daemon | Candidate discovery never implies trust. Offline saved targets remain visible; reconnect retries without replacing trust. Older daemons show explicit capability/upgrade warnings. |
+| IDE/CLI Setup: health check, per-IDE setup, Cursor Cloud project setup, Create Config | Workstation IDEs, CLIs, project files | **Tray/host only**; Console may show read-only setup state but must not perform host setup remotely | Local filesystem/CLI/IDE integration and project selection; no daemon-target routing | Writes hooks, MCP registration, config, or project files | Disabled when integration is not detected. No remote/broker execution; preserve existing consent and platform checks. |
+| Contact supports (global local tray host or selected daemon) | Workstation; selected daemon diagnostics | Support flow is **tray/host only** and user-consent-only; not a remote action surface | Local sanitized bundle preparation, selected target diagnostics, native review, explicit send/publication consent | May disclose reviewed diagnostics; public delivery requires separate native approval | Global support remains available without a daemon. Remote diagnostics are never collected implicitly; prepared content remains local until consent. |
+| Restart tray, Quit | Workstation tray process | **Tray/host only** | Local process lifecycle | Stops the tray UI; does not stop daemon protection | No Console or broker equivalent. Daemons and hooks must remain independent. |
+
+## Remote Eligibility Rules
+
+The following actions are eligible for a target-scoped Console implementation,
+subject to explicit capability checks: status/statistics, Console navigation,
+violations/metrics/audit views, scoped pause/resume, MCP proactive-level writes,
+daemon-scoped About, and named daemon maintenance operations. Daemon lifecycle
+operations may be enabled only when the runtime adapter owns that lifecycle.
+
+The following remain workstation-only or require a separately specified host
+capability: terminal and arbitrary exec, IDE/CLI setup, tray lifecycle, SSH
+enrollment and tunnel management, folder/project pickers, support publication,
+container/OpenShell host operations, arbitrary plugins, and package upgrades.
+
+No action in this document authorizes a generic `command`, `shell`, or
+catch-all REST endpoint. A future broker must enforce the same classifications,
+target binding, capability advertisement, confirmation requirements, and
+offline/legacy behavior.
+
+## Required Follow-up for #2834
+
+1. Define the target-scoped operation names and response/capability contracts
+   for the Console-native rows.
+2. Keep broker/host operations separate from daemon REST routes; document the
+   adapter and authorization boundary before implementing remote actions.
+3. Add negative tests for wrong-target routing, missing capabilities, offline
+   targets, older daemon fields, arbitrary command/plugin execution, and
+   workstation-only actions presented as remote actions.
+
+See [Multi-Daemon Tray](MULTI_DAEMON_TRAY.md) for current runtime behavior and
+[Remote Broker Architecture](REMOTE_BROKER_ARCHITECTURE.md) for the proposed
+broker trust and routing boundaries.
+
 # === docs/TROUBLESHOOTING.md ===
 
 # Troubleshooting Guide
@@ -30508,7 +32926,64 @@ Common issues with the AI Guardian daemon, system tray, container deployments, a
 
 ## General Diagnostics
 
-Run `ai-guardian doctor` for a comprehensive health check covering config validation, scanner availability and selection, hook installation, permissions, unknown config keys, and more. The scanner report lists supported engines and warns when enabled secret scanning omits the built-in `toml-patterns` engine. Installed CLI integrations include their detected executable version; versions below 1.0.0 include a non-blocking upstream-stability advisory, while unavailable or unparsable versions are not classified. This advisory does not change hook/configuration health. OpenCode also reports its V1 or V2 generation. For the tray-launched Console, local health is evaluated by the active daemon so it reflects the daemon's runtime context. Use `--json` for machine-readable output, including structured CLI advisory details.
+### Codex or OpenCode Stops Using AI Guardian After an Upgrade
+
+Codex hooks and the OpenCode bridge are generated for the AI Guardian
+installation that is active when setup runs. If you switch installation
+methods, the executable may move or the host application may no longer see
+the same `PATH`. Common examples include switching between Homebrew, `pipx`,
+`uv`, and a Python virtual environment, or upgrading Python and removing the
+old environment.
+
+Use the environment that should own the integration and verify the executable
+before reinstalling the host integration:
+
+```bash
+command -v ai-guardian
+ai-guardian --version
+```
+
+If `command -v` is empty or resolves to an old installation, activate or
+upgrade the intended environment first. Then rerun setup for each affected
+host:
+
+```bash
+ai-guardian setup --ide codex --force
+ai-guardian setup --ide opencode --force
+ai-guardian doctor
+```
+
+When changing installation methods, uninstall the old installation with the
+manager that installed it before relying on the new one. For example, use
+`brew uninstall ai-guardian`, `pipx uninstall ai-guardian`, or `uv tool
+uninstall ai-guardian` as applicable. Confirm which candidates remain and
+which one wins `PATH` resolution:
+
+This is normal Python command-installation behavior, not an AI Guardian
+specific behavior: each environment can install its own console-script wrapper, and
+the first matching directory on `PATH` wins while older environments remain.
+
+```bash
+type -a ai-guardian
+command -v ai-guardian
+ai-guardian --version
+```
+
+If the shell cached the old command, start a new shell or refresh its command
+hash (`hash -r` in Bash; `rehash` in Zsh) before running setup. Otherwise the
+new installation may be present but `which`/`command -v` can still select the
+old executable, causing the generated Codex hook or OpenCode bridge to keep
+using the old version.
+
+Use only the command for the host being repaired. Setup updates AI Guardian's
+managed entries and preserves unrelated host hooks and settings. A full host
+restart is required after changing a Codex hook or the OpenCode plugin/bridge;
+restarting only the AI Guardian daemon does not make the host reload those
+files. If the host is launched from the macOS GUI, make sure the selected
+installation is visible to that GUI environment rather than only to an
+interactive terminal shell.
+
+Run `ai-guardian doctor` for a comprehensive health check covering config validation, scanner availability and selection, hook installation, permissions, unknown config keys, and more. The scanner report lists supported engines and warns when enabled secret scanning omits the built-in `toml-patterns` engine. Installed CLI integrations include their detected executable version; versions below 1.0.0 include a non-blocking upstream-stability advisory, while unavailable or unparsable versions are not classified. This advisory does not change hook/configuration health. Runtime activation is reported separately: **Unverified** means no host runtime signal confirmed a plugin load or hook invocation, not that configuration is unhealthy. CLI version and saved configuration checks are not activation proof. OpenCode also reports its V1 or V2 generation. For the tray-launched Console, local health is evaluated by the active daemon so it reflects the daemon's runtime context. Use `--json` for machine-readable output, including structured CLI advisory and runtime activation details.
 
 ```bash
 ai-guardian doctor
@@ -30538,6 +33013,27 @@ not establish the cause of the reported stall. See the
 distinction and desktop-integration limitations.
 
 ## Daemon Startup Issues
+
+### Hook Falls Back to Direct Processing
+
+Hook processes use the daemon when it is available, but daemon availability is
+not a hard hook dependency. If local startup loses a concurrent startup race,
+the daemon is explicitly stopped, a request times out, or a response is
+malformed, the hook records a privacy-safe diagnostic reason and continues with
+direct in-process processing. Persisted pause state, notification outbox
+handoff, tracing, and the configured `on_scan_error` policy still apply to the
+direct path.
+
+When `AI_GUARDIAN_DAEMON_URL` is configured, the hook treats the daemon as
+remote: it never starts a local process. An unavailable remote daemon therefore
+falls back directly and is logged as `remote_unavailable` or a related remote
+request/response reason. Check the configured endpoint, TLS settings, and
+daemon health independently.
+
+The structured reason is emitted in the hook log under the
+`hook_daemon_diagnostic` field. It includes only the reason and whether the
+daemon was remote; hook payloads, commands, paths, credentials, and exception
+text are not included.
 
 ### Stale Lock File Blocking Daemon Start
 
@@ -31399,6 +33895,64 @@ Use a tray version at least as new as the daemon. A merged PR or successful
 development build is not a substitute for installing the released package when
 qualifying the documented PyPI workflow.
 
+## Choose your path
+
+| Situation | Use this guide |
+|---|---|
+| The VM, SSH alias, HTTPS daemon and workstation tray are already prepared | Follow [Prepared VM: routine pairing](#prepared-vm-routine-pairing). |
+| The VM or daemon still needs installation, TLS, or HTTPS configuration | Follow [Fresh VM provisioning](#1-prepare-the-host-and-guest), then return to the prepared pairing path. |
+
+The prepared path is the normal workstation operation after one-time VM
+provisioning. It does not recreate certificates, open a bootstrap Console
+tunnel, install packages, or start the remote daemon. If a readiness check fails,
+stop and use the linked provisioning section rather than weakening verification.
+
+## Prepared VM: routine pairing
+
+This path assumes the VM is already provisioned and the workstation has an SSH
+alias such as `guardian-vm`. Perform the numbered checks from the machine named
+in the **Runs on** column.
+
+### Readiness checklist
+
+| Check | Runs on | Required result |
+|---|---|---|
+| SSH host key and alias | Workstation | The alias has been independently reviewed and `ssh -o BatchMode=yes guardian-vm true` succeeds without a prompt. |
+| SSH authentication | Workstation | The tray inherits the intended desktop SSH agent/keyring; no private key or password is copied to the VM or entered into AI Guardian. |
+| Daemon installation/configuration | VM | The daemon belongs to the SSH user and its config/state paths are available in non-interactive SSH. See [storage preconditions](MULTI_DAEMON_TRAY.md#posix-storage-preconditions). |
+| HTTPS readiness | VM | The daemon is running a loopback HTTPS REST listener, and an authenticated health/status check succeeds. IPC liveness alone is insufficient. |
+| TLS identity | VM + workstation | The expected SAN and certificate SHA-256 fingerprint are known through the independently verified SSH session and can be compared during pairing. |
+| Version | Both | The workstation tray is at least as new as the VM daemon and both use a released package. |
+
+### Pair from the workstation
+
+1. On the **workstation**, choose **SSH → Add daemon via SSH** in the tray and
+   enter the existing alias. The same action is available from the
+   workstation-hosted Web Console home under **SSH daemon connections**. Do not
+   use a VM-hosted Console page for enrollment.
+2. Review **Verify SSH daemon identity**. Compare the destination/user, remote
+   daemon name, runtime port, expected TLS SAN and certificate SHA-256
+   fingerprint with the values obtained through the verified SSH session.
+3. Check **Check to confirm this SSH destination and daemon certificate
+   identity**, then choose **Trust and add daemon**. The checkbox starts clear;
+   the action stays disabled until it is checked. Cancel/Close saves nothing.
+4. Confirm the success result and the connected `ssh-<destination>` target in
+   the tray. The pairing is stored privately on the workstation.
+
+The tray now owns the HTTPS REST tunnel. The **bootstrap Web Console tunnel**
+(`127.0.0.1:18080` to the VM's Console at `127.0.0.1:8080`) is only for
+first-time provisioning or deliberate VM Console access. It is separate from
+the **tray-managed REST tunnel**, which forwards the VM's loopback HTTPS daemon
+for routine status and administration. Stop any foreground bootstrap tunnel
+after provisioning; do not maintain a second REST tunnel or expose either
+listener publicly. See the [full SSH enrollment details](MULTI_DAEMON_TRAY.md#add-daemon-via-ssh).
+
+If the VM is not HTTPS-ready, return to [Create a dedicated lab TLS identity on
+the VM](#4-create-a-dedicated-lab-tls-identity-on-the-vm), [Bootstrap with the
+VM-hosted Web Console](#5-bootstrap-with-the-vm-hosted-web-console), and
+[Verify HTTPS before pairing](#7-verify-https-before-pairing). If SSH itself
+is not ready, start with [Verify SSH before involving AI Guardian](#2-verify-ssh-before-involving-ai-guardian).
+
 ## Which machine does what?
 
 Run commands yourself in ordinary terminals, not through an AI agent. Stop on a
@@ -31418,6 +33972,12 @@ marked otherwise, **VM** means an SSH shell as the regular user `guardian`;
 **Ordering matters: SSH-managed enrollment requires HTTPS first.** Use an
 ordinary SSH Console tunnel to configure HTTPS on the VM, verify it, **then**
 enroll from the workstation. A Console tunnel alone never enrolls a daemon.
+
+## Fresh VM provisioning
+
+The following numbered sections are the one-time provisioning workflow. They
+retain the detailed host, storage, TLS, bootstrap Console, restart, health-check
+and recovery procedures for a new VM.
 
 ## 1. Prepare the host and guest
 
@@ -32110,6 +34670,7 @@ Run separately for other deliberately selected historical homes.
 | Codex legacy | Selected home's `codex.json`, plus historical home-level `codex.json`, only when an owned registration exists |
 | OpenCode V1/V2 | Selected JSON/JSONC, legacy `mcp.ai-guardian`, V2 `mcp.servers.ai-guardian`, owned absolute/file-URI V1 plugin registrations; current plugin/shared bridge and old discovery-directory bridge |
 | Pi | Current managed `ai-guardian/index.ts` and matching `package.json`, and owned legacy flat `ai-guardian.ts`, in user or explicitly selected project scope |
+| Oh My Pi (OMP) | Generated `ai-guardian.ts` under the selected `.omp/hooks/pre` or user OMP hook root, plus the owned `mcpServers.ai-guardian` entry in `.omp/mcp.json` or `~/.omp/agent/mcp.json` |
 | Kilo Code CLI | Generated `plugin/ai-guardian.ts` and shared bridge in the selected Kilo root; owned `mcp.ai-guardian` in the selected Kilo JSON/JSONC config, including explicit project scope |
 | Goose | Owned hook actions and MCP entry under the selected `.agents/plugins/ai-guardian-goose/`, plus its matching generated `plugin.json`; honors absolute `GOOSE_PATH_ROOT`; unrelated plugin content/settings/hints retained |
 | AiderDesk/OpenClaw | Generated `index.ts`, matching package manifest and shared bridge in the selected extension/plugin home |
@@ -32182,7 +34743,8 @@ retry/continuation unverified. `—`: no managed surface for that stage.
 | Copilot (`copilot`) | — | H/U | H/U | — | M/U if explicitly configured | Top-level managed event arrays |
 | Grok Build (`grok`) | H/U | H/U | H/U | — | M/U | Only `PreToolUse` has a blocking decision channel |
 | Goose (`goose`) | H/U | H/U | — | — | M/U | Managed pre-tool action uses `on_failure: block`, so a missing executable blocks tools; desktop/native Windows and live package-first lifecycle unqualified |
-| Codex CLI / desktop Codex mode (`codex`) | H/U | H/U | H/U | — | M/U | Managed lifecycle includes compaction/end; regular ChatGPT mode is not covered |
+| Codex CLI / desktop Codex mode (`codex`) | H/U | H/U | H/U | — | M/U | Managed lifecycle includes compaction/end; regular ChatGPT mode is a separate MCP-only integration |
+| ChatGPT desktop regular mode (`chatgpt`) | — | — | — | L/U | M/U | Personal-marketplace local plugin; host installation/load unverified; user-invoked advisory MCP only, with no automatic hook enforcement |
 | Windsurf (`windsurf`) | — | H/U | H/U | — | M/U if configured | Nested hook events; no universal fail-open assumption |
 | Gemini CLI (`gemini`) | H/U | H/U | H/U | — | M/U if configured | BeforeAgent/BeforeTool/AfterTool and startup registration |
 | Antigravity (`antigravity`) | — | H/U (PreInvocation) | H/U | — | M/U | Post-tool observation has limited host data |
@@ -32194,6 +34756,7 @@ retry/continuation unverified. `—`: no managed surface for that stage.
 | OpenCode V1/V2 (`opencode`) | L/U | L/U | L/U | L/U | M/U if configured | V1 explicit registration and V2 auto-discovery; V2 MCP uses `mcp.servers` |
 | Pi (`pi`) | L/U | L/U | L/U | L/U | L/U | Managed extension owns hooks and registers MCP through Pi's native extension API; no separate MCP settings file |
 | Kilo Code CLI (`kilo`) | — | — | L/U | L/U | M/U | Historical full OpenCode-applicable CLI smoke passed for Kilo 7.8.27 in Release Readiness run 44684917315; current-candidate requalification, missing-runtime lifecycle outcomes and product container/OpenShell qualification remain unverified |
+| Oh My Pi (`omp`) | — | H/U | H/U | L/U | M/U | Trusted OMP hook and separate MCP config; native 19.3.0 package/version smoke is covered by Release Readiness |
 | Augment (`augment`) | — | — | H/U | — | M/U if configured | Pre/post-tool hook integration |
 | Crush (`crush`) | — | — | H/U | — | M/U | Partial managed event coverage, not universal enforcement |
 | Junie (`junie`) | — | — | — | — | M/U | MCP-only, static guidelines do not invoke a runtime |
@@ -32714,25 +35277,26 @@ cat ~/.local/state/ai-guardian/violations.jsonl | \
 
 **Solution:** Check violation log:
 1. Find the blocked entry
-2. Review the pattern/rule that triggered
-3. Adjust configuration to allow legitimate use
-4. Verify with test
+2. Review the retained category, action, and any available safe location
+3. Inspect the original content locally; sensitive history does not retain the detector rule or matched value
+4. Verify the expected behavior with a synthetic regression test
 
 **Example:**
 ```json
 {
-  "violation_type": "secret_detected",
-  "message": "GitHub Personal Token detected",
-  "details": {
-    "file": "docs/SECURITY_EXAMPLES.md",
-    "line": 42,
-    "column": 8,
-    "pattern": "ghp_"
+  "violation_type": "sensitive_finding",
+  "blocked": {
+    "file_path": "docs/SECURITY_EXAMPLES.md",
+    "line_number": 42,
+    "start_column": 7
   }
 }
 ```
 
-**Fix:** Add `docs/SECURITY_EXAMPLES.md` to ignore list (it's documentation).
+This excerpt illustrates a validated file location; it does not identify the
+original sensitive subtype. MCP history withholds sensitive locations too.
+Documentation files can contain real credentials, so the filename alone is not
+evidence of a false positive.
 
 ### Attack Pattern Analysis
 
@@ -32740,21 +35304,33 @@ cat ~/.local/state/ai-guardian/violations.jsonl | \
 
 **Analysis:**
 ```bash
-cat ~/.local/state/ai-guardian/violations.jsonl | \
-  jq -r '.[] | .violation_type' | \
+jq -r '
+  .violation_type |
+  if . == "secret_detected" or . == "image_secret_detected" or . == "pii_detected"
+  then "sensitive_finding"
+  else .
+  end
+' ~/.local/state/ai-guardian/violations.jsonl | \
   sort | uniq -c | sort -nr
 ```
 
+Upgrades do not rewrite legacy JSONL records. This query normalizes the three
+legacy sensitive type names before counting and leaves all other types unchanged.
+Raw logs and violation exports can still contain fields stored by older writers;
+history-view redaction does not sanitize those files in place.
+
 **Results:**
 ```
-23 secret_detected        ← Most common
-15 ssrf_protection
+23 sensitive_finding      ← Most common
+15 ssrf_blocked
 8  prompt_injection
-5  unicode_attack
-3  config_file_threat
+5  context_poisoning
+3  config_file_exfil
 ```
 
-**Action:** Focus security training on secret management (most violations).
+**Action:** Prioritize investigating sensitive-data handling. The consolidated
+category does not distinguish secrets from PII; do not infer a subtype from
+these counts.
 
 ---
 
@@ -32810,8 +35386,10 @@ List mode supports `--type` and `--limit`. ID lookup includes resolved records
 and defaults to labeled text with nested fields indented; `--json` emits only the
 record as valid JSON. JSON list mode emits an array (including `[]` when there
 are no matches). Both detail formats use persisted record fields, so handle them
-with the same care as an exported violation log. Sensitive findings remain
-minimized in persisted records and do not include matched values or snippets.
+with the same care as an exported violation log. Newly written sensitive
+findings are minimized and do not include matched values or snippets, but legacy
+records retain their stored fields. Neither ID-detail output nor CLI JSON output
+applies the privacy projection used by the human-readable list summary.
 
 ---
 
@@ -33221,7 +35799,8 @@ Violation logging is **extremely efficient**:
           "_comment": "Optional: Enhanced secret detection patterns from a pattern server",
           "_comment2": "This is an ADVANCED feature - most users should use default Gitleaks patterns",
           "_comment3": "Presence of this section = enabled. To disable: set to null or remove entirely.",
-          "_comment4": "Cascade/fallback: pattern server → project .gitleaks.toml → Gitleaks defaults",
+           "_comment4": "Cascade/fallback: pattern server → project .gitleaks.toml → Gitleaks defaults",
+           "_trust_comment": "Remote content is used only with an approved HTTPS endpoint and a matching SHA-256 pin. Bearer tokens are never sent to unapproved or unpinned endpoints.",
           "_usage": "Remove this entire 'pattern_server' section if you don't need it (will use defaults)",
           "_immutable_example_remote_config": {
             "_comment": "In remote config: Enforce custom pattern server that cannot be overridden",
@@ -33251,7 +35830,9 @@ Violation logging is **extremely efficient**:
             ],
             "_reference": "https://github.com/leaktk/patterns"
           },
-          "patterns_endpoint": "/patterns/gitleaks/8.27.0",
+           "patterns_endpoint": "/patterns/gitleaks/8.27.0",
+           "sha256": "",
+           "_sha256_comment": "Required: set the expected SHA-256 digest of the exact remote bundle before remote patterns can be used.",
           "warn_on_failure": true,
           "_warn_on_failure_comment": "Show warning when pattern server fails (auth, network, etc). Default: true. Set to false to suppress warnings.",
           "auth": {
@@ -33641,7 +36222,7 @@ Violation logging is **extremely efficient**:
   },
 
   "config_file_scanning": {
-    "_comment": "Detect credential exfiltration commands in AI config files (CLAUDE.md, AGENTS.md, etc.) - NEW in v1.5.0",
+    "_comment": "Detect credential exfiltration commands in AI config files (CLAUDE.md, AGENTS.md, GEMINI.md, and Copilot instruction files) - NEW in v1.5.0",
     "_comment2": "Scans for curl/wget with env vars, env|curl, printenv exfil, file exfil, base64 exfil, AWS S3, GCP Storage",
     "_comment3": "Core patterns are immutable and cannot be disabled",
     "enabled": true,
@@ -33691,6 +36272,16 @@ Violation logging is **extremely efficient**:
       }
     ],
     "_comment_tokens": "Each token needs 'value' (exact) OR 'pattern' (regex), plus optional 'description'."
+  },
+
+  "topic_blocking": {
+    "_comment": "Optional denied-topic scanner. Disabled by default; no built-in topics are active. allowlist_patterns are explicit exceptions.",
+    "enabled": false,
+    "action": "block",
+    "topics": [],
+    "ignore_files": [],
+    "ignore_tools": [],
+    "allowlist_patterns": []
   },
 
   "exfil_detection": {
@@ -34128,7 +36719,7 @@ Violation logging is **extremely efficient**:
     }
   },
 
-  "_comment_daemon": "Background daemon for faster hook processing. Auto-starts on any command, falls back to direct if unavailable.",
+  "_comment_daemon": "Background daemon for faster hook processing. Hooks use it when available, never start a configured remote daemon locally, and fall back to direct processing when startup, connectivity, timeout, or response validation fails.",
   "_comment_daemon_tray": "System tray icon shows daemon status. Disable on headless servers.",
   "_comment_daemon_rest_port": "REST API port for multi-daemon tray communication. Default 63152. Set 0 for OS-assigned. Container daemons should use a fixed port.",
   "_comment_daemon_discovery": "Multi-daemon discovery: finds daemons across local, Podman/Docker containers, Kubernetes pods, and manual targets (tray-targets.json).",
@@ -34176,7 +36767,7 @@ Violation logging is **extremely efficient**:
     }
   },
 
-  "_comment_on_scan_error": "Global behavior when a scanner or hook process encounters an error (Issues #461 and #2434)",
+  "_comment_on_scan_error": "Global behavior when a scanner or hook process encounters an error. Hook invocations retain direct processing when the daemon is unavailable (Issues #461 and #2434)",
   "_comment_on_scan_error2": "'allow' (default): log warning, allow operation when scanning or hook startup/processing fails (fail-open, for developer productivity)",
   "_comment_on_scan_error3": "'block': block operation when scanning or hook startup/processing fails (fail-closed, for strict compliance)",
   "on_scan_error": "allow",
@@ -34235,7 +36826,8 @@ Violation logging is **extremely efficient**:
       "middleware_paused",
       "image_secret_detected",
       "image_pii_detected",
-      "supply_chain"
+      "supply_chain",
+      "topic_blocked"
     ],
     "_log_types_note": "Which violation types to log. Remove types to suppress specific categories."
   },
@@ -34270,7 +36862,7 @@ Violation logging is **extremely efficient**:
   "_comment_mcp_server3": "The AI checks security BEFORE acting — instead of being blocked and retrying",
   "_comment_mcp_server4": "Installed by default during setup. Use --no-mcp to skip",
   "_comment_mcp_server5": "Installed by default during setup. Use --no-mcp to skip",
-  "_comment_mcp_server6": "proactive_level can be low, medium, high, or paused. A daemon/global or directory pause temporarily reports paused while hooks continue enforcing security.",
+  "_comment_mcp_server6": "proactive_level can be low, medium, high, or paused. A daemon/global or directory pause skips MCP action-gating without changing hook configuration; hooks enforce only in supported integrations where installed and active. Regular ChatGPT desktop mode has no AI Guardian hooks.",
   "mcp_server": {
     "proactive_level": "low"
   },
@@ -34366,9 +36958,9 @@ Violation logging is **extremely efficient**:
   },
 
   "support": {
-    "export_destination": "github-discussions",
+    "export_destination": "~/support-bundles",
     "github_category": "bug-reports",
-    "_comment_export_destination_examples": "Default: github-discussions, including missing/empty destinations. Offers Create ZIP only (local, no GitHub authentication/upload; not encrypted) or PUBLIC Discussions with native final approval. Only bug-reports (default) and q-a. Tray, CLI and MCP respect explicit destinations; existing bundles are not rerouted. Logs and violations cover the last 12 hours; only logs may be truncated. Collected configurations and included violation records stay complete and fully viewable through pages. Alternatives: ~/support-bundles | s3://bucket/prefix/ | gs://company-bucket/ai-guardian/support/config-bundle/ | mailto:support@company.com",
+    "_comment_export_destination_examples": "Default: ~/support-bundles, including missing/empty destinations. Local export is not encrypted and does not authenticate or upload. PUBLIC Discussions require explicit configuration and native final approval. Only bug-reports (default) and q-a. Tray, CLI and MCP respect explicit destinations; existing bundles are not rerouted. Logs and violations cover the last 12 hours; only logs may be truncated. Collected configurations and included violation records stay complete and fully viewable through pages. Alternatives: ~/support-bundles | s3://bucket/prefix/ | gs://company-bucket/ai-guardian/support/config-bundle/ | mailto:support@company.com",
     "auth": {
       "method": "none",
       "token_env": ""
@@ -36137,9 +38729,40 @@ Violation logging is **extremely efficient**:
         }
       }
     },
+    "topic_blocking": {
+      "type": "object",
+      "description": "Optional user-defined denied-topic rules. Disabled by default and has no built-in topics; allowlist_patterns are explicit exceptions.",
+      "additionalProperties": false,
+      "properties": {
+        "_comment_enabled": {"type": "string"},
+        "_comment_action": {"type": "string"},
+        "_comment_topics": {"type": "string"},
+        "_comment_ignore_files": {"type": "string"},
+        "_comment_ignore_tools": {"type": "string"},
+        "_comment_allowlist_patterns": {"type": "string"},
+        "enabled": {"type": "boolean", "default": false},
+        "action": {"type": "string", "enum": ["block", "warn", "log", "ask"], "default": "block"},
+        "topics": {
+          "type": "array", "default": [],
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["name", "patterns"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "patterns": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+              "action": {"type": "string", "enum": ["block", "warn", "log", "ask"]},
+              "message": {"type": "string"}
+            }
+          }
+        },
+        "ignore_files": {"type": "array", "items": {"type": "string"}, "default": []},
+        "ignore_tools": {"type": "array", "items": {"type": "string"}, "default": []},
+        "allowlist_patterns": {"type": "array", "items": {"type": "string"}, "default": []}
+      }
+    },
     "config_file_scanning": {
       "type": "object",
-      "description": "Config file scanning configuration (NEW in v1.5.0, Phase 3 of Hermes integration). Detects credential exfiltration commands in AI configuration files (CLAUDE.md, AGENTS.md, .cursorrules) that could cause persistent credential theft across all AI sessions. Scans for 8 core patterns: curl/wget with env vars, env|curl, printenv exfil, file exfil, base64 exfil, AWS S3, GCP Storage.",
+      "description": "Config file scanning configuration (NEW in v1.5.0, Phase 3 of Hermes integration). Detects credential exfiltration commands in AI configuration files (CLAUDE.md, AGENTS.md, GEMINI.md, .cursorrules, and Copilot instruction files) that could cause persistent credential theft across all AI sessions. Scans for 8 core patterns: curl/wget with env vars, env|curl, printenv exfil, file exfil, base64 exfil, AWS S3, GCP Storage.",
       "additionalProperties": true,
       "properties": {
         "enabled": {
@@ -36169,7 +38792,7 @@ Violation logging is **extremely efficient**:
         },
         "additional_files": {
           "type": "array",
-          "description": "Additional config file patterns to scan (beyond defaults: CLAUDE.md, AGENTS.md, .cursorrules, .aider.conf.yml, .github/CLAUDE.md). Examples: '.github/copilot-instructions.md', 'AI_INSTRUCTIONS.md', '.windsurf/rules.md'",
+          "description": "Additional config file patterns to scan (beyond defaults: CLAUDE.md, AGENTS.md, GEMINI.md, .cursorrules, .aider.conf.yml, .github/CLAUDE.md, and .github/instructions/*.instructions.md). Examples: 'AI_INSTRUCTIONS.md', '.windsurf/rules.md'",
           "items": {
             "type": "string"
           },
@@ -36549,7 +39172,8 @@ Violation logging is **extremely efficient**:
               "code_security",
               "offensive_language",
               "canary_detected",
-              "exfil_detection"
+              "exfil_detection",
+              "topic_blocked"
             ]
           },
           "default": [
@@ -36575,7 +39199,8 @@ Violation logging is **extremely efficient**:
             "code_security",
             "offensive_language",
             "canary_detected",
-            "exfil_detection"
+            "exfil_detection",
+            "topic_blocked"
           ]
         }
       },
@@ -36618,6 +39243,7 @@ Violation logging is **extremely efficient**:
               "offensive_language",
               "canary_detected",
               "exfil_detection",
+              "topic_blocked",
               "sensitive_finding"
             ]
           },
@@ -37029,7 +39655,7 @@ Violation logging is **extremely efficient**:
     },
     "daemon": {
       "type": "object",
-      "description": "Background daemon configuration. The daemon auto-starts on any CLI command and falls back to direct processing if it cannot start.",
+      "description": "Background daemon configuration. Hook invocations use the daemon when available, never start a configured remote daemon locally, and fall back to direct processing when startup, connectivity, timeout, or response validation fails.",
       "properties": {
         "idle_timeout_minutes": {
           "type": "integer",
@@ -37335,7 +39961,7 @@ Violation logging is **extremely efficient**:
             "paused"
           ],
           "default": "low",
-          "description": "How aggressively the AI should use proactive security checks. 'low' (default): only check when user asks or after a block. 'medium': check unfamiliar paths and suspicious commands. 'high': check every file access and command. 'paused': skip proactive MCP action-gating checks while hooks continue enforcing security. An active daemon or directory pause reports 'paused' at runtime without changing the saved level. Higher levels add latency and token usage."
+          "description": "How aggressively the AI should use proactive security checks. 'low' (default): only check when user asks or after a block. 'medium': check unfamiliar paths and suspicious commands. 'high': check every file access and command. 'paused': skip proactive MCP action-gating without changing hook configuration. Hook enforcement applies only to supported integrations where hooks are installed and active; regular ChatGPT desktop mode has no AI Guardian hooks. An active daemon or directory pause reports 'paused' at runtime without changing the saved level. Higher levels add latency and token usage."
         }
       },
       "additionalProperties": false
@@ -37346,8 +39972,8 @@ Violation logging is **extremely efficient**:
       "properties": {
         "export_destination": {
           "type": "string",
-          "description": "Default: 'github-discussions', offering Create ZIP only (local, not encrypted, no authentication/upload) or public support in the fixed RedHatProductSecurity/ai-guardian repository with native final approval. Preparation stays local. Missing/empty destinations use GitHub. Explicit local paths, S3, GCS, and email remain in effect for tray, CLI and MCP. No saved settings or existing bundle destinations are changed. Agent cannot override the destination.",
-          "default": "github-discussions"
+          "description": "Default: '~/support-bundles' (local, not encrypted). Public support in the fixed RedHatProductSecurity/ai-guardian repository requires explicit configuration and native final approval. Preparation stays local. Missing/empty destinations use ~/support-bundles. Explicit local paths, S3, GCS, and email remain in effect for tray, CLI and MCP. No saved settings or existing bundle destinations are changed. Agent cannot override the destination.",
+          "default": "~/support-bundles"
         },
         "github_category": {
           "type": "string",
@@ -37972,7 +40598,8 @@ Violation logging is **extremely efficient**:
     "supply_chain": { "$ref": "#/$defs/scanner_section" },
     "image_scanning": { "$ref": "#/$defs/scanner_section" },
     "offensive_language": { "$ref": "#/$defs/scanner_section" },
-    "exfil_detection": { "$ref": "#/$defs/scanner_section" }
+    "exfil_detection": { "$ref": "#/$defs/scanner_section" },
+    "topic_blocking": { "$ref": "#/$defs/scanner_section" }
   },
   "additionalProperties": false,
   "$defs": {
@@ -38473,6 +41100,215 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-02
+
+### Added
+- **Scheduled release no-op preflights (#2949):** Resolve immutable `main`
+  revisions before nightly RC and Early Bird qualification, skip only after
+  verified existing RC/PyPI provenance, and retain fail-closed/manual recovery
+  paths for partial, failed, or uncertain state. Keep daily scanner-health
+  integration tests independent.
+- **Fedora Silverblue / Atomic desktop tray guide (#2939):** Document the
+  host-side GNOME/Wayland installation route, same-interpreter GI/AppIndicator
+  checks, image-mode and Toolbox/Distrobox boundaries, deployment-update checks,
+  and the external user-report qualification limits. No Silverblue certification
+  is claimed without a recorded real-host desktop run.
+- **Cal.com, Jina AI, Daytona, and Tavily credential detection (#2943):** Add
+  precise offline TOML rules with complete-token boundaries, synthetic scanner
+  and redaction coverage, and release-readiness smoke checks. Formats are
+  independently expressed from MIT-licensed Betterleaks rules; no live
+  validation requests are performed.
+- **Complete nightly release assets (#2935):** Build wheel/sdist, all four
+  OpenShell archives, and both pinned native Linux Bifrost plugins with sidecars
+  through shared stable/nightly builders. Verify the explicit inventory, native
+  targets, package metadata, complete checksums and source-bound provenance before
+  create-only prerelease publication or reuse. Keep RC-qualified native assets
+  and provenance immutable when promoting to stable.
+  Authorize main-history or exact stable-tag sources inside Python/OpenShell
+  builders before checkout, and restore retry artifacts only after source-code
+  execution to isolate the default-branch cache trust boundary.
+- **Stable release from a nightly RC (#2934):** Add `release.sh --rc NAME` with
+  verified source/provenance selection, metadata-only stable preparation and
+  retry-safe promotion of the original GitHub release ID. Preserve the original
+  candidate tag/assets, rebuild stable artifacts and retain the existing release
+  validation, publication and post-release tasks.
+- **Development build identity (#2916):** Capture sanitized source owner, branch,
+  commit, and wheel basename during packaging. Show optional details on separate
+  lines in `--version`, tray/About, remote About responses, and Web Console About
+  for development versions only; stable releases and the first CLI line remain
+  unchanged. Preserve source provenance through sdists and keep long About text
+  scrollable on small displays.
+- **Opt-in topic blocking scanner (#2172):** Add user-defined sensitive-topic
+  regex rules across prompt and tool-content hooks, with block, warn, log, and
+  ask actions plus Web Console configuration. No topics or activation are
+  provided by default.
+- **Headless daemon target service (#2641):** Provide a display-safe inventory,
+  runtime capability checks, and explicit action routing for discovered daemon
+  targets. The tray now uses the shared service; no broker listener or automatic
+  remote trust is added.
+- **ChatGPT desktop regular-mode MCP advisor plugin (#2831):** Add an optional
+  desktop-only local plugin and personal-marketplace entry with backup-aware
+  setup/removal and local source health checks. Doctor reports ChatGPT host
+  installation/load as unverified; the plugin is user-invoked MCP only and does
+  not add automatic prompt, tool, or result enforcement.
+- **Oh My Pi (OMP) hook integration (#2773):** Add a distinct OMP adapter,
+  trusted TypeScript hook generation, project/user setup and verification, tray
+  registry visibility, self-protection paths, and generated-hook smoke coverage.
+  Add pinned OMP 19.3.0 native Release Readiness coverage with local mock-provider
+  and MCP identity/version evidence.
+- Separate CLI integration configuration health from runtime activation status in
+  Doctor, the tray setup menu, and the Console; CLI version checks do not count as
+  proof that a host loaded or invoked AI Guardian.
+
+### Fixed
+- **Tray support review startup (#2951):** Acquire the native Tk modal grab only
+  after the review window is mapped, route review and error presentation through
+  the shared modal dispatcher, retain the prepared bundle path, and show an
+  indeterminate progress bar with cooperative cancellation while diagnostics are
+  prepared. Extend the review approval window to 15 minutes without changing
+  fail-closed behavior.
+- **Config exfiltration instruction coverage (#2944):** Recognize `GEMINI.md`
+  and GitHub Copilot path-specific `NAME.instructions.md` files below
+  `.github/instructions/`, including nested and Windows-style paths. Preserve
+  block, warn, log-only, clean-content, and ignore-file behavior.
+- **Optional GI probe in the installer (#2939):** Keep a missing system
+  GObject Introspection import on the warning path for uv installations instead
+  of exiting early under Bash `set -e`.
+- **Dated nightly RC identities (#2933):** Append the original workflow run's UTC
+  date to nightly candidate tags and release titles, and verify the same date in
+  provenance. Retries retain that date and preserve create-only publication and
+  immutable-asset checks; stable releases are unchanged.
+- **Verified stable Bifrost assets (#2936):** Explicitly dispatch the pinned
+  middleware build for the stable tag and commit, correlate and await its exact
+  run, and verify both plugin architectures, source provenance, and the complete
+  package/OpenShell/Bifrost checksum inventory before release success. Preserve
+  existing binaries and provide targeted post-tag recovery without replaying
+  package publication.
+- **OpenShell package mirror reliability:** Add bounded APT retries and connection
+  timeouts for package indexes and downloads so transient Ubuntu mirror outages
+  are less likely to interrupt Release Readiness. Incomplete index updates and
+  exhausted download retries still fail the image build and release gate.
+- **Container release asset reliability:** Retry transient GitHub, GitLab, and
+  Astral downloads during normal and OpenShell image builds, and re-fetch
+  scanner assets together with their checksum metadata when a release mirror
+  returns mismatched bytes. Integrity verification remains fail-closed.
+- **CI packaging-test dependencies (#2916):** Install the declared development
+  extra in the shared Linux/Windows test matrix so Hatch build-metadata tests
+  can collect outside the isolated package-build environment.
+- **Consistent IDE/CLI installation detection (#2923):** Share installation
+  evidence between setup, tray, and Doctor; recognize every registered CLI
+  executable alias without requiring existing configuration. Stale Kiro MCP
+  settings alone no longer trigger setup or unverified runtime activation.
+  Doctor lists integrations alphabetically by display name.
+- **Bifrost content and policy enforcement:** Honor explicit fail-closed
+  overrides, preserve advisory finding actions, inspect Responses instructions
+  and tool definitions, and exclude only transport authentication rather than
+  similarly named application content. Best-effort sanitized text does not turn
+  explicitly advisory output findings into blocks; required redaction remains
+  terminal when structured replacements cannot be applied safely.
+- **Bifrost streaming delivery:** Gate output before client delivery, discard
+  denied response content, bound retained streaming state, and inspect each
+  assembled response once instead of issuing a daemon request for every delta.
+  Regression coverage uses the matching Apache-2.0 Bifrost streaming framework.
+- **OMP trusted MCP identity:** Verify native server provenance and the actual
+  upstream process instead of trusting tool-name prefixes. Stop advertising
+  sanitized prompt replacement until the native callbacks support it. Preserve
+  authenticated local identity acknowledgements while content scanning is
+  paused and retain native registered-name permission rules. Invalidate stale
+  client-link dispatch approvals after reconnects; dispatch-time hook checks do
+  not claim to sandbox earlier native MCP discovery or process startup. The OMP
+  readiness witness observes native calls while preserving the setup-generated
+  signed launch descriptor, without proxy, relative-command, or environment
+  rewrites. Windows module launchers keep their executable and `-m ai_guardian`
+  arguments separate in OMP registration, preserving launch authentication.
+  Module-based OMP servers use the owned Python runtime bound into the signed
+  setup identity rather than the separate quiet launcher used by other hooks.
+  Both fresh and unchanged registrations sign the emitted launch description.
+  Doctor and setup discovery recognize OMP's executable or native profile before
+  the Guardian hook is configured, without treating detection as activation.
+- **Topic blocking enforcement and settings:** Scan real PostToolUse results,
+  initialize daemon/project routing before loading settings, and show missing
+  opt-in configuration as disabled in feature summaries. Select the strongest
+  matching topic action so advisory or Ask rules cannot hide a blocking rule.
+- **Verified pattern caches on Windows:** Persist the exact verified response
+  bytes so line-ending and text-encoding conversion cannot invalidate a pinned
+  cache or prevent verified offline reuse.
+- **Release qualification and artifact identity:** Propagate exact source SHAs
+  through nested validation, automatically qualify Early Bird candidates,
+  preserve verified nightly RC assets on retries, and publish plugin checksum
+  entries that work beside downloaded release files.
+- **OMP headless prompt gating (#2915):** Scan print-mode prompts at the native
+  pre-agent event and cancel denied primary dispatch, retaining the early
+  interactive/RPC input check. Clear raw tool-result metadata on replacement,
+  remove duplicate smoke hook copies, expose native MCP functions to the local
+  mock, and separate input/output PII fixtures so a failed input check cannot
+  contaminate later output-leak evidence.
+- **NotebookLM release refresh compatibility:** Accept `notebooklm-mcp-cli`
+  `>=0.16.2,<2.0.0` instead of requiring exactly 0.16.2, and report local CLI
+  failures during release dry-runs without checking authentication or contacting
+  NotebookLM.
+- Kilo health checks now treat unverified plugin activation as a coverage caveat,
+  not a configuration fault. Kilo repair hints use the targeted force setup command,
+  and Doctor calls out when the installed CLI differs from the callback-validation
+  baseline.
+- **Read the Docs release lifecycle:** Require an RTD API token before release
+  mutations, wait for the exact tag commit's build, activate and unhide the
+  version after success, and set the project default only after the release docs
+  are available. Keep `/latest/` tracking `main`.
+
+### Changed
+- **Container validation trigger/runtime (#2899):** Keep scanner, smoke, and
+  scenario-container feedback on relevant pull requests while moving the
+  expensive normal and OpenShell multi-architecture builds behind an explicit
+  Release Readiness input. This removes roughly 24 minutes of architecture
+  work from ordinary PR runs and preserves the blocking two-architecture
+  release gate.
+- **Shared middleware contract (#2898):** Define the versioned `ai-guardian.middleware`
+  v1 semantics and reusable allow, deny, pause, failure, and sensitive-field
+  exclusion fixtures for OpenShell and Bifrost adapters. Document capability
+  discovery and gateway-specific boundaries.
+- **Bifrost middleware compatibility CI:** Build Linux plugin artifacts from a
+  shared Bifrost Go workspace, verify host/plugin loading for each architecture,
+  and monitor upstream transport releases monthly for compatibility review.
+- **Container build reliability:** Pin OpenClaw to the Node 22-compatible
+  `2026.6.1` release instead of resolving an incompatible latest version.
+- **Release authorization hardening (#2846):** Enforce the fixed authorized
+  maintainer identity and canonical GitHub origin at release mutation points;
+  standalone announcements now apply the same checks. Agent skill copies cannot
+  authorize production tags, pushes, publication, or Discussions.
+- **Local support bundle default (#2845):** New and unset configurations now
+  export a reviewed local folder under `~/support-bundles` by default. Explicit
+  local, S3, GCS, email, and GitHub Discussions destinations remain unchanged;
+  local export clearly states that nothing is uploaded or sent. ZIP creation
+  remains available through the GitHub destination's local-only chooser.
+- **Pattern server integrity:** Record bundle origin and SHA-256 metadata, reject
+  mismatched pinned hashes, and warn in Doctor for unpinned or non-allowlisted
+  pattern hosts. Official LeakTK bundles use the `raw.githubusercontent.com/leaktk`
+  allowlist; private servers require explicit opt-in.
+- **Release execution gates:** Keep release previews dry-run by default and require
+  an exact version confirmation, matching maintainer identity, and absent tag/release
+  checks before mutating release state.
+- **Local agent tooling is no longer tracked:** Remove `.wolf/`, `.codex/`,
+  `.cursor/`, `.opencode/` (including the OpenWolf plugin), `.claude/`, and the
+  OpenWolf plugin contract tests from the repository; all are now gitignored and
+  stay local to each checkout. OpenWolf remains optional local tooling.
+- **Release automation moved off the agent skill surface:** Remove the
+  `.claude/skills/release/` skill package and keep `release_helper.py` and
+  `notebooklm_release.py` under `scripts/`. `scripts/release.sh` remains the
+  single release entry point, so the auto-discovered skill surface no longer
+  exposes high-privilege git and publishing operations.
+
+### Documentation
+- Record the December 1 security-pattern review (#2931), with follow-ups for
+  four standalone credential families (#2943) and historical agent instruction
+  file coverage (#2944); distinguish architectural findings and research limits
+  from implemented scanner protections.
+- Add a screenshot-based guide for installing AI Guardian in Claude Code on the web.
+- Publish the 11-article AI Guardian walkthrough in the MkDocs navigation and documentation index, with verified setup, sandbox, SDK, and rollout guidance.
+- Audit documentation for 1.24.0, correct stale operational guidance, and expose
+  middleware, runtime coverage, and HTTP request credential scanning guides in
+  the MkDocs navigation. Consolidate duplicate Unreleased changelog headings.
+
 ## [1.23.0] - 2026-11-21
 
 ### Added
@@ -38633,154 +41469,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `generated_text` source to be replaced using its full source UUID, and accept a
   new file source reported as `generated_text` only when bound to its saved upload
   receipt. Upload/processing verification still precedes deletion.
-
-## [1.22.0] - 2026-11-14
-
-### Added
-- **Optional NotebookLM release refresh (#2736):** Use an installed, authenticated
-  `nlm` to replace only the combined release documentation after production
-  publication. Verify the uploaded export before deleting the old source; preserve
-  unrelated sources and pending receipts, skip unavailable tooling/auth, and expose
-  offline preview plus a refresh-only retry without blocking release completion.
-  After verified replacement, rename the notebook to `AI Guardian vX.Y.Z` and
-  confirm its title; partial rename failures resume without re-uploading.
-- **Real-agent CLI coverage ledger (#2673):** Track all twelve host CLIs,
-  including Goose, against runner and Release Readiness lanes with drift tests
-  and versioned capability/terms audits. Add `scripts/agent-cli-test --coverage`,
-  a pinned Grok pre-tool smoke lane, and broader Goose pre-tool probes with
-  issued-tool/result correlation and execution witnesses. Other CLI blockers
-  fail preflight explicitly; partial lanes do not qualify prompt/output
-  enforcement or additional product runtimes.
-- **Goose host CLI support (#2723):** Add v1.59.0 Linux/macOS command-hook plugin
-  setup, scoped health/reconciliation, advisory MCP and optional user hints,
-  native-tool normalization, sanitized pre-tool decisions, and fail-closed hook
-  failures. Prompt/post-tool events remain observational; Stop, transcripts,
-  desktop/native Windows, and product container/OpenShell support are excluded.
-  Add isolated contracts and a credential-free, smoke-only CI CLI path.
-- **OpenShift AI MaaS API key detection (#2720):** Detect generated `sk-oai-`
-  credentials using their Base62 key-ID/secret structure without broadening generic
-  `sk-*` matching; document the vendor format and its source.
-- **HTTP request credential flow scanning (#2717, #2722):** Extend the default-on,
-  non-executing analysis to Python, JavaScript, and TypeScript HTTP request flows.
-  Detect literal credentials in supported authentication, headers, and
-  credential-named request fields before supported Write/Edit operations; findings
-  and logs withhold source values/snippets.
-- **Custom secret detection rules (#2721):** Expose validated organization-local
-  regex rules in `secret_scanning.additional_patterns`, the Secret Scanning Console,
-  generated/example configuration, and documentation. Rules augment bundled
-  detection and require the built-in `toml-patterns` engine.
-- **Integration hook capability matrix (#2724):** Document per-surface prompt,
-  pre-tool, and post-tool enforcement, observation, and transformation behavior;
-  add registry-to-matrix parity coverage and clarify Copilot prompt-hook limits.
-- **Runtime-organized tray sandbox actions (#2713):** Group OpenShell middleware,
-  sandbox creation, and stopped-sandbox actions separately from Docker/Podman actions;
-  runtime shortcuts preselect the matching option in the complete create form. Group
-  SSH pairing, alias discovery and discovered-alias actions under an SSH submenu.
-- **Command credential argument scanning (#2699):** Add a separate, default-on
-  scanner that blocks literal credentials in supported curl, wget, and PowerShell
-  web-request arguments before shell execution. Credential references stay advisory;
-  command values are withheld from findings and logs.
-- **GitHub App stateless token redaction coverage (#2698):** Exercise an exact
-  520-character synthetic `ghs_` JWT-shaped token and verify its full span is
-  detected and redacted while retaining legacy-token coverage.
-- **Safe release CI resume (#2701):** Persist and validate exact release CI
-  attempts so interrupted runs can be resumed without duplicate workflow dispatches.
-### Changed
-- **Release Readiness CLI smoke reliability:** Accept Goose's exact bare or
-  prefixed pinned-version output, scan native shell `command`/`cmd`/`input`
-  arguments (including argv arrays and nested shell `-c` scripts), normalize
-  OpenCode argv before immutable policy checks, make Grok's config parent
-  writable in the support image, and emit value-free sandbox readiness/container-
-  state and hook/scanner outcome facts. Preserve every violation and
-  execution-evidence gate.
-- **Independent real-agent CI jobs (#2673):** Give each runnable CLI its own
-  Release Readiness job, including separate OpenCode V1/V2 jobs, and isolate
-  OpenShell image validation. Share wheel/image preparation without cross-CLI
-  prerequisites, so an OpenCode V2 failure cannot skip Goose or other clients.
-  Preserve Claude consent, Codex's reported exception, and all smoke evidence checks.
-- **README integration limitations (#2735):** Surface a compact per-integration
-  prompt, pre-tool, and result-handling table near Quick Start, including cloud,
-  mode, and plugin-generation boundaries. Keep the detailed behavior matrix as the
-  reference and require contributors to synchronize the README summary. Make README
-  links portable between GitHub and the documentation homepage.
-- **Private documentation search (#2716):** Link to the generated combined export
-  from the README and explain uploading it to an organization's approved private
-  NotebookLM or other LLM search tool; clarify that the export is release-generated
-  and should not be edited directly.
-- **README documentation resources:** Shorten the root README into a landing page
-  and surface the full documentation site, source index, and NotebookLM Q&A.
-- **Read the Docs release verification:** Link to stable documentation by default,
-  distinguish `latest` development docs, and report inactive or misrouted release
-  versions with actionable recovery guidance.
-### Fixed
-- **Command credential violation history (#2745):** Persist blocked command-
-  credential findings with the default logging policy, including existing configs;
-  expose the type in the Console, generated configs, and built-in profiles.
-- **Goose CI regressions (#2723):** Decode local image file URLs with platform
-  drive-path semantics, construct hook paths without premature filesystem probes,
-  and preserve symlink-parent traversal for shared security checks. Align the
-  scanner-only E2E denial fixture with Goose's native file-read surface. Reserve
-  hook-control paths before installation without request-driven plugin-directory
-  existence checks (CodeQL #359).
-- **Container release-reference gate (#2737):** Accept the link-only root README
-  while retaining strict validation and synchronization of active container
-  references. Check the real repository layout in lightweight CI, including
-  documentation-only changes, without rewriting generated history or dev wheels.
-- **HTTP request credential scanner hardening (#2717):** Bound aggregate value,
-  string, URL and branch-state analysis; preserve possible credential flows across
-  branches and client context managers; inspect complete prospective Edit content;
-  and include blocked findings in default violation logs.
-- **Custom secret-rule configuration defaults (#2729):** Include the new
-  `secret_scanning.additional_patterns` setting and guidance in all built-in profiles.
-  Keep the IDE hook E2E fixture schema-valid so config warnings do not obscure JSON responses.
-- **Tray MCP proactive label during daemon pauses (#2719):** Keep the label aligned
-  with the configured level and selected radio option, while separately identifying
-  a temporary daemon pause.
-- **OpenCode PostToolUse filenames:** Reuse normalized native tool arguments so
-  `filePath` and other supported path aliases are retained by post-tool scanners
-  and violation records, including legacy handler calls.
-- **Release test matrix reliability (#2700):** Measure redaction performance with
-  repeated samples and initialize isolated recovery state before exposing test-home
-  overrides, while checking for unexpected state files. Pin no-runtime OpenCode
-  recovery coverage to a deterministic configuration generation.
-- **Post-release merge conflicts:** Resolve only validated version, changelog, and
-  OpenWolf status conflicts; preserve main's unreleased notes and next development
-  version, and stop for manual review of unexpected conflicts.
-- **SSH pairing consent control:** Keep identity consent unchecked initially and
-  disable **Trust and add daemon** until the checkbox is selected. Linux uses an
-  isolated form provider because zenity/KDialog cannot gate the submit button.
-- **Web Console daemon cards:** Request status for the exact target snapshot from
-  each discovery refresh, preventing overlapping SSH-settings and card refreshes
-  from hiding a connected daemon.
-- **Saved SSH reconnect:** Keep automatic bounded retries and add a per-daemon
-  **Reconnect SSH tunnel** action to wake the saved worker immediately when offline.
-  This does not re-pair, change trust, or start the remote daemon.
-- **Remote HTTPS settings save:** Update only `daemon.rest_tls` instead of replacing
-  the entire global config, and explain that remote SSH saves require a reachable
-  tunnel and an identity unlocked in the workstation's SSH agent.
-- **HTTPS settings whitespace:** Trim surrounding whitespace from certificate,
-  key, CA, server-name and pin fields before saving.
-- **SSH authentication guidance:** Explain that tray tunnels cannot prompt for a
-  password or encrypted-key passphrase; use the workstation's normal SSH agent/keyring.
-- **Daemon startup instructions:** Use `daemon start -b` in quick-start and remote
-  setup sequences so startup returns to the shell for status checks and follow-up steps.
-- **Saved SSH connection lifecycle:** Explain that stopping or uninstalling a remote
-  daemon does not remove its workstation tray profile, and document how to remove the
-  local pairing without changing remote files or stopping the daemon.
-- **Conditional required form fields:** Ignore required checkboxes while their
-  controlling field disables them, and refresh the submit gate when that state changes.
-- **KDE/AppIndicator daemon menu refresh:** Keep discovered SSH alias review
-  callbacks within pystray's supported callback arity so a pending alias cannot
-  abort rebuilding local and remote daemon entries.
-- **Remote HTTPS enrollment guidance and feedback:** Require the expected TLS SAN
-  identity and daemon-host certificate/key paths when enabling REST HTTPS. Pairing
-  requires explicit identity consent and reports success/errors; daemon status and
-  Doctor report the active REST protocol and configuration mismatches.
-- **Stable release reference checks:** Validate active source references without
-  rewriting historical version mentions in the generated NotebookLM export.
-- **Patch release branch safety:** Require patch releases to use the matching,
-  remote-synchronized stable branch; reject main, mismatched release branches, and
-  divergent local histories before CI or release changes.
 
 
 *(Earlier versions omitted — see CHANGELOG.md for full history)*
