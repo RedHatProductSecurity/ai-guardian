@@ -1,6 +1,7 @@
 """Session lifecycle event handlers extracted from hook_processing.py (Phase 5e.1, #1491)."""
 
 import logging
+import os
 
 import ai_guardian.config.loaders as _loaders
 from ai_guardian.config.utils import get_project_dir, get_project_name
@@ -253,7 +254,7 @@ def _run_bootstrap_scan(cwd: str, config=None) -> list:
         config, _ = _loaders._load_config_scanner_config()
 
     scanner = ConfigFileScanner(config)
-    cwd_path = _Path(cwd)
+    cwd_path = _Path(os.path.realpath(cwd))
     if not cwd_path.is_dir():
         return []
     results = []
@@ -263,7 +264,7 @@ def _run_bootstrap_scan(cwd: str, config=None) -> list:
 
     def _add_config_path(file_path):
         try:
-            resolved_path = file_path.resolve(strict=True)
+            resolved_path = _Path(os.path.realpath(file_path))
         except (OSError, RuntimeError):
             return
         if (
