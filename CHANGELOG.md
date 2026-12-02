@@ -61,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proof that a host loaded or invoked AI Guardian.
 
 ### Fixed
+- **Config exfiltration instruction coverage (#2944):** Recognize `GEMINI.md`
+  and GitHub Copilot path-specific `NAME.instructions.md` files below
+  `.github/instructions/`, including nested and Windows-style paths. Preserve
+  block, warn, log-only, clean-content, and ignore-file behavior.
 - **Optional GI probe in the installer (#2939):** Keep a missing system
   GObject Introspection import on the warning path for uv installations instead
   of exiting early under Bash `set -e`.

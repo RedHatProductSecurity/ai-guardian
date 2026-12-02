@@ -662,7 +662,7 @@
   },
 
   "config_file_scanning": {
-    "_comment": "Detect credential exfiltration commands in AI config files (CLAUDE.md, AGENTS.md, etc.) - NEW in v1.5.0",
+    "_comment": "Detect credential exfiltration commands in AI config files (CLAUDE.md, AGENTS.md, GEMINI.md, and Copilot instruction files) - NEW in v1.5.0",
     "_comment2": "Scans for curl/wget with env vars, env|curl, printenv exfil, file exfil, base64 exfil, AWS S3, GCP Storage",
     "_comment3": "Core patterns are immutable and cannot be disabled",
     "enabled": true,

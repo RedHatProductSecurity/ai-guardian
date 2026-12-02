@@ -1775,7 +1775,7 @@
     },
     "config_file_scanning": {
       "type": "object",
-      "description": "Config file scanning configuration (NEW in v1.5.0, Phase 3 of Hermes integration). Detects credential exfiltration commands in AI configuration files (CLAUDE.md, AGENTS.md, .cursorrules) that could cause persistent credential theft across all AI sessions. Scans for 8 core patterns: curl/wget with env vars, env|curl, printenv exfil, file exfil, base64 exfil, AWS S3, GCP Storage.",
+      "description": "Config file scanning configuration (NEW in v1.5.0, Phase 3 of Hermes integration). Detects credential exfiltration commands in AI configuration files (CLAUDE.md, AGENTS.md, GEMINI.md, .cursorrules, and Copilot instruction files) that could cause persistent credential theft across all AI sessions. Scans for 8 core patterns: curl/wget with env vars, env|curl, printenv exfil, file exfil, base64 exfil, AWS S3, GCP Storage.",
       "additionalProperties": true,
       "properties": {
         "enabled": {
@@ -1805,7 +1805,7 @@
         },
         "additional_files": {
           "type": "array",
-          "description": "Additional config file patterns to scan (beyond defaults: CLAUDE.md, AGENTS.md, .cursorrules, .aider.conf.yml, .github/CLAUDE.md). Examples: '.github/copilot-instructions.md', 'AI_INSTRUCTIONS.md', '.windsurf/rules.md'",
+          "description": "Additional config file patterns to scan (beyond defaults: CLAUDE.md, AGENTS.md, GEMINI.md, .cursorrules, .aider.conf.yml, .github/CLAUDE.md, and .github/instructions/*.instructions.md). Examples: 'AI_INSTRUCTIONS.md', '.windsurf/rules.md'",
           "items": {
             "type": "string"
           },

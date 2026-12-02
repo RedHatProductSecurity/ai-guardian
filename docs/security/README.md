@@ -71,7 +71,8 @@ Detects 4 types of Unicode-based attacks:
 ---
 
 ### Credential Exfiltration
-Scans AI config files (CLAUDE.md, .cursorrules, etc.) for:
+Scans AI config files (CLAUDE.md, AGENTS.md, GEMINI.md, and Copilot instruction
+files) for:
 - `curl`/`wget` with environment variables
 - `env | curl` command chains
 - File exfiltration (`cat ~/.ssh/id_rsa | curl`)
