@@ -67,16 +67,20 @@ def open_resource(url):
     open_url(url)
 
 
+def _resource_action(url):
+    """Capture one URL while retaining pystray's two-argument action shape."""
+
+    def action(_icon, _item):
+        open_resource(url)
+
+    return action
+
+
 def build_resources_menu(pystray, version=None):
     """Build the daemon-independent Resources submenu."""
     items = []
     for label, url in get_resource_urls(version):
-        items.append(
-            pystray.MenuItem(
-                label,
-                lambda _icon, _item, url=url: open_resource(url),
-            )
-        )
+        items.append(pystray.MenuItem(label, _resource_action(url)))
     return pystray.Menu(*items)
 
 
