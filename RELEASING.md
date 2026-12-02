@@ -177,6 +177,20 @@ revision and run link. Investigate the linked readiness job, then use manual
 dispatch with the same SHA to re-run validation. Do not create or move the RC tag
 manually; a successful rerun performs the gated promotion.
 
+Scheduled nightly runs perform a read-only candidate preflight after resolving
+the immutable `main` SHA. A complete RC with verified provenance, successful
+readiness evidence, the full asset inventory, and matching hashes produces a
+clear no-op summary before Release Readiness or artifact builds start. Partial,
+failed, or unverifiable candidates and GitHub lookup failures stop the run
+without publication. Manual dispatch remains the recovery path and can select
+any full SHA reachable from `main`.
+
+The scheduled Early Bird workflow follows the same no-op policy against PyPI.
+It skips qualification only after verifying a complete wheel and source
+distribution with matching source provenance and file digests. Manual dispatch
+accepts an optional full `source_sha` for historical recovery; the daily
+`integration-tests.yml` scanner-health schedule remains independent.
+
 If the script exits while required CI is still running, resume only that exact
 attempt with `--resume` and the same release type, mode, branch, and source commit
 (for example, `scripts/release.sh --execute --confirm-version X.Y.Z --resume patch`). The attempt record is

@@ -34,12 +34,19 @@ def test_nightly_workflow_has_schedule_and_safe_manual_revision_input():
 
 def test_readiness_is_called_for_selected_sha_before_promotion():
     workflow = _workflow(WORKFLOW)
+    preflight = workflow["jobs"]["preflight"]
     readiness = workflow["jobs"]["readiness"]
     promote = workflow["jobs"]["promote"]
 
+    assert preflight["outputs"]["skip"] == "${{ steps.check.outputs.skip }}"
+    assert "github.event_name == 'schedule'" in json.dumps(preflight)
+    assert any(
+        "GITHUB_STEP_SUMMARY" in step.get("run", "") for step in preflight["steps"]
+    )
     assert readiness["uses"] == "./.github/workflows/release-readiness.yml"
     assert "source_ref" in readiness["with"]
-    assert "resolve-source" in readiness["needs"]
+    assert set(readiness["needs"]) == {"resolve-source", "preflight"}
+    assert readiness["if"] == "needs.preflight.outputs.skip != 'true'"
     assert set(promote["needs"]) == {
         "resolve-source",
         "prepare",
@@ -49,6 +56,18 @@ def test_readiness_is_called_for_selected_sha_before_promotion():
         "build-bifrost",
     }
     assert "needs.readiness.result == 'success'" in promote["if"]
+
+
+def test_nightly_preflight_skips_only_verified_scheduled_candidates():
+    preflight = _workflow(WORKFLOW)["jobs"]["preflight"]
+    script = next(step for step in preflight["steps"] if step.get("id") == "check")[
+        "run"
+    ]
+
+    assert 'EVENT_NAME" != "schedule"' in script
+    assert 'nightly_rc.py" check' in script
+    assert "set -euo pipefail" in script
+    assert "No skip decision was made" in preflight["steps"][-1]["run"]
 
 
 def test_one_resolved_date_reaches_lookup_provenance_and_release_title():
@@ -294,17 +313,35 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
         "qualify-smoke": "smoke-tests.yml",
         "qualify-scenarios": "scenario-tests.yml",
     }
-    assert set(jobs["publish"]["needs"]) == {"resolve-source", *qualifications}
+    assert set(jobs["publish"]["needs"]) == {
+        "resolve-source",
+        "preflight",
+        *qualifications,
+    }
     assert jobs["publish"]["environment"] == "early-bird-pypi"
-    guard = "github.ref == 'refs/heads/main' && vars.EARLY_BIRD_PAUSED != 'true'"
-    assert jobs["resolve-source"]["if"] == guard
-    assert jobs["publish"]["if"] == guard
+    source_guard = "github.ref == 'refs/heads/main' && vars.EARLY_BIRD_PAUSED != 'true'"
+    publish_guard = (
+        "github.ref == 'refs/heads/main' && vars.EARLY_BIRD_PAUSED != 'true' && "
+        "needs.preflight.outputs.skip != 'true'"
+    )
+    assert jobs["resolve-source"]["if"] == source_guard
+    assert jobs["publish"]["if"] == publish_guard
     assert "always()" not in jobs["publish"]["if"]
     assert "continue-on-error" not in jobs["publish"]
+    assert jobs["preflight"]["outputs"]["skip"] == "${{ steps.check.outputs.skip }}"
+    preflight_script = next(
+        step for step in jobs["preflight"]["steps"] if step.get("id") == "check"
+    )["run"]
+    assert 'EVENT_NAME" != "schedule"' in preflight_script
+    assert "scripts/early_bird.py check" in preflight_script
+    assert "No skip decision was made" in jobs["preflight"]["steps"][-1]["run"]
+    source_input = workflow["on"]["workflow_dispatch"]["inputs"]["source_sha"]
+    assert source_input["required"] is False
+    assert "full" in source_input["description"].lower()
     for name, filename in qualifications.items():
-        assert jobs[name]["needs"] == "resolve-source"
+        assert set(jobs[name]["needs"]) == {"resolve-source", "preflight"}
+        assert jobs[name]["if"] == "needs.preflight.outputs.skip != 'true'"
         assert jobs[name]["uses"] == f"./.github/workflows/{filename}"
-        assert "if" not in jobs[name]
         assert "continue-on-error" not in jobs[name]
     qualification_graph = {"jobs": {name: jobs[name] for name in qualifications}}
     visited = set()
@@ -333,6 +370,15 @@ def test_early_bird_qualification_keeps_required_checks_and_all_profiles():
     }
 
 
+def test_daily_integration_scanner_health_cadence_remains_independent():
+    workflow = _workflow(ROOT / ".github/workflows/integration-tests.yml")
+
+    assert workflow["on"]["schedule"] == [{"cron": "0 2 * * *"}]
+    condition = workflow["jobs"]["version-health-check"]["if"]
+    assert "github.event_name == 'schedule'" in condition
+    assert "release_validation" in condition
+
+
 @pytest.mark.skipif(
     sys.platform == "win32", reason="Early Bird source gate runs in Bash on Linux"
 )
@@ -355,13 +401,25 @@ def test_early_bird_source_gate_only_outputs_the_exact_checkout(
         if step.get("id") == "source"
     )
     git = tmp_path / "git"
-    git.write_text("#!/bin/sh\nprintf '%s\\n' \"$TEST_HEAD_SHA\"\n")
+    git.write_text("""#!/bin/sh
+case "$1 $2" in
+  "fetch "*) exit 0 ;;
+  "rev-parse origin/main") printf '%s\\n' "$TEST_MAIN_SHA" ;;
+  "rev-parse HEAD") printf '%s\\n' "$TEST_HEAD_SHA" ;;
+  "cat-file -e") exit 0 ;;
+  "merge-base --is-ancestor") exit 0 ;;
+  *) exit 1 ;;
+esac
+""")
     git.chmod(0o755)
     output = tmp_path / "outputs"
     env = os.environ | {
         "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
         "TEST_HEAD_SHA": head_sha,
-        "SOURCE_SHA": source_sha,
+        "TEST_MAIN_SHA": "c" * 40,
+        "REQUESTED_SHA": source_sha,
+        "TRIGGER_SHA": head_sha,
+        "GITHUB_REF": "refs/heads/main",
         "GITHUB_OUTPUT": str(output),
     }
     result = subprocess.run(
@@ -374,7 +432,7 @@ def test_early_bird_source_gate_only_outputs_the_exact_checkout(
         assert not output.exists()
         if len(source_sha) != 40 or source_sha != source_sha.lower():
             assert (
-                "SOURCE_SHA must be a full lowercase 40-character commit SHA"
+                "source_sha must be a full lowercase 40-character commit SHA"
                 in result.stderr
             )
 
