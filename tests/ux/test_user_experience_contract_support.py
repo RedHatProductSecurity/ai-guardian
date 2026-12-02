@@ -1258,6 +1258,42 @@ def test_tray_configured_github_sanitizes_the_user_message(
     client.create.assert_called_once()
 
 
+def test_tray_default_review_failure_is_not_reported_as_destination_uncertainty(
+    support, monkeypatch
+):
+    """USER EXPERIENCE: Local review UI failure is distinct from delivery failure."""
+    from ai_guardian.tray import support as tray_support
+
+    root, info, _ = support
+    bundle_id = "support-default-review-unavailable"
+    info["destination"] = bundles.DEFAULT_EXPORT_DESTINATION
+    monkeypatch.setattr(bundles, "_get_support_config", lambda: {})
+    monkeypatch.setattr(bundles, "_active_bundles", {bundle_id: info})
+    monkeypatch.setattr(
+        bundles, "prepare_bundle", lambda **kwargs: {"bundle_id": bundle_id}
+    )
+    monkeypatch.setattr(
+        gh,
+        "review_dialog",
+        Mock(
+            side_effect=gh.GitHubError(
+                "Native review unavailable.", code="review_unavailable"
+            )
+        ),
+    )
+    notify = Mock()
+    monkeypatch.setattr(tray_support, "show_notification", notify)
+
+    result = tray_support.run_support_flow()
+
+    assert result["error_code"] == "review_unavailable"
+    message = notify.call_args.args[1]
+    assert "native support review dialog is unavailable" in message.lower()
+    assert "destination" not in message.lower()
+    assert "uncertain" not in message.lower()
+    assert str(root) in message
+
+
 def test_tray_local_export_remains_available_to_subsequent_terminal_send(
     support, monkeypatch, tmp_path, capsys
 ):

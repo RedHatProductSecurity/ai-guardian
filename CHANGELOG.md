@@ -61,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proof that a host loaded or invoked AI Guardian.
 
 ### Fixed
+- **Tray support review startup (#2951):** Acquire the native Tk modal grab only
+  after the review window is mapped, and distinguish unavailable review UI from
+  destination or uncertain-delivery failures while retaining the prepared bundle
+  path for retry.
 - **Config exfiltration instruction coverage (#2944):** Recognize `GEMINI.md`
   and GitHub Copilot path-specific `NAME.instructions.md` files below
   `.github/instructions/`, including nested and Windows-style paths. Preserve

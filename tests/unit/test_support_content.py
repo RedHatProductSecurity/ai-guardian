@@ -60,6 +60,58 @@ def test_tray_honors_configured_destination_without_rewriting_it(monkeypatch, tm
     assert saved["export_destination"] == str(tmp_path / "legacy-exports")
 
 
+def test_tray_default_directory_opens_local_review_before_export(monkeypatch, tmp_path):
+    bundle_id = "support-default-directory"
+    root = tmp_path / "prepared"
+    root.mkdir()
+    (root / ".ai-read-deny").touch()
+    (root / "doctor.json").write_text("{}")
+    info = {
+        "destination": bundles.DEFAULT_EXPORT_DESTINATION,
+        "temp_path": str(root),
+        "files": [{"name": "doctor.json", "redactions": 0}],
+    }
+    modes = []
+    monkeypatch.setattr(bundles, "_get_support_config", lambda: {})
+    monkeypatch.setattr(
+        bundles, "prepare_bundle", lambda **kwargs: {"bundle_id": bundle_id}
+    )
+    monkeypatch.setattr(bundles, "_active_bundles", {bundle_id: info})
+    monkeypatch.setattr(bundles, "_persist_bundle_ref", Mock(return_value=True))
+
+    def review(request):
+        modes.append(request["mode"])
+        if request["mode"] == "bundle":
+            assert request["local_only"] is True
+            assert request["destination"] == str(
+                Path(bundles.DEFAULT_EXPORT_DESTINATION).expanduser() / bundle_id
+            )
+            return {
+                "request_id": request["request_id"],
+                "send": True,
+                "include_files": ["doctor.json"],
+                "description": "Review the prepared diagnostics.",
+            }
+        return None
+
+    monkeypatch.setattr(gh, "review_dialog", review)
+    sender = Mock(
+        return_value={
+            "status": "sent",
+            "delivery_status": "local_only",
+            "destination": str(tmp_path / "support-bundles" / bundle_id),
+            "message": "Exported locally.",
+        }
+    )
+    monkeypatch.setattr(bundles, "send_bundle", sender)
+
+    result = tray_support.run_support_flow()
+
+    assert result["delivery_status"] == "local_only"
+    assert modes == ["bundle", "result"]
+    sender.assert_called_once_with(bundle_id)
+
+
 @pytest.fixture
 def log_source(monkeypatch, tmp_path):
     now = datetime(2026, 10, 22, 16, 0, 0, tzinfo=timezone.utc)

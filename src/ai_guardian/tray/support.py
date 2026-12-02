@@ -35,7 +35,23 @@ def _show_result(result: dict, info: dict) -> None:
     try:
         github.review_dialog(request)
     except github.GitHubError:
-        if result.get("delivery_status") == "zip_only":
+        if result.get("error_code") == "review_unavailable":
+            if result.get("gist_url") or result.get("delivery_status") == "gist_only":
+                message = (
+                    "The native support review dialog is unavailable or timed out. "
+                    "No Discussion was created."
+                )
+            else:
+                message = (
+                    "The native support review dialog is unavailable or timed out. "
+                    "Nothing was sent."
+                )
+            if path and Path(path).is_dir():
+                message += f" Prepared files remain at {path}."
+            message += (
+                " Retry Contact supports on a desktop with a working native dialog."
+            )
+        elif result.get("delivery_status") == "zip_only":
             message = f"ZIP created locally: {result['zip_path']}. No files were uploaded or sent to support. The ZIP is not encrypted."
         elif result.get("delivery_status") == "local_only":
             message = f"Bundle exported locally to {result['destination']}. No Discussion was created."

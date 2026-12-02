@@ -374,7 +374,7 @@ def _style_window(root) -> None:
 
 
 def _present_window(root) -> None:
-    """Map the finished dialog normally and request foreground focus once."""
+    """Map the finished dialog and acquire its modal grab after mapping."""
     import tkinter as tk
 
     root.update_idletasks()
@@ -390,6 +390,7 @@ def _present_window(root) -> None:
             if root.winfo_exists():
                 root.lift()
                 root.focus_force()
+                root.grab_set()
         except tk.TclError:
             logger.debug("Support window closed before foreground focus")
 
@@ -895,7 +896,6 @@ def show_review(request: dict) -> dict | None:
     if mode != "result":
         root.after(300_000, close)  # parent independently enforces approval expiry
     _present_window(root)
-    root.grab_set()
     root.mainloop()
     return result
 

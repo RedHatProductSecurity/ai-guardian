@@ -233,6 +233,33 @@ def test_result_dialog_failure_never_claims_successful_export_was_unsent(
     assert "Nothing was sent" not in notify.call_args.args[1]
 
 
+def test_review_startup_failure_is_not_reported_as_destination_failure(
+    bundle, monkeypatch
+):
+    bundle_id, root, info = bundle
+    monkeypatch.setattr(bundles, "_active_bundles", {bundle_id: info})
+    monkeypatch.setattr(
+        gh,
+        "review_dialog",
+        Mock(
+            side_effect=gh.GitHubError(
+                "Native review unavailable.", code="review_unavailable"
+            )
+        ),
+    )
+    notify = Mock()
+    monkeypatch.setattr(tray_support, "show_notification", notify)
+
+    result = tray_support.run_support_flow()
+
+    assert result["error_code"] == "review_unavailable"
+    message = notify.call_args.args[1]
+    assert "native support review dialog is unavailable" in message.lower()
+    assert "destination" not in message.lower()
+    assert "uncertain" not in message.lower()
+    assert str(root) in message
+
+
 @pytest.fixture
 def native(monkeypatch):
     root = Mock()
@@ -1388,12 +1415,14 @@ def test_native_support_window_is_restored_raised_and_focused(native, mode):
     root.attributes.assert_any_call("-topmost", True)
     root.after_idle.call_args.args[0]()  # Focus after mapping, not before layout.
     root.focus_force.assert_called_once()
+    root.grab_set.assert_called_once()
     release = next(
         call.args[1] for call in root.after.call_args_list if call.args[0] == 200
     )
     release()
     root.attributes.assert_called_with("-topmost", False)
     assert root.focus_force.call_count == 2
+    assert root.grab_set.call_count == 2
     calls = [call[0] for call in root.method_calls]
     assert (
         calls.index("withdraw")
