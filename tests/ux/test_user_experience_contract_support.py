@@ -1,8 +1,9 @@
 """Public support UX contracts. Never read personal config or publish live data.
 
 Manual desktop verification:
-0. With no daemon targets, choose Contact supports — local tray host immediately
-   above About. It opens a native modal, never a shell; it must not auto-submit.
+0. With no daemon targets, choose Contact supports — local tray host with the
+   Resources submenu between it and About. It opens a native modal, never a
+   shell; it must not auto-submit.
    With one daemon, the flat menu has one Contact supports daemon action and no
    local-host duplicate. With multiple daemons, each daemon submenu has exactly
    one Contact supports action and the root menu has no local-host action. When a

@@ -19,6 +19,13 @@ REFRESH_INTERVAL = 10
 WAKE_GAP_THRESHOLD = 30
 AUTOSTART_COOLDOWN = 5.0
 
+NOTEBOOKLM_URL = (
+    "https://notebook.google.com/notebook/9b78ebca-d327-4df7-8f2e-64e518f2ddcb"
+)
+PROJECT_URL = "https://github.com/RedHatProductSecurity/ai-guardian"
+DOCS_URL = "https://ai-guardian.readthedocs.io"
+PYPI_URL = "https://pypi.org/project/ai-guardian"
+
 
 def about_label(_item=None):
     """Build About menu label with tray version."""
@@ -28,6 +35,49 @@ def about_label(_item=None):
         return f"About — v{__version__}"
     except ImportError:
         return "About"
+
+
+def get_resource_urls(version=None):
+    """Return the version-aware URLs shown in the tray Resources menu."""
+    if version is None:
+        from ai_guardian import __version__
+
+        version = __version__
+
+    from ai_guardian.build_info import is_development_version
+
+    if is_development_version(version):
+        docs_url = f"{DOCS_URL}/en/latest/"
+        pypi_url = f"{PYPI_URL}/"
+    else:
+        docs_url = f"{DOCS_URL}/en/v{version}/"
+        pypi_url = f"{PYPI_URL}/{version}/"
+    return (
+        ("Ask anything in NotebookLM", NOTEBOOKLM_URL),
+        ("Documentation", docs_url),
+        ("GitHub repository", PROJECT_URL),
+        ("PyPI", pypi_url),
+    )
+
+
+def open_resource(url):
+    """Open a Resources menu URL in the user's default browser."""
+    from ai_guardian.desktop_utils import open_url
+
+    open_url(url)
+
+
+def build_resources_menu(pystray, version=None):
+    """Build the daemon-independent Resources submenu."""
+    items = []
+    for label, url in get_resource_urls(version):
+        items.append(
+            pystray.MenuItem(
+                label,
+                lambda _icon, _item, url=url: open_resource(url),
+            )
+        )
+    return pystray.Menu(*items)
 
 
 def build_about_text():

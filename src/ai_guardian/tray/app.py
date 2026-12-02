@@ -638,6 +638,10 @@ class DaemonTray:
                 else []
             ),
             pystray.MenuItem(
+                "Resources",
+                tray_menu.build_resources_menu(pystray),
+            ),
+            pystray.MenuItem(
                 tray_menu.about_label,
                 self._menu._on_about,
                 enabled=lambda _: (

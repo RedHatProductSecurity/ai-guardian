@@ -98,9 +98,11 @@ def test_host_support_entry_is_only_shown_without_daemon_targets(monkeypatch, ta
     assert len(support) == 1
     assert support[0].enabled is True
     labels = [getattr(entry, "text", None) for entry in rendered]
-    assert labels.index("Contact supports — local tray host") + 1 == labels.index(
-        menu.about_label
-    )
+    support_index = labels.index("Contact supports — local tray host")
+    resources_index = labels.index("Resources")
+    about_index = labels.index(menu.about_label)
+    assert support_index + 1 == resources_index
+    assert resources_index + 1 == about_index
     launch.assert_not_called()
 
     support[0].action(None, support[0])
