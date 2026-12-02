@@ -84,13 +84,6 @@ jobs:
       BUILD_DATE: ${{ needs.resolve-source.outputs.build_date }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout selected source
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.resolve-source.outputs.source_sha }}
-          fetch-depth: 1
-      - name: Verify exact preflight source
-        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Load verifier from the executing workflow revision
         if: github.event_name == 'schedule'
         env:
@@ -100,6 +93,12 @@ jobs:
           [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/contents/scripts/nightly_rc.py?ref=$WORKFLOW_SHA" \
             --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/nightly_rc.py"
+      - name: Read selected source metadata without executing it
+        if: github.event_name == 'schedule'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/pyproject.toml?ref=$SOURCE_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/pyproject.toml"
       - name: Verify whether the scheduled SHA already has a complete RC
         id: check
         env:
@@ -117,9 +116,11 @@ jobs:
             exit 0
           fi
           BASE_VERSION=$(python - <<'PY'
+          import os
           import re
           from pathlib import Path
-          print(re.search(r'version = "([^"]+)"', Path("pyproject.toml").read_text()).group(1))
+          path = Path(os.environ["RUNNER_TEMP"]) / "pyproject.toml"
+          print(re.search(r'version = "([^"]+)"', path.read_text()).group(1))
           PY
           )
           PREFLIGHT_OUTPUT="$RUNNER_TEMP/nightly-preflight-output"

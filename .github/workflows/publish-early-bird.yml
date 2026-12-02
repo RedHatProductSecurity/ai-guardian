@@ -67,14 +67,23 @@ jobs:
       published: ${{ steps.check.outputs.published }}
     env:
       SOURCE_SHA: ${{ needs.resolve-source.outputs.source_sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout selected source
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.resolve-source.outputs.source_sha }}
-          fetch-depth: 1
-      - name: Verify exact preflight source
-        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Load verifier from the executing workflow revision
+        if: github.event_name == 'schedule'
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/early_bird.py?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/early_bird.py"
+      - name: Read selected source metadata without executing it
+        if: github.event_name == 'schedule'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/pyproject.toml?ref=$SOURCE_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/pyproject.toml"
       - name: Verify whether the scheduled SHA is already on PyPI
         id: check
         env:
@@ -92,15 +101,17 @@ jobs:
             exit 0
           fi
           BASE=$(python - <<'PY'
+          import os
           import re
           from pathlib import Path
-          version = re.search(r'(?m)^version\s*=\s*"([^"]+)"$', Path("pyproject.toml").read_text()).group(1)
+          path = Path(os.environ["RUNNER_TEMP"]) / "pyproject.toml"
+          version = re.search(r'(?m)^version\s*=\s*"([^"]+)"$', path.read_text()).group(1)
           print(re.fullmatch(r"(\d+\.\d+\.\d+)(?:-dev|\.dev\d+)", version).group(1))
           PY
           )
           python -m pip install --quiet packaging
           PREFLIGHT_OUTPUT="$RUNNER_TEMP/early-bird-preflight-output"
-          GITHUB_OUTPUT="$PREFLIGHT_OUTPUT" python scripts/early_bird.py check \
+          GITHUB_OUTPUT="$PREFLIGHT_OUTPUT" python "$RUNNER_TEMP/early_bird.py" check \
             --base "$BASE" --source-sha "$SOURCE_SHA"
           cat "$PREFLIGHT_OUTPUT" >> "$GITHUB_OUTPUT"
           PUBLISHED=$(sed -n 's/^published=//p' "$PREFLIGHT_OUTPUT")

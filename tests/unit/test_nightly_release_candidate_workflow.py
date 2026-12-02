@@ -43,6 +43,10 @@ def test_readiness_is_called_for_selected_sha_before_promotion():
     assert any(
         "GITHUB_STEP_SUMMARY" in step.get("run", "") for step in preflight["steps"]
     )
+    assert not any(
+        step.get("uses") == "actions/checkout@v7" for step in preflight["steps"]
+    )
+    assert "contents/pyproject.toml?ref=$SOURCE_SHA" in json.dumps(preflight)
     assert readiness["uses"] == "./.github/workflows/release-readiness.yml"
     assert "source_ref" in readiness["with"]
     assert set(readiness["needs"]) == {"resolve-source", "preflight"}
@@ -329,11 +333,15 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
     assert "always()" not in jobs["publish"]["if"]
     assert "continue-on-error" not in jobs["publish"]
     assert jobs["preflight"]["outputs"]["skip"] == "${{ steps.check.outputs.skip }}"
+    assert not any(
+        step.get("uses") == "actions/checkout@v7" for step in jobs["preflight"]["steps"]
+    )
+    assert "contents/pyproject.toml?ref=$SOURCE_SHA" in json.dumps(jobs["preflight"])
     preflight_script = next(
         step for step in jobs["preflight"]["steps"] if step.get("id") == "check"
     )["run"]
     assert 'EVENT_NAME" != "schedule"' in preflight_script
-    assert "scripts/early_bird.py check" in preflight_script
+    assert 'early_bird.py" check' in preflight_script
     assert "No skip decision was made" in jobs["preflight"]["steps"][-1]["run"]
     source_input = workflow["on"]["workflow_dispatch"]["inputs"]["source_sha"]
     assert source_input["required"] is False
