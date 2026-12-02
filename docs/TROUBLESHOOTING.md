@@ -4,6 +4,63 @@ Common issues with the AI Guardian daemon, system tray, container deployments, a
 
 ## General Diagnostics
 
+### Codex or OpenCode Stops Using AI Guardian After an Upgrade
+
+Codex hooks and the OpenCode bridge are generated for the AI Guardian
+installation that is active when setup runs. If you switch installation
+methods, the executable may move or the host application may no longer see
+the same `PATH`. Common examples include switching between Homebrew, `pipx`,
+`uv`, and a Python virtual environment, or upgrading Python and removing the
+old environment.
+
+Use the environment that should own the integration and verify the executable
+before reinstalling the host integration:
+
+```bash
+command -v ai-guardian
+ai-guardian --version
+```
+
+If `command -v` is empty or resolves to an old installation, activate or
+upgrade the intended environment first. Then rerun setup for each affected
+host:
+
+```bash
+ai-guardian setup --ide codex --force
+ai-guardian setup --ide opencode --force
+ai-guardian doctor
+```
+
+When changing installation methods, uninstall the old installation with the
+manager that installed it before relying on the new one. For example, use
+`brew uninstall ai-guardian`, `pipx uninstall ai-guardian`, or `uv tool
+uninstall ai-guardian` as applicable. Confirm which candidates remain and
+which one wins `PATH` resolution:
+
+This is normal Python command-installation behavior, not an AI Guardian
+specific behavior: each environment can install its own console-script wrapper, and
+the first matching directory on `PATH` wins while older environments remain.
+
+```bash
+type -a ai-guardian
+command -v ai-guardian
+ai-guardian --version
+```
+
+If the shell cached the old command, start a new shell or refresh its command
+hash (`hash -r` in Bash; `rehash` in Zsh) before running setup. Otherwise the
+new installation may be present but `which`/`command -v` can still select the
+old executable, causing the generated Codex hook or OpenCode bridge to keep
+using the old version.
+
+Use only the command for the host being repaired. Setup updates AI Guardian's
+managed entries and preserves unrelated host hooks and settings. A full host
+restart is required after changing a Codex hook or the OpenCode plugin/bridge;
+restarting only the AI Guardian daemon does not make the host reload those
+files. If the host is launched from the macOS GUI, make sure the selected
+installation is visible to that GUI environment rather than only to an
+interactive terminal shell.
+
 Run `ai-guardian doctor` for a comprehensive health check covering config validation, scanner availability and selection, hook installation, permissions, unknown config keys, and more. The scanner report lists supported engines and warns when enabled secret scanning omits the built-in `toml-patterns` engine. Installed CLI integrations include their detected executable version; versions below 1.0.0 include a non-blocking upstream-stability advisory, while unavailable or unparsable versions are not classified. This advisory does not change hook/configuration health. Runtime activation is reported separately: **Unverified** means no host runtime signal confirmed a plugin load or hook invocation, not that configuration is unhealthy. CLI version and saved configuration checks are not activation proof. OpenCode also reports its V1 or V2 generation. For the tray-launched Console, local health is evaluated by the active daemon so it reflects the daemon's runtime context. Use `--json` for machine-readable output, including structured CLI advisory and runtime activation details.
 
 ```bash
