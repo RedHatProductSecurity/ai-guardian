@@ -420,7 +420,11 @@ if [ "$(uname -s)" = "Linux" ]; then
     elif [ "$INSTALL_MODE" = "uv" ]; then
         # uv tool creates an isolated env that can't see system gi.
         # Symlink system gi into uv's site-packages (no compilation needed).
-        GI_PATH=$("$PYTHON" -c "import gi; print(gi.__path__[0])" 2>/dev/null)
+        # Guard the optional probe: set -e must not abort before the warning
+        # below when the selected system Python cannot import gi.
+        if ! GI_PATH=$("$PYTHON" -c "import gi; print(gi.__path__[0])" 2>/dev/null); then
+            GI_PATH=""
+        fi
         if [ -n "$GI_PATH" ]; then
             UV_TOOL_DIR="$HOME/.local/share/uv/tools/ai-guardian"
             UV_SITE=$(find "$UV_TOOL_DIR" -path "*/site-packages" -type d 2>/dev/null | head -1)

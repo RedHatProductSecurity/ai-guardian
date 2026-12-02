@@ -76,3 +76,35 @@ LOW_ENTROPY_CASES = (
         "tskey-webhook-k" + "A" * 12 + "CNTRL-" + "A" * 32,
     ),
 )
+
+# Distinct from the #2632 cases, whose inventory is checked by existing CI smoke.
+ISSUE_2943_CASES = (
+    (
+        "cal-api-key",
+        "Cal.com API Key",
+        "cal_live_" + sha256(b"synthetic-cal-key").hexdigest()[:32],
+    ),
+    (
+        "jina-ai-api-key",
+        "Jina AI API Key",
+        "jina_" + _alphanumeric("synthetic-jina-key", 58) + "_-",
+    ),
+    (
+        "daytona-api-key",
+        "Daytona API Key",
+        "dtn_" + sha256(b"synthetic-daytona-key").hexdigest(),
+    ),
+    (
+        "tavily-api-key",
+        "Tavily API Key",
+        "tvly-" + _alphanumeric("synthetic-tavily-short", 32),
+    ),
+    (
+        "tavily-api-key",
+        "Tavily API Key",
+        "tvly-"
+        + _alphanumeric("synthetic-tavily-id", 6)
+        + "-"
+        + _alphanumeric("synthetic-tavily-long", 42),
+    ),
+)
