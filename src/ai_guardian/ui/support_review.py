@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 
 logger = logging.getLogger(__name__)
+_MODAL_UNAVAILABLE = "__AI_GUARDIAN_MODAL_UNAVAILABLE__"
+_WINDOW_PRESENTED = False
 MAX_PREVIEW_BYTES = 1_000_000
 DELIVERY_DESTINATIONS = {
     "Create ZIP only": "zip",
@@ -427,6 +429,8 @@ def _place_review_window(window, request, width, height):
 
 
 def show_review(request: dict) -> dict | None:
+    global _WINDOW_PRESENTED
+
     import tkinter as tk
     from tkinter import ttk
     from tkinter.scrolledtext import ScrolledText
@@ -894,13 +898,20 @@ def show_review(request: dict) -> dict | None:
     ).pack(side="right", padx=8)
     root.protocol("WM_DELETE_WINDOW", close)
     if mode != "result":
-        root.after(300_000, close)  # parent independently enforces approval expiry
+        try:
+            timeout_seconds = max(1, int(request.get("timeout_seconds", 900)))
+        except (TypeError, ValueError):
+            timeout_seconds = 900
+        root.after(timeout_seconds * 1000, close)
     _present_window(root)
+    _WINDOW_PRESENTED = True
     root.mainloop()
     return result
 
 
 def main() -> int:
+    global _WINDOW_PRESENTED
+
     try:
         request = json.load(sys.stdin)
         result = show_review(request)
@@ -909,6 +920,8 @@ def main() -> int:
     except Exception:
         # UI startup errors may contain local paths or displayed content. The
         # backend emits a constant error, not the child's exception or stderr.
+        if not _WINDOW_PRESENTED:
+            print(_MODAL_UNAVAILABLE, flush=True)
         logger.warning("Native support review could not be opened")
         return 1
 

@@ -49,6 +49,7 @@ class SandboxProgress:
         self._lock = threading.Lock()
         self._closed = False
         self._failed = False
+        self._cancelled = threading.Event()
         self._connect_available = False
         self._connect_requested = False
         self._ready = threading.Event()
@@ -81,6 +82,8 @@ class SandboxProgress:
                     continue
                 if isinstance(event, dict) and event.get("type") == "connect":
                     self._request_connect()
+                elif isinstance(event, dict) and event.get("type") == "cancel":
+                    self._cancelled.set()
         except (OSError, ValueError, TypeError):
             logger.debug("Unable to read sandbox progress readiness", exc_info=True)
         finally:
@@ -131,6 +134,10 @@ class SandboxProgress:
         """Update the visible state without adding a runtime log line."""
         if message:
             self._send({"type": "status", "message": str(message)})
+
+    def is_cancelled(self) -> bool:
+        """Return whether the user requested cancellation in the child UI."""
+        return self._cancelled.is_set()
 
     def _send_terminal(self, payload: Dict[str, Any]) -> bool:
         """Send a terminal dialog update and release the child stdin."""
@@ -209,6 +216,10 @@ class _FallbackSandboxProgress:
         if message and not self._closed:
             self._status = str(message)
             logger.debug("Sandbox progress (%s): %s", self._provider, self._status)
+
+    def is_cancelled(self) -> bool:
+        """Fallback progress has no interactive cancellation control."""
+        return False
 
     def close(self) -> bool:
         self._closed = True
@@ -1110,6 +1121,7 @@ def _show_tkinter_progress(
     message: str,
     *,
     screen_bounds: Optional[ScreenBounds] = None,
+    cancelable: bool = False,
 ) -> None:
     """Show live sandbox output and keep failed operations available."""
     import tkinter as tk
@@ -1132,7 +1144,7 @@ def _show_tkinter_progress(
     frame.grid(row=0, column=0, sticky="nsew")
     root.rowconfigure(0, weight=1)
     root.columnconfigure(0, weight=1)
-    frame.rowconfigure(2, weight=1)
+    frame.rowconfigure(3, weight=1)
     frame.columnconfigure(0, weight=1)
 
     ttk.Label(frame, text=message, justify="left", wraplength=700).grid(
@@ -1142,9 +1154,12 @@ def _show_tkinter_progress(
     ttk.Label(frame, textvariable=status, justify="left").grid(
         row=1, column=0, sticky="w", pady=(0, 10)
     )
+    progressbar = ttk.Progressbar(frame, mode="indeterminate")
+    progressbar.grid(row=2, column=0, sticky="ew", pady=(0, 10))
+    progressbar.start(12)
 
     log_frame = ttk.Frame(frame)
-    log_frame.grid(row=2, column=0, sticky="nsew")
+    log_frame.grid(row=3, column=0, sticky="nsew")
     log_frame.rowconfigure(0, weight=1)
     log_frame.columnconfigure(0, weight=1)
     text = tk.Text(log_frame, wrap="none", state="disabled")
@@ -1172,7 +1187,7 @@ def _show_tkinter_progress(
         text="Wrap lines",
         variable=wrap_lines,
         command=toggle_wrap,
-    ).grid(row=3, column=0, sticky="w", pady=(8, 0))
+    ).grid(row=4, column=0, sticky="w", pady=(8, 0))
 
     def replace_log(value: str) -> None:
         text.configure(state="normal")
@@ -1205,21 +1220,40 @@ def _show_tkinter_progress(
             connect_button.configure(state="normal")
 
     ttk.Label(frame, textvariable=copy_status, justify="left").grid(
-        row=4, column=0, sticky="w", pady=(8, 0)
+        row=5, column=0, sticky="w", pady=(8, 0)
     )
 
     def close() -> None:
+        progressbar.stop()
+        root.destroy()
+
+    def cancel() -> None:
+        nonlocal completed
+        if completed:
+            close()
+            return
+        try:
+            print(json.dumps({"type": "cancel"}), flush=True)
+        except (OSError, ValueError):
+            logger.debug("Unable to send sandbox progress cancellation", exc_info=True)
+        completed = True
+        progressbar.stop()
         root.destroy()
 
     button_frame = ttk.Frame(frame)
-    button_frame.grid(row=5, column=0, sticky="e", pady=(12, 0))
+    button_frame.grid(row=6, column=0, sticky="e", pady=(12, 0))
     connect_button = ttk.Button(button_frame, text="Connect", command=connect)
     copy_button = ttk.Button(button_frame, text="Copy", command=copy)
-    close_button = ttk.Button(button_frame, text="Close", command=close)
+    cancel_button = ttk.Button(
+        button_frame,
+        text="Cancel" if cancelable else "Close",
+        command=cancel if cancelable else close,
+    )
     copy_button.pack(side="left")
-    close_button.pack(side="left", padx=(8, 0))
-    root.protocol("WM_DELETE_WINDOW", close)
-    root.bind("<Escape>", lambda _event: close())
+    cancel_button.pack(side="left", padx=(8, 0))
+    close_handler = cancel if cancelable else close
+    root.protocol("WM_DELETE_WINDOW", close_handler)
+    root.bind("<Escape>", lambda _event: close_handler())
 
     def read_updates() -> None:
         try:
@@ -1243,9 +1277,13 @@ def _show_tkinter_progress(
                     status.set(str(update.get("message") or "Running..."))
                 elif update_type == "close":
                     completed = True
+                    progressbar.stop()
                     root.after(0, close)
                 elif update_type == "complete":
                     completed = True
+                    progressbar.stop()
+                    if cancelable:
+                        cancel_button.configure(text="Close", command=close)
                     final_log = update.get("log")
                     if isinstance(final_log, str) and final_log != "".join(log_parts):
                         log_parts[:] = [final_log]
@@ -1586,6 +1624,7 @@ def _show_tkinter_progress_subprocess(
     *,
     screen_bounds: Optional[ScreenBounds] = None,
     on_connect: Optional[Callable[[], Any]] = None,
+    cancelable: bool = False,
 ) -> Optional[SandboxProgress]:
     """Start the live progress window outside the tray process."""
     payload = json.dumps(
@@ -1593,6 +1632,7 @@ def _show_tkinter_progress_subprocess(
             "title": title,
             "message": message,
             "screen_bounds": screen_payload(screen_bounds),
+            "cancelable": bool(cancelable),
         },
         ensure_ascii=False,
     )
@@ -1601,7 +1641,7 @@ def _show_tkinter_progress_subprocess(
         "from ai_guardian.tray.sandbox_dialog import _show_tkinter_progress; "
         "p=json.loads(__import__('sys').argv[1]); "
         "_show_tkinter_progress(p['title'], p['message'], "
-        "screen_bounds=p.get('screen_bounds'))"
+        "screen_bounds=p.get('screen_bounds'), cancelable=p.get('cancelable', False))"
     )
     try:
         process = subprocess.Popen(
@@ -2102,6 +2142,7 @@ def show_sandbox_progress(
     *,
     screen_bounds: Optional[ScreenBounds] = None,
     on_connect: Optional[Callable[[], Any]] = None,
+    cancelable: bool = False,
 ) -> Optional[Any]:
     """Start sandbox progress using the configured provider cascade."""
     try:
@@ -2114,6 +2155,7 @@ def show_sandbox_progress(
                 options["screen_bounds"] = screen_bounds
             if on_connect is not None:
                 options["on_connect"] = on_connect
+            options["cancelable"] = bool(cancelable)
             progress = _show_tkinter_progress_subprocess(title, message, **options)
             if progress is not None:
                 return progress

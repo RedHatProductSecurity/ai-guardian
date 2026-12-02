@@ -1294,6 +1294,34 @@ def test_tray_default_review_failure_is_not_reported_as_destination_uncertainty(
     assert str(root) in message
 
 
+def test_tray_preparation_cancel_stops_before_review_or_send(support, monkeypatch):
+    """USER EXPERIENCE: Cancel closes preparation without sending diagnostics."""
+    from ai_guardian.tray import support as tray_support
+
+    root, info, _ = support
+    bundle_id = "support-preparation-cancelled"
+    progress = Mock()
+    progress.is_cancelled.return_value = True
+    monkeypatch.setattr(
+        tray_support, "_start_preparation_progress", lambda *args: progress
+    )
+    monkeypatch.setattr(bundles, "_active_bundles", {bundle_id: info})
+    monkeypatch.setattr(
+        bundles, "prepare_bundle", lambda **kwargs: {"bundle_id": bundle_id}
+    )
+    review = Mock()
+    sender = Mock()
+    monkeypatch.setattr(gh, "review_dialog", review)
+    monkeypatch.setattr(bundles, "send_bundle", sender)
+
+    result = tray_support.run_support_flow()
+
+    assert result["error_code"] == "cancelled"
+    review.assert_not_called()
+    sender.assert_not_called()
+    assert bundle_id not in bundles._active_bundles
+
+
 def test_tray_local_export_remains_available_to_subsequent_terminal_send(
     support, monkeypatch, tmp_path, capsys
 ):
@@ -1440,7 +1468,10 @@ def test_tray_support_preserves_explicit_public_review(support, monkeypatch, app
     )
     try:
         result = tray_support.run_support_flow()
-        assert modes == ["delivery", "edit", "upload", "approve", "result"]
+        expected_modes = ["delivery", "edit", "upload", "approve"]
+        if approve:
+            expected_modes.append("result")
+        assert modes == expected_modes
         assert root.exists()
         daemon.assert_not_called()
         if approve:

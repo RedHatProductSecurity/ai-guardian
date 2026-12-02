@@ -124,8 +124,7 @@ def test_delayed_support_worker_and_all_review_stages_keep_click_origin(
 
     monkeypatch.setattr(support, "_run_support_flow", collect)
     monkeypatch.setattr(
-        github_support,
-        "subprocess",
+        "ai_guardian.ui.modal.subprocess",
         SimpleNamespace(run=child, SubprocessError=subprocess.SubprocessError),
     )
     monkeypatch.setattr("ai_guardian.ui.display._ensure_tcl_library", lambda: None)

@@ -7,6 +7,7 @@ import uuid
 from copy import copy, deepcopy
 from functools import partial
 from pathlib import Path
+from typing import Any, Callable
 
 from ai_guardian.reporting import github_support as github
 from ai_guardian.reporting import support_bundle as bundles
@@ -17,8 +18,91 @@ logger = logging.getLogger(__name__)
 _review_lock = threading.Lock()
 
 
-def _show_result(result: dict, info: dict) -> None:
+class _SupportCancelled(Exception):
+    """Stop support preparation after the user cancels its progress window."""
+
+
+def _result_message(result: dict, info: dict) -> str:
+    """Return a safe user-facing result message for modal and fallback paths."""
+    path = info.get("temp_path", "")
+    if result.get("error_code") == "review_unavailable":
+        if result.get("gist_url") or result.get("delivery_status") == "gist_only":
+            message = (
+                "The native support review dialog is unavailable or timed out. "
+                "No Discussion was created."
+            )
+        elif result.get("delivery_status") == "zip_only":
+            message = (
+                "The native support review dialog is unavailable or timed out. "
+                "Nothing was sent."
+            )
+        else:
+            message = (
+                "The native support review dialog is unavailable or timed out. "
+                "Nothing was sent."
+            )
+    elif result.get("error_code") == "review_failed":
+        message = result.get(
+            "message", "The support review ended without a complete response."
+        )
+    elif result.get("delivery_status") == "zip_only":
+        message = f"ZIP created locally: {result['zip_path']}. No files were uploaded or sent to support. The ZIP is not encrypted."
+    elif result.get("delivery_status") == "local_only":
+        message = f"Bundle exported locally to {result['destination']}. No Discussion was created."
+    elif result.get("delivery_status") == "manual_required":
+        message = f"Attach {result['zip_path']} in your mail client and send it yourself. AI Guardian has not sent an email."
+    elif result.get("status") == "sent":
+        url = result.get("discussion_url")
+        message = (
+            f"Support Discussion created: {url}" if url else "Support export completed."
+        )
+    elif result.get("message"):
+        message = str(result["message"])
+    else:
+        message = (
+            "Support did not complete. Retain any local diagnostics and try again."
+        )
+    if (
+        path
+        and Path(path).is_dir()
+        and result.get("status") != "sent"
+        and "Prepared files remain at" not in message
+    ):
+        message += f" Prepared files remain at {path}."
+    if result.get("gist_url"):
+        message += f" Diagnostic Gist already uploaded: {result['gist_url']}. Open it to manage or delete it."
+    if info.get("source") and info["source"] != "Local tray host":
+        message = f"{info['source']}: {message}"
+    return message
+
+
+def _show_message_modal(message: str, screen_bounds=None) -> bool:
+    """Use the common modal dispatcher for support errors and fallbacks."""
+    try:
+        from ai_guardian.tray.plugins import show_dialog
+
+        # Simple native message dialogs do not support monitor placement on
+        # Linux/macOS. Passing bounds would exclude the native provider and
+        # route the error back to the failing Tk review path.
+        return bool(
+            show_dialog(
+                "AI Guardian Support",
+                message,
+            )
+        )
+    except Exception:
+        logger.warning("Support result message modal could not be opened")
+        return False
+
+
+def _show_result(result: dict, info: dict, screen_bounds=None) -> None:
     """Presentation failures must never misreport an already completed send."""
+    message = _result_message(result, info)
+    if result.get("status") == "error":
+        if not _show_message_modal(message, screen_bounds):
+            show_notification("AI Guardian Support", message)
+        return
+
     path = info.get("temp_path", "")
     request = {
         "mode": "result",
@@ -34,45 +118,84 @@ def _show_result(result: dict, info: dict) -> None:
     }
     try:
         github.review_dialog(request)
-    except github.GitHubError:
-        if result.get("error_code") == "review_unavailable":
-            if result.get("gist_url") or result.get("delivery_status") == "gist_only":
-                message = (
-                    "The native support review dialog is unavailable or timed out. "
-                    "No Discussion was created."
-                )
-            else:
-                message = (
-                    "The native support review dialog is unavailable or timed out. "
-                    "Nothing was sent."
-                )
-            if path and Path(path).is_dir():
-                message += f" Prepared files remain at {path}."
-            message += (
-                " Retry Contact supports on a desktop with a working native dialog."
-            )
-        elif result.get("delivery_status") == "zip_only":
-            message = f"ZIP created locally: {result['zip_path']}. No files were uploaded or sent to support. The ZIP is not encrypted."
-        elif result.get("delivery_status") == "local_only":
-            message = f"Bundle exported locally to {result['destination']}. No Discussion was created."
-        elif result.get("delivery_status") == "manual_required":
-            message = f"Attach {result['zip_path']} in your mail client and send it yourself. AI Guardian has not sent an email."
-        elif result.get("status") == "sent":
-            url = result.get("discussion_url")
-            message = (
-                f"Support Discussion created: {url}"
-                if url
-                else "Support export completed."
-            )
-        elif result.get("delivery_status") == "uncertain":
-            message = "Support outcome is uncertain. Check the destination before retrying; retain the local bundle."
-        else:
-            message = "Support did not complete. Check the destination before retrying and retain any local diagnostics."
-        if result.get("gist_url"):
-            message += f" Diagnostic Gist already uploaded: {result['gist_url']}. Open it to manage or delete it."
-        if info.get("source") and info["source"] != "Local tray host":
-            message = f"{info['source']}: {message}"
+    except Exception:
+        logger.warning("Support result dialog could not be opened")
+        if not _show_message_modal(message, screen_bounds):
+            show_notification("AI Guardian Support", message)
+
+
+def _start_preparation_progress(message: str, screen_bounds=None):
+    """Start shared progress UI, keeping a notification only as a fallback."""
+    try:
+        from ai_guardian.tray.sandbox_dialog import show_sandbox_progress
+
+        progress = show_sandbox_progress(
+            "Preparing diagnostics",
+            message,
+            screen_bounds=screen_bounds,
+            cancelable=True,
+        )
+    except Exception:
+        logger.warning("Support preparation progress could not be opened")
+        progress = None
+    if progress is None or type(progress).__name__ == "_FallbackSandboxProgress":
         show_notification("AI Guardian Support", message)
+    return progress
+
+
+def _close_preparation_progress(progress) -> None:
+    if progress is not None:
+        try:
+            progress.close()
+        except Exception:
+            logger.debug("Support preparation progress could not close", exc_info=True)
+
+
+def _progress_cancelled(progress) -> bool:
+    checker = getattr(progress, "is_cancelled", None)
+    if not callable(checker):
+        return False
+    try:
+        return checker() is True
+    except Exception:
+        return False
+
+
+def _run_cancellable_preparation(work: Callable[[], Any], progress) -> Any:
+    """Run collection off the tray worker so Cancel can stop the review flow."""
+    if progress is None:
+        return work()
+
+    completed = threading.Event()
+    outcome: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            outcome["value"] = work()
+        except Exception as exc:
+            outcome["error"] = exc
+        finally:
+            value = outcome.get("value")
+            if _progress_cancelled(progress) and isinstance(value, dict):
+                bundle_id = value.get("bundle_id")
+                if bundle_id:
+                    try:
+                        bundles._cleanup_bundle(bundle_id)
+                    except Exception:
+                        logger.warning(
+                            "Cancelled support bundle cleanup failed", exc_info=True
+                        )
+            completed.set()
+
+    threading.Thread(target=run, daemon=True, name="support-preparation").start()
+    while not completed.wait(0.1):
+        if _progress_cancelled(progress):
+            raise _SupportCancelled
+    if _progress_cancelled(progress):
+        raise _SupportCancelled
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("value")
 
 
 def run_support_flow(
@@ -81,11 +204,16 @@ def run_support_flow(
     # Context belongs to this worker, not a bundle, source daemon or another
     # concurrent action. All review/consent/result children retain it.
     with monitor_origin(screen_bounds):
-        return _run_support_flow(destination=destination, target=target, client=client)
+        return _run_support_flow(
+            destination=destination,
+            target=target,
+            client=client,
+            screen_bounds=screen_bounds,
+        )
 
 
 def _run_support_flow(
-    *, destination: str | None = None, target=None, client=None
+    *, destination: str | None = None, target=None, client=None, screen_bounds=None
 ) -> dict:
     """Prepare source diagnostics, review on this desktop, never infer consent."""
     from ai_guardian.reporting.remote_support import (
@@ -96,28 +224,48 @@ def _run_support_flow(
 
     info = {}
     started_send = False
+    progress = None
+    phase = "preparation"
     try:
         if target is None:
-            prepared = (
-                bundles.prepare_bundle()
-                if destination is None
-                else bundles.prepare_bundle(export_destination=destination)
+            progress = _start_preparation_progress(
+                "Preparing local diagnostics. Nothing will be sent without review.",
+                screen_bounds,
             )
+            if progress is not None:
+                progress.update_status("Collecting local diagnostics...")
+            prepare = (
+                bundles.prepare_bundle
+                if destination is None
+                else lambda: bundles.prepare_bundle(export_destination=destination)
+            )
+            prepared = _run_cancellable_preparation(prepare, progress)
         else:
             source = source_label(target.name, target.runtime_type or target.runtime)
             info = {"source": source}
-            show_notification(
-                "AI Guardian Support",
+            progress = _start_preparation_progress(
                 f"Preparing diagnostics from {source}. Nothing will be sent without review.",
+                screen_bounds,
             )
+            if progress is not None:
+                progress.update_status(f"Collecting diagnostics from {source}...")
             if client is None:
                 raise SupportCollectionError(
                     "The selected daemon connection is unavailable. Nothing was sent."
                 )
-            payload = client.export_support(target)
-            prepared = import_diagnostics(payload, source)
+            payload = _run_cancellable_preparation(
+                lambda: client.export_support(target), progress
+            )
+            if progress is not None:
+                progress.update_status("Finalizing sanitized diagnostics...")
+            prepared = _run_cancellable_preparation(
+                lambda: import_diagnostics(payload, source), progress
+            )
+        _close_preparation_progress(progress)
+        progress = None
         bundle_id = prepared["bundle_id"]
         info = bundles._active_bundles[bundle_id]
+        phase = "review"
         if info["destination"] != github.DESTINATION:
             if not bundles._review_bundle_selection(bundle_id, info):
                 return {
@@ -127,9 +275,17 @@ def _run_support_flow(
                 }
         # Public send performs the same file/category modal plus its separate
         # exact-content, identity-bound final consent. Never synthesize approval.
+        phase = "send"
         started_send = True
         result = bundles.send_bundle(bundle_id)
         info = bundles._active_bundles.get(bundle_id, info)
+    except _SupportCancelled:
+        result = {
+            "status": "cancelled",
+            "error_code": "cancelled",
+            "delivery_status": "not_sent",
+            "message": bundles.CANCELLED_MESSAGE,
+        }
     except SupportCollectionError as exc:
         result = {
             "status": "error",
@@ -139,17 +295,24 @@ def _run_support_flow(
         }
     except github.GitHubError as exc:
         result = {"status": "error", "error_code": exc.code, "message": str(exc)}
-    except Exception:
+    except Exception as exc:
         # Collector or transport exceptions may contain private diagnostic data.
-        logger.warning("Tray support workflow could not complete")
+        logger.warning(
+            "Tray support workflow failed during %s (%s)", phase, type(exc).__name__
+        )
+        phase_messages = {
+            "preparation": "Support diagnostics could not be prepared. Nothing was sent; retain any prepared files locally.",
+            "review": "The support review could not be opened or completed. Nothing was sent; retain any prepared files locally.",
+            "send": "Support outcome is uncertain. Check the destination and your GitHub Gists before retrying.",
+        }
         result = {
             "status": "error",
             "error_code": "support",
             "delivery_status": "uncertain" if started_send else "not_sent",
-            "message": (
-                "Support outcome is uncertain. Check the destination and your GitHub Gists before retrying."
-                if started_send
-                else "Support preparation/review failed. Nothing was sent; retain any prepared files locally."
+            "phase": phase,
+            "message": phase_messages.get(
+                phase,
+                "Support could not complete. Retain any local diagnostics and try again.",
             ),
         }
         if started_send and info.get("destination") == github.DESTINATION:
@@ -161,8 +324,10 @@ def _run_support_flow(
                     gist_url=gist_url,
                     message=result["message"] + uploaded_notice(gist_url),
                 )
+    finally:
+        _close_preparation_progress(progress)
     if result.get("error_code") != "cancelled" or result.get("gist_url"):
-        _show_result(result, info)
+        _show_result(result, info, screen_bounds)
     return result
 
 
