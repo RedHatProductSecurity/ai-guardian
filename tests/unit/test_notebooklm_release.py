@@ -21,7 +21,16 @@ OLD_ID = "11111111-1111-4111-8111-111111111111"
 NEW_ID = "22222222-2222-4222-8222-222222222222"
 OTHER_ID = "33333333-3333-4333-8333-333333333333"
 GENERATED_TEXT_ID = "44444444-4444-4444-8444-444444444444"
-EXPORT = b"# Finalized release documentation\nVersion 1.2.3\n"
+LICENSE_ID = "55555555-5555-4555-8555-555555555555"
+NOTICE_ID = "66666666-6666-4666-8666-666666666666"
+EXPORT = (
+    b"# AI Guardian v1.2.3 - NotebookLM Release Source Set\n"
+    b"Covered release: AI Guardian v1.2.3 (tag v1.2.3)\n"
+    b"\nNotebookLM answers are AI-generated and may be inaccurate.\n"
+    b"# Finalized release documentation\nVersion 1.2.3\n"
+)
+LICENSE = b"Apache License\n"
+NOTICE = b"AI Guardian notice\n"
 
 
 def source(source_id, title="notebooklm-export.md", status=2, **fields):
@@ -52,6 +61,14 @@ def notebook_io(tmp_path, monkeypatch):
         help="NotebookLM Tools - Unified CLI for Google NotebookLM",
         auth="Authentication valid!\n  Profile: default\n  Account: private@example.invalid\n",
         export=EXPORT,
+        license=LICENSE,
+        notice=NOTICE,
+        upload_ids={
+            "notebooklm-export.md": NEW_ID,
+            "LICENSE": LICENSE_ID,
+            "NOTICE": NOTICE_ID,
+        },
+        uploaded_titles=[],
         failures={},
         outputs={},
         uploaded=False,
@@ -69,13 +86,31 @@ def notebook_io(tmp_path, monkeypatch):
         assert kwargs.get("cwd") == str(repo) or kwargs.get("cwd") == repo
         assert kwargs.get("stdin") == subprocess.DEVNULL
         if command[0] == "git":
+            if "ls-tree" in command:
+                path = command[-1]
+                content = {
+                    "docs/notebooklm-export.md": io.export,
+                    "LICENSE": io.license,
+                    "NOTICE": io.notice,
+                }.get(path)
+                if content is None:
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                return subprocess.CompletedProcess(command, 0, f"{path}\n", "")
             if "show" in command:
-                assert command[-1] == "v1.2.3:docs/notebooklm-export.md"
-                if "export" in io.failures:
+                path = command[-1].split(":", 1)[1]
+                if path == "docs/notebooklm-export.md":
+                    content = io.export
+                elif path == "LICENSE":
+                    content = io.license
+                elif path == "NOTICE":
+                    content = io.notice
+                else:
+                    content = b""
+                if path == "docs/notebooklm-export.md" and "export" in io.failures:
                     return subprocess.CompletedProcess(
                         command, 1, b"", b"private error"
                     )
-                return subprocess.CompletedProcess(command, 0, io.export, b"")
+                return subprocess.CompletedProcess(command, 0, content, b"")
             assert command[-1] == "--git-common-dir"
             return subprocess.CompletedProcess(command, 0, str(common) + "\n", "")
 
@@ -88,15 +123,32 @@ def notebook_io(tmp_path, monkeypatch):
         if stage == "source add":
             io.uploaded = True
             uploaded_file = Path(args[args.index("--file") + 1])
-            assert uploaded_file.name == "notebooklm-export.md"
-            assert uploaded_file.read_bytes() == io.export
+            assert uploaded_file.name in io.upload_ids
+            expected_content = {
+                "notebooklm-export.md": io.export,
+                "LICENSE": io.license,
+                "NOTICE": io.notice,
+            }[uploaded_file.name]
+            assert uploaded_file.read_bytes() == expected_content
             assert "--wait" in args and "--wait-timeout" in args and "--json" in args
-            io.sources.append(source(NEW_ID, status=io.status, type="generated_text"))
+            io.uploaded_titles.append(uploaded_file.name)
+            io.sources.append(
+                source(
+                    io.upload_ids[uploaded_file.name],
+                    uploaded_file.name,
+                    status=io.status,
+                    type="generated_text",
+                )
+            )
         elif stage == "source delete":
             io.deleted = True
-            assert args[2] == io.delete_id
+            assert args[2] in {
+                io.delete_id,
+                LICENSE_ID,
+                NOTICE_ID,
+            }
             assert "--confirm" in args and "--json" in args
-            io.sources = [entry for entry in io.sources if entry["id"] != io.delete_id]
+            io.sources = [entry for entry in io.sources if entry["id"] != args[2]]
         elif stage == "notebook rename":
             assert args[2:4] == [refresh_module.NOTEBOOK_ID, "AI Guardian v1.2.3"]
             assert args[-2:] == ["--profile", "default"]
@@ -105,7 +157,8 @@ def notebook_io(tmp_path, monkeypatch):
             ), "The audited notebook rename has no --json option"
             assert OLD_ID not in [entry["id"] for entry in io.sources]
             assert any(
-                entry["id"] == NEW_ID and entry["status"] == 2 for entry in io.sources
+                entry["id"] in {NEW_ID, LICENSE_ID, NOTICE_ID} and entry["status"] == 2
+                for entry in io.sources
             )
             if io.apply_rename:
                 io.title = args[3]
@@ -137,14 +190,24 @@ def notebook_io(tmp_path, monkeypatch):
                 "source add": json.dumps(
                     {
                         "source_type": "file",
-                        "source_id": NEW_ID,
-                        "title": "notebooklm-export.md",
+                        "source_id": (
+                            io.upload_ids[io.uploaded_titles[-1]]
+                            if io.uploaded_titles
+                            else NEW_ID
+                        ),
+                        "title": (
+                            io.uploaded_titles[-1]
+                            if io.uploaded_titles
+                            else "notebooklm-export.md"
+                        ),
                     }
                 ),
                 "source delete": json.dumps(
                     {
                         "status": "success",
-                        "deleted_source_ids": [io.delete_id],
+                        "deleted_source_ids": (
+                            [args[2]] if len(args) > 2 else [io.delete_id]
+                        ),
                         "deleted_count": 1,
                     }
                 ),
@@ -158,6 +221,28 @@ def notebook_io(tmp_path, monkeypatch):
     monkeypatch.setattr(refresh_module.subprocess, "run", run)
     monkeypatch.setattr(refresh_module.shutil, "which", lambda name: "/mock/bin/nlm")
     io.refresher = refresh_module.NotebookLMRefresher("1.2.3", str(repo), io.verify)
+    original_inventory = refresh_module.NotebookLMRefresher._inventory
+
+    def legacy_inventory(refresher):
+        inventory = original_inventory(refresher)
+        inventory["files"] = inventory["files"][:1]
+        inventory["source_digests"] = {
+            inventory["files"][0]["path"]: inventory["files"][0]["content"]
+            and refresh_module.hashlib.sha256(
+                inventory["files"][0]["content"]
+            ).hexdigest()
+        }
+        inventory["inventory_digest"] = inventory["source_digests"][
+            refresh_module.EXPORT_PATH
+        ]
+        return inventory
+
+    io.actual_inventory = original_inventory.__get__(
+        io.refresher, refresh_module.NotebookLMRefresher
+    )
+    monkeypatch.setattr(
+        refresh_module.NotebookLMRefresher, "_inventory", legacy_inventory
+    )
     return io
 
 
@@ -167,6 +252,187 @@ def mutations(io):
         for call in io.calls
         if call[1:3] in (["source", "add"], ["source", "delete"])
     ]
+
+
+def enable_multisource_inventory(io):
+    io.refresher._inventory = io.actual_inventory
+
+
+def test_multisource_refresh_uploads_tagged_export_license_and_notice(notebook_io):
+    io = notebook_io
+    enable_multisource_inventory(io)
+
+    result = io.refresher.refresh()
+
+    assert result.startswith("updated")
+    assert io.uploaded_titles == ["notebooklm-export.md", "LICENSE", "NOTICE"]
+    assert [entry["id"] for entry in io.sources] == [
+        OTHER_ID,
+        NEW_ID,
+        LICENSE_ID,
+        NOTICE_ID,
+    ]
+    add_indexes = [
+        index for index, call in enumerate(io.calls) if call[1:3] == ["source", "add"]
+    ]
+    delete_indexes = [
+        index
+        for index, call in enumerate(io.calls)
+        if call[1:3] == ["source", "delete"]
+    ]
+    assert len(add_indexes) == 3
+    assert len(delete_indexes) == 1
+    assert max(add_indexes) < delete_indexes[0]
+
+    state = json.loads(
+        (io.common / refresh_module.STATE_NAME).read_text(encoding="utf-8")
+    )
+    assert state["schema"] == 2
+    assert [entry["title"] for entry in state["managed_sources"]] == [
+        "notebooklm-export.md",
+        "LICENSE",
+        "NOTICE",
+    ]
+    assert "Apache License" not in json.dumps(state)
+    assert io.refresher.refresh().startswith("updated")
+    assert io.uploaded_titles == ["notebooklm-export.md", "LICENSE", "NOTICE"]
+    assert sum(call[1:3] == ["source", "add"] for call in io.calls) == 3
+
+
+def test_missing_tagged_notice_is_skipped_without_placeholder(notebook_io):
+    io = notebook_io
+    enable_multisource_inventory(io)
+    io.notice = None
+
+    assert io.refresher.refresh().startswith("updated")
+    assert io.uploaded_titles == ["notebooklm-export.md", "LICENSE"]
+    assert NOTICE_ID not in [entry["id"] for entry in io.sources]
+    assert not any(
+        call[1:3] == ["source", "add"]
+        and call[call.index("--file") + 1].endswith("/NOTICE")
+        for call in io.calls
+    )
+
+
+def test_development_snapshot_content_is_rejected_before_upload(notebook_io):
+    io = notebook_io
+    enable_multisource_inventory(io)
+    io.export += b"\nAI Guardian v1.2.3-dev\n"
+
+    with pytest.raises(refresh_module.RefreshError, match="development snapshot"):
+        io.refresher.refresh()
+
+    assert not mutations(io)
+
+
+def test_unbound_legal_source_title_stops_without_upload(notebook_io):
+    io = notebook_io
+    enable_multisource_inventory(io)
+    io.sources.append(source(GENERATED_TEXT_ID, "LICENSE", type="generated_text"))
+    before = list(io.sources)
+
+    with pytest.raises(refresh_module.RefreshError, match="not receipt-bound"):
+        io.refresher.refresh()
+
+    assert io.sources == before
+    assert not mutations(io)
+
+
+def test_partial_multisource_upload_persists_bound_progress_and_blocks_retry(
+    notebook_io,
+):
+    io = notebook_io
+    enable_multisource_inventory(io)
+
+    def fail_license():
+        return "license upload failed" if "LICENSE" in io.uploaded_titles else None
+
+    io.failures["source add"] = fail_license
+    with pytest.raises(refresh_module.RefreshError):
+        io.refresher.refresh()
+
+    state = json.loads(
+        (io.common / refresh_module.STATE_NAME).read_text(encoding="utf-8")
+    )
+    assert state["phase"] == "upload_intent"
+    assert state["uploading_path"] == "LICENSE"
+    assert state["managed_sources"][0]["new_id"] == NEW_ID
+    assert state["managed_sources"][1]["new_id"] is None
+    add_count = sum(call[1:3] == ["source", "add"] for call in io.calls)
+
+    io.failures.clear()
+    with pytest.raises(refresh_module.RefreshError, match="unconfirmed"):
+        io.refresher.refresh()
+    assert sum(call[1:3] == ["source", "add"] for call in io.calls) == add_count
+    assert OLD_ID in [entry["id"] for entry in io.sources]
+
+
+def test_legacy_complete_journal_adds_legal_sources_without_duplicate_export(
+    notebook_io,
+):
+    io = notebook_io
+    enable_multisource_inventory(io)
+    io.sources = [source(OTHER_ID, "unrelated-export.md"), source(NEW_ID)]
+    state = {
+        "schema": 1,
+        "notebook": refresh_module.NOTEBOOK_ID,
+        "version": "1.2.3",
+        "digest": refresh_module.hashlib.sha256(EXPORT).hexdigest(),
+        "profile": "default",
+        "baseline": [OLD_ID, OTHER_ID],
+        "old_id": OLD_ID,
+        "new_id": NEW_ID,
+        "phase": "complete",
+    }
+    (io.common / refresh_module.STATE_NAME).write_text(json.dumps(state))
+
+    assert io.refresher.refresh().startswith("updated")
+    assert io.uploaded_titles == ["LICENSE", "NOTICE"]
+    assert [entry["id"] for entry in io.sources] == [
+        OTHER_ID,
+        NEW_ID,
+        LICENSE_ID,
+        NOTICE_ID,
+    ]
+
+
+def test_legacy_migration_does_not_duplicate_unbound_legal_source(notebook_io):
+    io = notebook_io
+    enable_multisource_inventory(io)
+    io.sources = [
+        source(OTHER_ID, "unrelated-export.md"),
+        source(NEW_ID),
+        source(GENERATED_TEXT_ID, "LICENSE"),
+    ]
+    state = {
+        "schema": 1,
+        "notebook": refresh_module.NOTEBOOK_ID,
+        "version": "1.2.3",
+        "digest": refresh_module.hashlib.sha256(EXPORT).hexdigest(),
+        "profile": "default",
+        "baseline": [OLD_ID, OTHER_ID],
+        "old_id": OLD_ID,
+        "new_id": NEW_ID,
+        "phase": "complete",
+    }
+    (io.common / refresh_module.STATE_NAME).write_text(json.dumps(state))
+    before = list(io.sources)
+
+    with pytest.raises(refresh_module.RefreshError, match="not receipt-bound"):
+        io.refresher.refresh()
+
+    assert io.sources == before
+    assert not mutations(io)
+
+
+def test_newer_notebook_title_prevents_downgrade_without_journal(notebook_io):
+    io = notebook_io
+    io.title = "AI Guardian v1.2.4"
+
+    with pytest.raises(refresh_module.RefreshError, match="newer release"):
+        io.refresher.refresh()
+
+    assert not mutations(io)
 
 
 def test_upload_wait_verify_then_delete_only_exact_old_source(notebook_io):
@@ -970,7 +1236,7 @@ def test_receipt_persistence_failure_keeps_old_source_and_blocks_blind_retry(
     def save(state_file, state):
         nonlocal writes
         writes += 1
-        if writes == 2:
+        if writes == 3:
             raise refresh_module.RefreshError("state write failed")
         original_save(state_file, state)
 

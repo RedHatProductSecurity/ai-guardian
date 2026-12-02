@@ -578,40 +578,58 @@ environment-cookie overrides or switching accounts.
 
 The exact stable GitHub Release and production PyPI wheel/sdist must be published,
 as for [announcements](#production-release-announcements). A TestPyPI-only candidate
-does not qualify. The upload is a temporary copy of
-`vX.Y.Z:docs/notebooklm-export.md` from Git, **not** the current working-tree file.
-This step never regenerates the export or includes the next development snapshot.
+does not qualify. The refresh reads temporary copies of the following files from
+the immutable tag `vX.Y.Z`, **not** from the current working tree:
+
+- `docs/notebooklm-export.md`, uploaded as `notebooklm-export.md`
+- `LICENSE`, uploaded as `LICENSE`
+- `NOTICE`, uploaded as `NOTICE` when the tagged root file exists
+
+The release script generates a preamble in `notebooklm-export.md` that identifies
+**`AI Guardian vX.Y.Z`**, lists the managed source names, and states:
+
+> NotebookLM answers are AI-generated and may be inaccurate, incomplete, or out of date.
+> Verify claims against the cited release sources and repository. These answers are
+> not a substitute for security review or legal advice.
+
+The refresh never regenerates the export, uploads a `-dev` or working-tree file,
+or includes the next development snapshot. An export without the exact versioned
+preamble is rejected before any NotebookLM mutation.
 
 Uploaded local files have no in-place update. Replacement proceeds as follows:
 
-1. Discover sources in notebook `9b78ebca-d327-4df7-8f2e-64e518f2ddcb`; match only
-   the exact `notebooklm-export.md` title of a local-file/text source. If NotebookLM
-   reports the previously confirmed export as `generated_text`, an operator may
-   supply its exact full UUID with `--replace-generated-text-source-id UUID`.
-   This explicit override applies only to that exact title and UUID, is recorded in
-   the journal, and must be repeated on retries. Similar titles, other source IDs,
-   URLs, and notebook settings are never targets. Multiple exact matches or
-   incomplete discovery stop without changes.
-2. Persist upload intent in Git metadata, upload once with `--wait --json`, and
-   record the full returned source UUID. A separate source-list check must confirm
-   that this exact new source finished processing successfully. NotebookLM may
-   label that receipt-bound file as `generated_text`; only the UUID from the saved
-   upload receipt is accepted for the replacement.
-3. Only then delete the previously identified export UUID and verify that exactly
-   one processed export remains. An absent export is created once. Successful
-   repeat runs reuse the verified source instead of uploading duplicates.
-4. Rename that exact notebook to **`AI Guardian vX.Y.Z`**, then read back its
-   identity/title to verify the change. A notebook already bearing the exact title
-   needs no rename. Other settings are preserved; the title never advances on a
-   failed/unconfirmed source replacement.
+1. Discover sources in notebook `9b78ebca-d327-4df7-8f2e-64e518f2ddcb`. The exact
+   `notebooklm-export.md` title may use the existing full UUID override
+   `--replace-generated-text-source-id UUID` when NotebookLM reports the previously
+   confirmed export as `generated_text`. Existing `LICENSE` or `NOTICE` sources are
+   never assumed to belong to AI Guardian without a saved receipt-bound journal;
+   an unbound exact-title match stops safely instead of risking an unrelated source.
+   Similar titles, URLs, and notebook settings are never targets. Multiple exact
+   export matches or incomplete discovery stop without changes.
+2. Persist a schema-2 source inventory in Git metadata. Each managed path records
+   its tagged digest, old UUID, new UUID, upload receipt binding, and deletion
+   receipt status. A schema-1 single-export journal is migrated only after its
+   existing receipt is validated; it is never used to guess legal-source IDs.
+3. Persist upload intent before each mutating command, upload every tagged source
+   once with `--wait --json`, and record each full returned source UUID. A separate
+   source-list check must confirm every new source finished processing successfully
+   before any old managed source is deleted. NotebookLM may label a receipt-bound
+   file as `generated_text`; only the saved UUID is accepted.
+4. Delete only old UUIDs recorded by the journal, one at a time, and verify each
+   deletion. Optional `NOTICE` removal is receipt-bound when a later tag no longer
+   contains that file. Unrelated user sources are never selected by title. A lost
+   upload or deletion reply leaves recoverable state and retries reconcile the
+   saved UUIDs; they never blindly re-upload or delete by title.
+5. After the complete source set is verified and superseded IDs are absent, rename
+   the exact notebook to **`AI Guardian vX.Y.Z`**, then read back its identity/title.
+   A notebook already bearing the exact title needs no rename. Other settings are
+   preserved; the title never advances on a failed or incomplete source refresh.
 
 Upload/processing/authentication/network errors, timeouts, malformed replies, and
-quota/source limits never trigger deletion of the existing export. Upload-first
-replacement needs **one spare source slot**; the helper will not delete the old
-export to make room. If deletion or final verification fails, the new source and
-its saved receipt remain available for reconciliation without another upload.
-A rename failure also retains the verified export/receipt: retry checks the
-current title before attempting another rename and never re-uploads the export.
+quota/source limits never trigger deletion of existing managed sources. Upload-first
+replacement needs spare source slots; the helper will not delete old sources to
+make room. If deletion, final verification, or rename fails, the saved receipts
+remain available for the refresh-only retry.
 
 Preview the intended replacement completely offline:
 

@@ -179,6 +179,23 @@ def test_release_script_help_and_docs_verification_contract():
     assert "${OPENSHELL_CONTAINER_IMAGE}" in script
 
 
+def test_notebooklm_export_generation_is_versioned_and_legal_source_aware():
+    script = RELEASE_SCRIPT.read_text(encoding="utf-8")
+    releasing = RELEASING_DOC.read_text(encoding="utf-8")
+
+    assert "# AI Guardian v${NEW_VERSION} - NotebookLM Release Source Set" in script
+    assert (
+        "Covered release: AI Guardian v${NEW_VERSION} (tag v${NEW_VERSION})" in script
+    )
+    assert "notebooklm-export.md" in script
+    assert "LICENSE" in script
+    assert "NOTICE" in script
+    assert "AI-generated answer disclaimer" in script
+    assert "AI-generated and may be inaccurate" in script
+    assert "schema-2 source inventory" in releasing
+    assert "not a substitute for security review or legal advice" in releasing
+
+
 def test_release_authorization_is_not_configurable_or_skill_exposed():
     """Release mutation authorization cannot be supplied by agent-authored text."""
     script = RELEASE_SCRIPT.read_text(encoding="utf-8")

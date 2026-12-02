@@ -1305,15 +1305,33 @@ The script automates steps 2-6 below and provides guidance for step 7.
 
 ### Generating Combined Documentation for LLM Upload
 
-Some LLM tools (e.g., NotebookLM) require single-file upload rather than crawling directories. Generate a combined markdown file from all project documentation:
+Some LLM tools (e.g., NotebookLM) require source uploads rather than crawling directories. The release process generates a versioned source set containing the combined markdown export, the exact tagged `LICENSE`, and the optional exact tagged root `NOTICE`:
 
 `docs/notebooklm-export.md` is generated during the release process. Do not edit
 or regenerate this file during development; make changes in the source
 documentation and let the release process refresh the export.
 
 ```bash
-# From project root — concatenate all docs with section headers
+# From project root during a stable release — prepend the immutable source-set identity
 {
+  echo "# AI Guardian v${NEW_VERSION} - NotebookLM Release Source Set"
+  echo ""
+  echo "Covered release: AI Guardian v${NEW_VERSION} (tag v${NEW_VERSION})"
+  echo ""
+  echo "This source set is generated from the immutable production release tag."
+  echo "It does not describe a working tree, development snapshot, or next release."
+  echo ""
+  echo "## Managed NotebookLM sources"
+  echo ""
+  echo 'The release refresh uploads `notebooklm-export.md` and `LICENSE` separately.'
+  if [[ -f NOTICE ]]; then echo 'It also uploads the exact tagged `NOTICE` file.'; fi
+  echo ""
+  echo "## AI-generated answer disclaimer"
+  echo ""
+  echo "NotebookLM answers are AI-generated and may be inaccurate, incomplete, or out of date."
+  echo "Verify claims against the cited release sources and repository."
+  echo "These answers are not a substitute for security review or legal advice."
+  echo ""
   echo "# AI Guardian — Combined Documentation"
   echo ""
   echo "Auto-generated combined export of all project documentation."
