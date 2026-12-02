@@ -1440,7 +1440,10 @@ def test_tray_support_preserves_explicit_public_review(support, monkeypatch, app
     )
     try:
         result = tray_support.run_support_flow()
-        assert modes == ["delivery", "edit", "upload", "approve", "result"]
+        expected_modes = ["delivery", "edit", "upload", "approve"]
+        if approve:
+            expected_modes.append("result")
+        assert modes == expected_modes
         assert root.exists()
         daemon.assert_not_called()
         if approve:

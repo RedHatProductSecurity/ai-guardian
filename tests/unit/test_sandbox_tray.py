@@ -3199,6 +3199,14 @@ class TestSandboxDialogFallback:
         ttk_module.Frame = mock.Mock(side_effect=lambda *_a, **_k: mock.MagicMock())
         ttk_module.Label = mock.Mock(side_effect=lambda *_a, **_k: mock.MagicMock())
         ttk_module.Scrollbar = mock.Mock(side_effect=lambda *_a, **_k: mock.MagicMock())
+        progressbars = []
+
+        def make_progressbar(*_args, **_kwargs):
+            progressbar = mock.MagicMock()
+            progressbars.append(progressbar)
+            return progressbar
+
+        ttk_module.Progressbar = mock.Mock(side_effect=make_progressbar)
         ttk_module.Checkbutton = mock.Mock(
             side_effect=lambda *_a, **_k: mock.MagicMock()
         )
@@ -3233,6 +3241,9 @@ class TestSandboxDialogFallback:
             mock.call("-topmost", False),
         ]
         assert root.focus_force.call_count == 2
+        progressbars[0].start.assert_called_once_with(12)
+        if completion is not None:
+            progressbars[0].stop.assert_called()
         assert buttons["Connect"].pack.called is connect_visible
         buttons["Copy"].pack.assert_called_once_with(side="left")
         buttons["Close"].pack.assert_called_once_with(side="left", padx=(8, 0))

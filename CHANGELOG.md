@@ -67,9 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Tray support review startup (#2951):** Acquire the native Tk modal grab only
-  after the review window is mapped, and distinguish unavailable review UI from
-  destination or uncertain-delivery failures while retaining the prepared bundle
-  path for retry.
+  after the review window is mapped, route review and error presentation through
+  the shared modal dispatcher, retain the prepared bundle path, and show an
+  indeterminate progress bar while diagnostics are prepared. Extend the review
+  approval window to 15 minutes without changing fail-closed behavior.
 - **Config exfiltration instruction coverage (#2944):** Recognize `GEMINI.md`
   and GitHub Copilot path-specific `NAME.instructions.md` files below
   `.github/instructions/`, including nested and Windows-style paths. Preserve

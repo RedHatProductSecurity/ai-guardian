@@ -35,7 +35,7 @@ CONTEXT_FILE = "support-context.json"
 JOURNAL_FILE = ".github-submission.json"
 MAX_BODY_BYTES = 60_000
 MAX_INPUT_BYTES = 1_000_000
-APPROVAL_SECONDS = 300
+APPROVAL_SECONDS = 900
 PUBLIC_WARNING = (
     "This repository is public. Sanitization is not a guarantee of confidentiality. "
     "Publishing exposes your message and the diagnostic Gist link; unlisted is not private. "
@@ -588,10 +588,16 @@ def review_dialog(request: dict) -> dict | None:
     """A native child owns the UI event loop; no stdin/HTTP approval fallback."""
     import sys
     from ai_guardian.ui.display import get_preferred_ui, _ensure_tcl_library
+    from ai_guardian.ui.modal import UIUnavailable, run_modal, run_modal_subprocess
     from ai_guardian.ui.monitor import current_origin, screen_payload
 
     # Display metadata never grants consent and is never retained in diagnostics.
-    request = {**request, "screen_bounds": screen_payload(current_origin())}
+    origin = current_origin()
+    request = {
+        **request,
+        "screen_bounds": screen_payload(origin),
+        "timeout_seconds": APPROVAL_SECONDS,
+    }
 
     public_review = request.get("mode") in ("edit", "upload", "approve")
     if get_preferred_ui() == "headless" or os.environ.get("AI_GUARDIAN_NO_TKINTER"):
@@ -603,35 +609,46 @@ def review_dialog(request: dict) -> dict | None:
             ),
             code="review_unavailable",
         )
-    try:
-        _ensure_tcl_library()
-        result = subprocess.run(
-            # Anchor the approval issuer to our installed source, not a module
-            # in the project cwd/PYTHONPATH. Isolated mode ignores Python env
-            # overrides and user-site/cwd imports. Failure stays fail-closed.
-            [
-                sys.executable,
-                "-I",
-                str(Path(__file__).resolve().parents[1] / "ui" / "support_review.py"),
-            ],
-            input=json.dumps(request),
-            capture_output=True,
-            text=True,
-            timeout=None if request.get("mode") == "result" else APPROVAL_SECONDS,
-            check=False,
-        )
-        if result.returncode != 0:
-            raise ValueError("Review unavailable")
-        reply = json.loads(result.stdout)
-        if reply is None:
-            return None
-        if (
-            not isinstance(reply, dict)
-            or reply.get("request_id") != request["request_id"]
-        ):
-            raise ValueError("Invalid review response")
-        return reply
-    except (OSError, subprocess.SubprocessError, ValueError):
+    _review_failed = object()
+    _review_unavailable = object()
+
+    def run_tk_review():
+        try:
+            _ensure_tcl_library()
+            result = run_modal_subprocess(
+                # Anchor the approval issuer to our installed source, not a
+                # module in the project cwd/PYTHONPATH. Isolated mode ignores
+                # Python env overrides and user-site/cwd imports.
+                [
+                    sys.executable,
+                    "-I",
+                    str(
+                        Path(__file__).resolve().parents[1] / "ui" / "support_review.py"
+                    ),
+                ],
+                input_text=json.dumps(request),
+            )
+            reply = json.loads(result.stdout)
+            if reply is None:
+                return None
+            if (
+                not isinstance(reply, dict)
+                or reply.get("request_id") != request["request_id"]
+            ):
+                return _review_failed
+            return reply
+        except UIUnavailable:
+            raise
+        except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+            return _review_failed
+
+    result = run_modal(
+        "support_review",
+        {"tkinter": run_tk_review},
+        fallback=_review_unavailable,
+        screen_bounds=origin,
+    )
+    if result is _review_unavailable:
         raise GitHubError(
             (
                 "The native user review dialog is unavailable or timed out. No discussion was created; retain the bundle and review again on your desktop."
@@ -639,7 +656,22 @@ def review_dialog(request: dict) -> dict | None:
                 else "The support dialog is unavailable or timed out."
             ),
             code="review_unavailable",
-        ) from None
+        )
+    if result is _review_failed:
+        raise GitHubError(
+            (
+                "The native user review ended without a complete response. No discussion was created; retain the local bundle for manual review."
+                if public_review
+                else "The support dialog ended without a complete response."
+            ),
+            code="review_failed",
+        )
+    if result is None or isinstance(result, dict):
+        return result
+    raise GitHubError(
+        "The support dialog returned an invalid response.",
+        code="review_failed",
+    )
 
 
 def _receipt(path: Path) -> dict | None:

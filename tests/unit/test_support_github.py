@@ -573,6 +573,23 @@ def test_headless_and_forged_dialog_response_cannot_self_approve(monkeypatch):
     )
 
 
+def test_review_dialog_uses_shared_modal_dispatcher(monkeypatch):
+    from ai_guardian.reporting import github_support as gh
+
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", "tkinter")
+    monkeypatch.delenv("AI_GUARDIAN_NO_TKINTER", raising=False)
+    monkeypatch.setattr("ai_guardian.ui.display._ensure_tcl_library", lambda: None)
+    dispatcher = Mock(return_value=None)
+    monkeypatch.setattr("ai_guardian.ui.modal.run_modal", dispatcher)
+
+    assert gh.review_dialog({"request_id": "shared-dispatcher"}) is None
+
+    dispatcher.assert_called_once()
+    assert dispatcher.call_args.args[0] == "support_review"
+    assert "tkinter" in dispatcher.call_args.args[1]
+    assert dispatcher.call_args.kwargs["fallback"] is not None
+
+
 def test_native_final_review_requires_user_checkbox_and_click(monkeypatch):
     from ai_guardian.ui import support_review
     from ai_guardian.reporting import github_support as gh

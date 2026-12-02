@@ -1132,7 +1132,7 @@ def _show_tkinter_progress(
     frame.grid(row=0, column=0, sticky="nsew")
     root.rowconfigure(0, weight=1)
     root.columnconfigure(0, weight=1)
-    frame.rowconfigure(2, weight=1)
+    frame.rowconfigure(3, weight=1)
     frame.columnconfigure(0, weight=1)
 
     ttk.Label(frame, text=message, justify="left", wraplength=700).grid(
@@ -1142,9 +1142,12 @@ def _show_tkinter_progress(
     ttk.Label(frame, textvariable=status, justify="left").grid(
         row=1, column=0, sticky="w", pady=(0, 10)
     )
+    progressbar = ttk.Progressbar(frame, mode="indeterminate")
+    progressbar.grid(row=2, column=0, sticky="ew", pady=(0, 10))
+    progressbar.start(12)
 
     log_frame = ttk.Frame(frame)
-    log_frame.grid(row=2, column=0, sticky="nsew")
+    log_frame.grid(row=3, column=0, sticky="nsew")
     log_frame.rowconfigure(0, weight=1)
     log_frame.columnconfigure(0, weight=1)
     text = tk.Text(log_frame, wrap="none", state="disabled")
@@ -1172,7 +1175,7 @@ def _show_tkinter_progress(
         text="Wrap lines",
         variable=wrap_lines,
         command=toggle_wrap,
-    ).grid(row=3, column=0, sticky="w", pady=(8, 0))
+    ).grid(row=4, column=0, sticky="w", pady=(8, 0))
 
     def replace_log(value: str) -> None:
         text.configure(state="normal")
@@ -1205,14 +1208,15 @@ def _show_tkinter_progress(
             connect_button.configure(state="normal")
 
     ttk.Label(frame, textvariable=copy_status, justify="left").grid(
-        row=4, column=0, sticky="w", pady=(8, 0)
+        row=5, column=0, sticky="w", pady=(8, 0)
     )
 
     def close() -> None:
+        progressbar.stop()
         root.destroy()
 
     button_frame = ttk.Frame(frame)
-    button_frame.grid(row=5, column=0, sticky="e", pady=(12, 0))
+    button_frame.grid(row=6, column=0, sticky="e", pady=(12, 0))
     connect_button = ttk.Button(button_frame, text="Connect", command=connect)
     copy_button = ttk.Button(button_frame, text="Copy", command=copy)
     close_button = ttk.Button(button_frame, text="Close", command=close)
@@ -1243,9 +1247,11 @@ def _show_tkinter_progress(
                     status.set(str(update.get("message") or "Running..."))
                 elif update_type == "close":
                     completed = True
+                    progressbar.stop()
                     root.after(0, close)
                 elif update_type == "complete":
                     completed = True
+                    progressbar.stop()
                     final_log = update.get("log")
                     if isinstance(final_log, str) and final_log != "".join(log_parts):
                         log_parts[:] = [final_log]

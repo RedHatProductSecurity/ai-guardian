@@ -724,6 +724,19 @@ def test_result_modal_keeps_result_visible_and_only_links_fixed_support(
     )  # No result expiry.
 
 
+def test_native_review_uses_extended_approval_timeout(native):
+    root, _, _, _ = native
+
+    assert (
+        support_review.show_review(
+            {"mode": "delivery", "request_id": "extended-timeout"}
+        )
+        is None
+    )
+
+    assert any(call.args[0] == 900_000 for call in root.after.call_args_list)
+
+
 def test_worker_start_failure_releases_single_flight_guard(monkeypatch):
     monkeypatch.setattr(tray_support, "_review_lock", threading.Lock())
     monkeypatch.setattr("ai_guardian.ui.display.get_preferred_ui", lambda: "tkinter")
@@ -1133,11 +1146,14 @@ def test_unexpected_tray_failure_after_gist_upload_recovers_known_url(
     )
     dialog = Mock()
     monkeypatch.setattr(gh, "review_dialog", dialog)
+    message_modal = Mock(return_value=True)
+    monkeypatch.setattr("ai_guardian.tray.plugins.show_dialog", message_modal)
     result = tray_support.run_support_flow()
     assert result["delivery_status"] == "uncertain" and result["gist_url"] == url
     assert "private diagnostic detail" not in result["message"]
     assert "already uploaded" in result["message"]
-    assert dialog.call_args.args[0]["gist_url"] == url
+    assert not dialog.called
+    assert url in message_modal.call_args.args[1]
 
 
 def test_file_viewer_can_reach_the_end_and_go_back_without_truncating(
@@ -1470,10 +1486,14 @@ def test_failed_result_does_not_offer_a_zip_folder(bundle, monkeypatch):
     _, _, info = bundle
     dialog = Mock()
     monkeypatch.setattr(gh, "review_dialog", dialog)
+    message_modal = Mock(return_value=True)
+    monkeypatch.setattr("ai_guardian.tray.plugins.show_dialog", message_modal)
     tray_support._show_result(
         {"status": "error", "message": "ZIP failed.", "zip_path": "uncreated.zip"}, info
     )
-    assert not dialog.call_args.args[0].get("zip_path")
+    assert not dialog.called
+    assert message_modal.call_args.args[1].startswith("ZIP failed.")
+    assert "Prepared files remain at" in message_modal.call_args.args[1]
 
 
 def test_native_zip_result_opens_destination_only_after_click(
