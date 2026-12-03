@@ -1,6 +1,10 @@
 AI Guardian
-Copyright 2024 itdove
+Copyright 2026 itdove
 
-This product includes software developed at itdove (https://github.com/itdove).
+This project is maintained at Red Hat Product Security:
+https://github.com/RedHatProductSecurity/ai-guardian.
 
-This project uses Gitleaks (https://github.com/gitleaks/gitleaks) for secret detection.
+This project optionally integrates with external tools such as Gitleaks
+(https://github.com/gitleaks/gitleaks) for secret detection. Other external
+secret-scanning tools can also be integrated through the project's scanner
+interfaces.

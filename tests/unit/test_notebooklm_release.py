@@ -123,19 +123,22 @@ def notebook_io(tmp_path, monkeypatch):
         if stage == "source add":
             io.uploaded = True
             uploaded_file = Path(args[args.index("--file") + 1])
-            assert uploaded_file.name in io.upload_ids
+            title = args[args.index("--title") + 1]
+            assert title in io.upload_ids
+            if title in {"LICENSE", "NOTICE"}:
+                assert uploaded_file.suffix == ".txt"
             expected_content = {
                 "notebooklm-export.md": io.export,
                 "LICENSE": io.license,
                 "NOTICE": io.notice,
-            }[uploaded_file.name]
+            }[title]
             assert uploaded_file.read_bytes() == expected_content
             assert "--wait" in args and "--wait-timeout" in args and "--json" in args
-            io.uploaded_titles.append(uploaded_file.name)
+            io.uploaded_titles.append(title)
             io.sources.append(
                 source(
-                    io.upload_ids[uploaded_file.name],
-                    uploaded_file.name,
+                    io.upload_ids[title],
+                    title,
                     status=io.status,
                     type="generated_text",
                 )

@@ -196,6 +196,16 @@ def test_notebooklm_export_generation_is_versioned_and_legal_source_aware():
     assert "not a substitute for security review or legal advice" in releasing
 
 
+def test_notice_uses_current_repository_attribution_without_reassigning_copyright():
+    notice = (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")
+
+    assert "Copyright 2026 itdove" in notice
+    assert "https://github.com/RedHatProductSecurity/ai-guardian" in notice
+    assert "https://github.com/itdove" not in notice
+    assert "optionally integrates with external tools such as Gitleaks" in notice
+    assert "Other external" in notice
+
+
 def test_release_authorization_is_not_configurable_or_skill_exposed():
     """Release mutation authorization cannot be supplied by agent-authored text."""
     script = RELEASE_SCRIPT.read_text(encoding="utf-8")
@@ -431,6 +441,8 @@ if program == "git":
             print("tool-object")
         elif args[1] == "origin/main":
             print(os.environ.get("RELEASE_MAIN_SHA", "same-commit"))
+        elif args[1].endswith("^{commit}"):
+            print(os.environ.get("RELEASE_HEAD_SHA", "same-commit"))
         elif args[1] == "--verify" and args[2].endswith("^{commit}"):
             print("release-tag-sha")
         elif args[1] == "--verify" and args[2].startswith("origin/release-"):
@@ -711,6 +723,10 @@ elif program == "curl":
 
     if url.endswith("/projects/?slug=ai-guardian"):
         print(os.environ["RTD_TEST_PROJECTS_RESPONSE"])
+    elif url.endswith("/sync-versions/") and request_method == "POST":
+        if os.environ.get("RTD_TEST_VERSION_SYNC_FAILURE") == "true":
+            sys.exit(1)
+        print('{"triggered":true}')
     elif url.endswith("/versions/v1.2.3/builds/?limit=20"):
         builds = json.loads(os.environ["RTD_TEST_RELEASE_BUILDS_RESPONSE"])
         if has_rtd_request("POST", "/versions/v1.2.3/builds/") and not builds["results"]:
@@ -735,6 +751,12 @@ elif program == "curl":
     elif url.endswith("/versions/v1.2.3/") and request_method == "PATCH":
         pass
     elif url.endswith("/versions/v1.2.3/"):
+        if (
+            os.environ.get("RTD_TEST_RELEASE_VERSION_MISSING") == "true"
+            and not has_rtd_request("POST", "/sync-versions/")
+        ):
+            print("")
+            sys.exit(0)
         version = json.loads(os.environ["RTD_TEST_RELEASE_VERSION_RESPONSE"])
         if has_rtd_request("PATCH", "/versions/v1.2.3/"):
             version["active"] = True
@@ -813,6 +835,8 @@ elif program not in ("curl", "git-cliff", "sleep"):
         bifrost_outcome="success",
         rc_name="",
         rc_invalid=False,
+        release_version_missing=False,
+        rtd_sync_failure=False,
         answers="y\ny\n",
     ):
         if empty_changelog:
@@ -859,6 +883,8 @@ elif program not in ("curl", "git-cliff", "sleep"):
             "RTD_TEST_RELEASE_VERSION_RESPONSE": release_version_response,
             "RTD_TEST_RELEASE_BUILDS_RESPONSE": release_builds_response,
             "RTD_TEST_PROJECTS_RESPONSE": rtd_projects_response,
+            "RTD_TEST_RELEASE_VERSION_MISSING": str(release_version_missing).lower(),
+            "RTD_TEST_VERSION_SYNC_FAILURE": str(rtd_sync_failure).lower(),
         }
         if rtd_token is None:
             test_env.pop("RTD_API_TOKEN", None)
@@ -1634,6 +1660,51 @@ def test_release_script_triggers_a_missing_rtd_build_before_activation(release_s
     )
     assert trigger < activate
     assert "requesting one" in result.stdout
+
+
+def test_release_script_synchronizes_a_missing_rtd_version_before_build(
+    release_sandbox,
+):
+    result, commands = release_sandbox("--execute", release_version_missing=True)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    sync = next(
+        index
+        for index, command in enumerate(commands)
+        if command[0] == "curl"
+        and "POST" in command
+        and command[-1].endswith("/sync-versions/")
+    )
+    build_read = next(
+        index
+        for index, command in enumerate(commands)
+        if command[0] == "curl"
+        and command[-1].endswith("/versions/v1.2.3/builds/?limit=20")
+    )
+
+    assert sync < build_read
+    assert "synchronizing versions" in result.stdout
+
+
+def test_release_script_fails_closed_when_rtd_version_sync_fails(release_sandbox):
+    result, commands = release_sandbox(
+        "--execute", release_version_missing=True, rtd_sync_failure=True
+    )
+
+    assert result.returncode == 1
+    assert "could not synchronize the RTD release version" in result.stdout
+    assert not any(
+        command[0] == "curl"
+        and "POST" in command
+        and command[-1].endswith("/versions/v1.2.3/builds/")
+        for command in commands
+    )
+    assert not any(
+        command[0] == "curl"
+        and "PATCH" in command
+        and command[-1].endswith(("/versions/v1.2.3/", "/projects/ai-guardian/"))
+        for command in commands
+    )
 
 
 def test_release_script_does_not_activate_or_set_default_after_failed_build(

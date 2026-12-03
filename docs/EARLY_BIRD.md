@@ -43,9 +43,15 @@ behavior before production enablement; development uploads may generate email
 and the project does not promise a fixed notification count. Old development
 builds are retained by default rather than automatically yanked or deleted.
 
+Stable and Early Bird publications now use the unified
+`.github/workflows/publish.yml` workflow, so PyPI records one workflow identity
+for both channels. The production and `early-bird-pypi` environments remain
+separate protection boundaries; configure both Trusted Publisher entries with
+the unified workflow name.
+
 ## Scheduled workflow behavior
 
-The scheduled `Publish Early Bird` run resolves one full commit SHA from `main` and
+The scheduled `Publish Package` Early Bird path resolves one full commit SHA from `main` and
 performs a read-only PyPI preflight before qualification. A complete wheel and
 source distribution with matching `EARLY_BIRD_PROVENANCE`, source SHA, package
 metadata, and PyPI SHA-256 digests causes the run to finish as a documented
@@ -53,7 +59,8 @@ no-op; qualification and publication are not started. A missing, partial, or
 unverifiable publication is never treated as success, and lookup failures stop
 the run so the same SHA can be retried safely.
 
-Manual dispatch accepts an optional full `source_sha` reachable from `main`.
+Manual dispatch selects `mode: early-bird` and accepts an optional full
+`source_sha` reachable from `main`.
 Manual runs do not use the scheduled no-op shortcut, so maintainers can rerun
 qualification and the existing publication gates for historical recovery.
 

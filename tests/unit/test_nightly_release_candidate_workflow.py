@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/nightly-release-candidate.yml"
 READINESS = ROOT / ".github/workflows/release-readiness.yml"
 BUILD_WHEEL = ROOT / ".github/workflows/build-wheel.yml"
+PUBLISH = ROOT / ".github/workflows/publish.yml"
 
 
 def _workflow(path):
@@ -30,6 +31,22 @@ def test_nightly_workflow_has_schedule_and_safe_manual_revision_input():
     source_sha = workflow["on"]["workflow_dispatch"]["inputs"]["source_sha"]
     assert source_sha["required"] is False
     assert "full" in source_sha["description"].lower()
+
+
+def test_early_bird_and_stable_publish_paths_share_one_workflow_identity():
+    workflow = _workflow(PUBLISH)
+    triggers = workflow["on"]
+    mode = triggers["workflow_dispatch"]["inputs"]["mode"]
+
+    assert triggers["schedule"] == [{"cron": "17 3 * * *"}]
+    assert mode["default"] == "early-bird"
+    assert mode["options"] == ["early-bird", "release"]
+    assert not (ROOT / ".github/workflows/publish-early-bird.yml").exists()
+    assert (
+        "github.event_name == 'schedule'" not in workflow["jobs"]["build_python"]["if"]
+    )
+    assert "inputs.mode == 'release'" in workflow["jobs"]["build_python"]["if"]
+    assert workflow["jobs"]["publish_early_bird"]["environment"] == "early-bird-pypi"
 
 
 def test_readiness_is_called_for_selected_sha_before_promotion():
@@ -223,8 +240,8 @@ def test_main_push_wheel_build_no_longer_publishes_an_unqualified_rc():
             "Build distribution packages",
         ),
         (
-            ROOT / ".github/workflows/publish-early-bird.yml",
-            "publish",
+            PUBLISH,
+            "publish_early_bird",
             "Build in an isolated tree",
         ),
     ],
@@ -237,7 +254,7 @@ def test_development_builds_supply_source_context_even_when_detached(
     env = next(step for step in steps if step.get("name") == step_name)["env"]
     assert "github.repository_owner" in env["AI_GUARDIAN_BUILD_OWNER"]
     assert env["AI_GUARDIAN_BUILD_BRANCH"]
-    if path.name in {"nightly-release-candidate.yml", "publish-early-bird.yml"}:
+    if job in {"promote", "publish_early_bird"}:
         selected_source = "${{ needs.resolve-source.outputs.source_sha }}"
         assert definition["env"]["SOURCE_SHA"] == selected_source
         assert env["AI_GUARDIAN_BUILD_BRANCH"] == "main"
@@ -309,7 +326,7 @@ def test_graph_check_detects_a_missing_nested_source_reference():
 
 
 def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
-    workflow = _workflow(ROOT / ".github/workflows/publish-early-bird.yml")
+    workflow = _workflow(PUBLISH)
     jobs = workflow["jobs"]
     qualifications = {
         "qualify-tests": "test.yml",
@@ -317,21 +334,22 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
         "qualify-smoke": "smoke-tests.yml",
         "qualify-scenarios": "scenario-tests.yml",
     }
-    assert set(jobs["publish"]["needs"]) == {
+    assert set(jobs["publish_early_bird"]["needs"]) == {
         "resolve-source",
         "preflight",
         *qualifications,
     }
-    assert jobs["publish"]["environment"] == "early-bird-pypi"
-    source_guard = "github.ref == 'refs/heads/main' && vars.EARLY_BIRD_PAUSED != 'true'"
+    assert jobs["publish_early_bird"]["environment"] == "early-bird-pypi"
     publish_guard = (
+        "(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'early-bird')) && "
         "github.ref == 'refs/heads/main' && vars.EARLY_BIRD_PAUSED != 'true' && "
         "needs.preflight.outputs.skip != 'true'"
     )
-    assert jobs["resolve-source"]["if"] == source_guard
-    assert jobs["publish"]["if"] == publish_guard
-    assert "always()" not in jobs["publish"]["if"]
-    assert "continue-on-error" not in jobs["publish"]
+    assert "github.ref == 'refs/heads/main'" in jobs["resolve-source"]["if"]
+    assert "inputs.mode == 'early-bird'" in jobs["resolve-source"]["if"]
+    assert jobs["publish_early_bird"]["if"] == publish_guard
+    assert "always()" not in jobs["publish_early_bird"]["if"]
+    assert "continue-on-error" not in jobs["publish_early_bird"]
     assert jobs["preflight"]["outputs"]["skip"] == "${{ steps.check.outputs.skip }}"
     assert not any(
         step.get("uses") == "actions/checkout@v7" for step in jobs["preflight"]["steps"]
@@ -355,7 +373,7 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
     visited = set()
     _assert_selected_source_graph(qualification_graph, "a" * 40, "b" * 40, visited)
     assert visited == {*qualifications.values(), "orphan-recovery.yml"}
-    publish_steps = jobs["publish"]["steps"]
+    publish_steps = jobs["publish_early_bird"]["steps"]
     assert (
         publish_steps[0]["with"]["ref"]
         == "${{ needs.resolve-source.outputs.source_sha }}"
@@ -402,7 +420,7 @@ def test_daily_integration_scanner_health_cadence_remains_independent():
 def test_early_bird_source_gate_only_outputs_the_exact_checkout(
     tmp_path, source_sha, head_sha, accepted
 ):
-    workflow = _workflow(ROOT / ".github/workflows/publish-early-bird.yml")
+    workflow = _workflow(PUBLISH)
     step = next(
         step
         for step in workflow["jobs"]["resolve-source"]["steps"]

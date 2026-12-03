@@ -655,7 +655,14 @@ else
     git push origin "$TEST_TAG"
 
     sleep 5
-    TEST_RUN_ID=$(gh run list --workflow=publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+    TEST_SOURCE_SHA=$(git rev-parse "${TEST_TAG}^{commit}") || die "Test tag commit unavailable"
+    TEST_RUN_ID=$(gh run list \
+        --workflow=publish.yml \
+        --branch "$TEST_TAG" \
+        --event push \
+        --limit 20 \
+        --json databaseId,headSha,headBranch,event \
+        --jq "map(select(.headSha == \"$TEST_SOURCE_SHA\" and .headBranch == \"$TEST_TAG\" and .event == \"push\"))[0].databaseId // empty")
     if [[ -n "$TEST_RUN_ID" ]]; then
         info "Waiting for TestPyPI publish (run $TEST_RUN_ID)..."
         gh run watch "$TEST_RUN_ID" || warn "TestPyPI publish may have failed"
@@ -719,6 +726,7 @@ STABLE_DOCS_URL="https://ai-guardian.readthedocs.io/en/stable/"
 LATEST_DOCS_URL="https://ai-guardian.readthedocs.io/en/latest/"
 RTD_PROJECT_API_URL="${RTD_API_ROOT}/projects/${RTD_PROJECT_SLUG}/"
 RTD_VERSION_API_BASE="${RTD_PROJECT_API_URL}versions"
+RTD_VERSION_SYNC_API_URL="${RTD_PROJECT_API_URL}sync-versions/"
 RTD_RELEASE_VERSION_API_URL="${RTD_VERSION_API_BASE}/${TAG_NAME}/"
 RTD_RELEASE_BUILD_API_URL="${RTD_RELEASE_VERSION_API_URL}builds/"
 DOCS_VERSION_AVAILABLE=false
@@ -752,6 +760,33 @@ rtd_latest_release_build() {
     jq -c --arg commit "$RTD_RELEASE_SHA" \
         '[.results[]? | select(.commit == $commit)] | sort_by(.id) | last // empty' \
         <<< "$1" 2>/dev/null || true
+}
+
+ensure_rtd_release_version() {
+    local version_json=""
+    local sync_requested=false
+
+    for _attempt in {1..18}; do
+        version_json=$(rtd_api_get "$RTD_RELEASE_VERSION_API_URL")
+        if jq -e --arg commit "$RTD_RELEASE_SHA" \
+            '.type == "tag" and .identifier == $commit' \
+            <<< "$version_json" >/dev/null 2>&1; then
+            return 0
+        fi
+
+        if ! $sync_requested; then
+            info "Read the Docs release version ${TAG_NAME} is missing or points to a different commit; synchronizing versions"
+            if ! rtd_api_post "$RTD_VERSION_SYNC_API_URL"; then
+                RTD_RELEASE_MANAGEMENT_STATUS="failed (could not synchronize the RTD release version)"
+                return 1
+            fi
+            sync_requested=true
+        fi
+        sleep 10
+    done
+
+    RTD_RELEASE_MANAGEMENT_STATUS="failed (RTD version does not match the release tag after synchronization)"
+    return 1
 }
 
 wait_for_rtd_build_after() {
@@ -803,19 +838,7 @@ manage_rtd_release_version() {
         return 1
     fi
 
-    for _attempt in {1..18}; do
-        version_json=$(rtd_api_get "$RTD_RELEASE_VERSION_API_URL")
-        if jq -e --arg commit "$RTD_RELEASE_SHA" \
-            '.type == "tag" and .identifier == $commit' \
-            <<< "$version_json" >/dev/null 2>&1; then
-            break
-        fi
-        sleep 10
-    done
-    if ! jq -e --arg commit "$RTD_RELEASE_SHA" \
-        '.type == "tag" and .identifier == $commit' \
-        <<< "$version_json" >/dev/null 2>&1; then
-        RTD_RELEASE_MANAGEMENT_STATUS="failed (RTD version does not match the release tag)"
+    if ! ensure_rtd_release_version; then
         return 1
     fi
 

@@ -585,6 +585,14 @@ the immutable tag `vX.Y.Z`, **not** from the current working tree:
 - `LICENSE`, uploaded as `LICENSE`
 - `NOTICE`, uploaded as `NOTICE` when the tagged root file exists
 
+The helper stages extensionless legal files with a temporary `.txt` suffix so
+`nlm` can infer plain-text input, while passing the original `LICENSE` or
+`NOTICE` title to NotebookLM.
+
+Because the source set is bound to the immutable release tag, a later NOTICE
+attribution correction is included by the next release refresh; it must not
+rewrite the legal source attached to an already-published version.
+
 The release script generates a preamble in `notebooklm-export.md` that identifies
 **`AI Guardian vX.Y.Z`**, lists the managed source names, and states:
 
@@ -706,7 +714,7 @@ When any **Trigger build for version** rule is enabled, Read the Docs gates buil
 
 For `--execute`, provide `RTD_API_TOKEN` in the release environment. Create a Read the Docs access token under [account tokens](https://app.readthedocs.org/accounts/tokens/) with access to this project; keep it in a local secret manager or protected shell environment, never in the repository. The script validates project access before release mutations and does not place the token in curl arguments or logs.
 
-After the tag is published, the release script verifies the RTD version points to the exact tag commit and waits for a successful build. If no build was queued, it requests one through the RTD API. Once that build completes, it activates and unhides the release version. RTD may start another build when a version is activated, so the script waits for that activation-triggered build too. After the exact `/en/vX.Y.Z/` URL serves the release without redirecting elsewhere, the script sets and verifies the project's `default_version` as `vX.Y.Z`. This changes the version used at the unversioned project docs URL; it does not change `/en/latest/`, which continues to track `main`.
+After the tag is published, the release script synchronizes Read the Docs versions when the release version is missing or points to a different commit, then verifies that it points to the exact tag commit and waits for a successful build. If no build was queued, it requests one through the RTD API. Once that build completes, it activates and unhides the release version. RTD may start another build when a version is activated, so the script waits for that activation-triggered build too. After the exact `/en/vX.Y.Z/` URL serves the release without redirecting elsewhere, the script sets and verifies the project's `default_version` as `vX.Y.Z`. This changes the version used at the unversioned project docs URL; it does not change `/en/latest/`, which continues to track `main`.
 
 After setting the rules, check **Read the Docs → Versions** and confirm a released `vX.Y.Z` is active, visible, and built. Confirm the stable version's `ref` is that tag and the latest version's `identifier` is `main` (the public API endpoints are `/api/v3/projects/ai-guardian/versions/stable/` and `/api/v3/projects/ai-guardian/versions/latest/`). If the script reports RTD activation, build, or default-version failure, inspect the exact version in the dashboard and resolve it there; do not rerun the full release script. The script continues post-release merge-back and reports the RTD failure rather than reverting publication.
 
@@ -1584,9 +1592,11 @@ The release-relevant GitHub Actions workflows include:
 
 4. **publish.yml** - Routes `v*-test*` tags to TestPyPI; production version tags
    publish Python distributions to PyPI and create the GitHub Release with Rust
-   middleware assets and checksums. The tag selects the registry; package
-   metadata selects the uploaded version. Manual dispatch is not inherently a
-   TestPyPI operation. Both registries require their matching trusted publisher.
+   middleware assets and checksums; the scheduled/manual Early Bird path also
+   publishes through this same workflow. The tag selects the registry; package
+   metadata selects the uploaded version. Manual dispatch requires an explicit
+   `mode` (`early-bird` or `release`). Both registries require their matching
+   trusted publisher configuration.
 
 5. **release-readiness.yml** - Validates installs, upgrade, IDE/hooks, daemon,
    config/MCP, smoke/scenarios, containers, and middleware compatibility.
@@ -1625,6 +1635,13 @@ To enable automatic PyPI publishing:
    - **Repository**: ai-guardian
    - **Workflow**: publish.yml
    - **Environment**: production
+
+4. Add the Early Bird publisher using the same workflow:
+   - **PyPI Project Name**: ai-guardian
+   - **Owner**: RedHatProductSecurity
+   - **Repository**: ai-guardian
+   - **Workflow**: publish.yml
+   - **Environment**: early-bird-pypi
 
 This allows GitHub Actions to publish without storing API tokens.
 
