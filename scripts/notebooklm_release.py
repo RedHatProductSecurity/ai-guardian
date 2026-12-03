@@ -910,7 +910,13 @@ class NotebookLMRefresher:
             with tempfile.TemporaryDirectory(
                 prefix="ai-guardian-notebooklm-"
             ) as temporary:
-                upload = Path(temporary) / spec["title"]
+                # NotebookLM infers the upload type from the filename suffix;
+                # preserve extensionless source titles while staging them as
+                # plain text files.
+                filename = spec["title"]
+                if not Path(filename).suffix:
+                    filename += ".txt"
+                upload = Path(temporary) / filename
                 upload.write_bytes(spec["content"])
                 receipt = self._json(
                     [
@@ -919,6 +925,8 @@ class NotebookLMRefresher:
                         NOTEBOOK_ID,
                         "--file",
                         str(upload),
+                        "--title",
+                        spec["title"],
                         "--wait",
                         "--wait-timeout",
                         "600",

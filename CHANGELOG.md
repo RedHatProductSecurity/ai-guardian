@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Unified PyPI publishing provenance:** Merge stable, TestPyPI, and Early Bird
+  publication paths into `publish.yml` so PyPI sees one workflow identity while
+  retaining separate production and Early Bird environments.
+- **Read the Docs release creation:** Synchronize the project versions when a
+  release tag version is missing or points to the wrong commit, then build,
+  activate, and make the exact release version the project default.
+- **NotebookLM legal-source refresh:** Stage extensionless `LICENSE` and
+  `NOTICE` files as plain-text uploads while preserving their source titles,
+  preventing partial refreshes from leaving duplicate export sources.
+- **NOTICE attribution:** Point the project maintenance reference at the
+  current `RedHatProductSecurity/ai-guardian` repository without changing the
+  copyright holder, and use the verified 2026 project year.
+- **NOTICE integrations:** Clarify that Gitleaks is an optional external
+  secret-scanning integration and that other external scanners can be added.
+
 ## [1.24.0] - 2026-12-02
 
 ### Added
