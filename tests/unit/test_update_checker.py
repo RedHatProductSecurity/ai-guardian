@@ -83,18 +83,35 @@ class TestDetectInstallMethod:
         ):
             assert detect_install_method() == "system-pip"
 
-    def test_detect_image_managed_installation(self):
+    def test_detect_image_managed_installation(self, tmp_path):
+        image_prefix = (tmp_path / "image").resolve()
         mock_mod = MagicMock()
-        mock_mod.__file__ = "/usr/lib/python3.12/site-packages/ai_guardian/__init__.py"
+        mock_mod.__file__ = str(image_prefix / "ai_guardian" / "__init__.py")
 
         with (
             patch("shutil.which", return_value=None),
-            patch.object(sys, "prefix", "/usr"),
-            patch.object(sys, "base_prefix", "/usr"),
+            patch.object(sys, "prefix", str(image_prefix)),
+            patch.object(sys, "base_prefix", str(image_prefix)),
+            patch(
+                "ai_guardian.update_checker._IMAGE_MANAGED_PREFIXES", (image_prefix,)
+            ),
             patch("ai_guardian.update_checker.is_bootc_runtime", return_value=True),
             patch.dict("sys.modules", {"ai_guardian": mock_mod}),
         ):
             assert detect_install_method() == "image-managed"
+
+    @pytest.mark.parametrize("platform", ["win32", "darwin"])
+    def test_non_linux_installation_is_not_image_managed(self, platform):
+        marker = MagicMock()
+        marker.exists.return_value = True
+
+        with (
+            patch.object(sys, "platform", platform),
+            patch("ai_guardian.update_checker._BOOTC_RUNTIME_MARKERS", (marker,)),
+        ):
+            assert is_image_managed_installation() is False
+
+        marker.exists.assert_not_called()
 
     def test_user_installation_on_bootc_is_not_image_managed(self):
         mock_mod = MagicMock()
