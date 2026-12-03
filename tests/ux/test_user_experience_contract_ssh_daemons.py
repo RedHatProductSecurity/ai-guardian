@@ -68,8 +68,15 @@ Manual qualification (requires an explicitly authorized disposable POSIX VM):
     workstation home. Repeat discovery and reset to empty; explicitly saved VM
     directories survive, and their labels do not use workstation-home shortening.
 17. Enable alias discovery with zero unpaired aliases. No greyed `(0)` entry is
-    shown; **SSH → Discover SSH aliases...** remains available. A discovery warning
-    remains accessible as SSH alias discovery notice without inventing a candidate.
+     shown; **SSH → Discover SSH aliases...** remains available. A discovery warning
+     remains accessible as SSH alias discovery notice without inventing a candidate.
+18. With a released tray and an older SSH daemon whose interpreter has pip,
+     verify **Match Tray v...** appears after the background pip check, without
+     waiting for a counter change. A failed check retries after one minute;
+     reconnecting checks the new connection immediately. Select the action and
+     verify only that VM installation is synced to the tray release. Failed pip
+     or unconfirmed restart keeps the version warning visible. Offline targets,
+     missing remote pip and development trays do not offer the action.
 
 Automated tests use synthetic certificates, explicit storage and mock SSH only;
 they never load the user's configuration or contact a live SSH destination.
@@ -215,6 +222,153 @@ def test_vm_has_standard_menu_labels_and_only_its_cached_data(multi):
     assert "Web Console" not in labels
     assert find(find(menu, "Statistics").submenu, "Requests: 2,592")
     tray._multi_client.get_status.assert_not_called()
+
+
+@pytest.mark.parametrize("multi", [False, True])
+@pytest.mark.parametrize("outcome", ["success", "pip-failed", "restart-unconfirmed"])
+def test_ssh_match_tray_action_uses_only_selected_remote_installation(multi, outcome):
+    """USER EXPERIENCE: Match Tray updates only the clicked VM, preserving failures."""
+    from ai_guardian.daemon.discovery import DaemonTarget
+    from ai_guardian.daemon.multi_client import MultiDaemonClient
+    from ai_guardian.tray.health import TrayHealthMonitor
+    from tests.fixtures.ssh_tray import build, find, make_tray, visible
+
+    commands = mock.Mock(cli={"python": "/vm/venv/bin/python"})
+    commands.run.side_effect = [
+        (True, "pip available"),
+        (outcome != "pip-failed", "install result"),
+        (outcome == "success", "restart result"),
+    ]
+    target = DaemonTarget(
+        "ssh-vm",
+        "ssh",
+        status="running",
+        ssh_id="vm-id",
+        ssh_tunnel=mock.Mock(),
+        ssh_commands=commands,
+    )
+    local = DaemonTarget("workstation", "local", status="running")
+    tray = make_tray(([local] if multi else []) + [target])
+    tray._multi_client = MultiDaemonClient()
+    tray._health = TrayHealthMonitor(tray)
+    key = (target.name, target.runtime)
+    tray._health._daemon_versions[key] = "1.21.0"
+    with (
+        mock.patch("ai_guardian.__version__", "1.24.0"),
+        mock.patch("ai_guardian.tray.health.threading.Thread") as thread,
+        mock.patch("ai_guardian.tray.plugins.send_notification") as notify,
+        mock.patch(
+            "ai_guardian.tray.dialog_placement._get_tray_screen_bounds",
+            return_value=None,
+        ),
+        mock.patch("subprocess.run") as workstation_run,
+    ):
+        tray._health._check_version_mismatch()
+        probe = thread.call_args.kwargs
+        assert probe["name"] == "pip-check"
+        probe["target"](*probe["args"], **probe["kwargs"])
+        tray._dispatch_to_main.assert_called_with(tray._refresh_menu)
+        menu = visible(build(tray))[1].submenu if multi else build(tray)
+        item = find(menu, "Match Tray v1.24.0")
+        tray._targets.reverse()
+        item.action(None, None)
+        thread.call_args.kwargs["target"]()
+
+    workstation_run.assert_not_called()
+    expected = [
+        mock.call(["-m", "pip", "--version"], timeout=10, python=True),
+        mock.call(
+            ["-m", "pip", "install", "ai-guardian==1.24.0"], timeout=120, python=True
+        ),
+    ]
+    if outcome != "pip-failed":
+        expected.append(
+            mock.call(["ai-guardian", "daemon", "restart"], timeout=60, python=False)
+        )
+    assert commands.run.call_args_list == expected
+    assert (key in tray._health._version_mismatch_notified) is (outcome != "success")
+    if outcome == "restart-unconfirmed":
+        assert "restart was not confirmed" in notify.call_args.args[1]
+    elif outcome == "pip-failed":
+        assert (
+            notify.call_args.args[1]
+            == "Version sync failed on 'ssh-vm': install result"
+        )
+
+
+@pytest.mark.parametrize(
+    "tray_version,daemon_version,pip,status,offered",
+    [
+        ("1.24.0", "1.21.0", True, "running", True),
+        ("1.24.0", "1.21.0", True, "paused", True),
+        ("1.24.0", "1.21.0", False, "running", False),
+        ("1.24.0", "1.21.0", True, "offline", False),
+        ("1.25.0-dev", "1.21.0", True, "running", False),
+        ("1.24.0", "1.24.0", True, "running", False),
+        ("1.24.0", "1.25.0", True, "running", False),
+    ],
+)
+def test_ssh_upgrade_suggestion_requires_connected_older_installable_target(
+    tray_version, daemon_version, pip, status, offered
+):
+    """USER EXPERIENCE: only an older, connected, pip-capable VM offers Match Tray."""
+    from ai_guardian.daemon.discovery import DaemonTarget
+    from ai_guardian.tray.health import TrayHealthMonitor
+    from tests.fixtures.ssh_tray import build, make_tray, visible
+
+    target = DaemonTarget(
+        "ssh-vm",
+        "ssh",
+        status="running",
+        ssh_id="vm-id",
+        ssh_tunnel=mock.Mock(),
+        ssh_commands=mock.Mock(cli={"python": "/vm/venv/bin/python"}),
+    )
+    tray = make_tray([target])
+    tray._health = TrayHealthMonitor(tray)
+    tray._health._daemon_versions[(target.name, target.runtime)] = daemon_version
+    tray._multi_client.check_pip_available.return_value = pip
+    with (
+        mock.patch("ai_guardian.__version__", tray_version),
+        mock.patch("ai_guardian.tray.health.threading.Thread"),
+    ):
+        tray._health._check_version_mismatch()
+        tray._health._check_pip_available_for_target(target)
+        target.status = status
+        labels = [item.label for item in visible(build(tray))]
+    assert (f"Match Tray v{tray_version}" in labels) is offered
+
+
+@pytest.mark.parametrize("unavailable", ["client", "commands"])
+def test_ssh_upgrade_without_transport_never_uses_workstation(unavailable):
+    """USER EXPERIENCE: unavailable SSH management never upgrades the workstation."""
+    from ai_guardian.daemon.discovery import DaemonTarget
+    from ai_guardian.daemon.multi_client import MultiDaemonClient
+    from ai_guardian.tray.health import TrayHealthMonitor
+    from tests.fixtures.ssh_tray import make_tray
+
+    target = DaemonTarget("ssh-vm", "ssh", status="running", ssh_id="vm-id")
+    tray = make_tray([target])
+    tray._multi_client = None if unavailable == "client" else MultiDaemonClient()
+    tray._health = TrayHealthMonitor(tray)
+    key = (target.name, target.runtime)
+    tray._health._version_mismatch_notified.add(key)
+    with (
+        mock.patch("ai_guardian.__version__", "1.24.0"),
+        mock.patch("subprocess.run") as run,
+        mock.patch("ai_guardian.tray.plugins.send_notification") as notify,
+    ):
+        tray._health._check_pip_available_for_target(target)
+        assert not tray._health._is_upgrade_available(target)
+        tray._health._do_upgrade_daemon(target)
+    run.assert_not_called()
+    assert key in tray._health._version_mismatch_notified
+    expected = (
+        "SSH management is unavailable; no workstation upgrade was run."
+        if unavailable == "client"
+        else "Remote installation context is unavailable."
+    )
+    assert expected in notify.call_args.args[1]
 
 
 @pytest.mark.parametrize("paused", [False, True])

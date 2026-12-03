@@ -33,6 +33,7 @@ class TrayHealthMonitor:
         self._stale_code_warned = False
         self._restart_in_progress = False
         self._pip_available = {}
+        self._ssh_pip_checks = {}
         self._pypi_latest = None
         self._pypi_last_check = 0.0
         self._upgrade_in_progress = set()
@@ -75,6 +76,7 @@ class TrayHealthMonitor:
         if tray_tuple is None:
             return
 
+        changed = False
         for target in self._tray._targets:
             if target.status not in ("running", "paused"):
                 continue
@@ -90,6 +92,7 @@ class TrayHealthMonitor:
             if daemon_tuple < tray_tuple:
                 if key not in self._version_mismatch_notified:
                     self._version_mismatch_notified.add(key)
+                    changed = True
                     name = target.name
                     threading.Thread(
                         target=tray_notifications.send_version_mismatch_notification,
@@ -97,15 +100,40 @@ class TrayHealthMonitor:
                         daemon=True,
                         name="version-mismatch-notify",
                     ).start()
+                ssh_check = None
+                if target.runtime == "ssh":
+                    context = self._ssh_pip_context(target)
+                    cached = self._ssh_pip_checks.get(key)
+                    now = time.monotonic()
+                    if (
+                        cached
+                        and cached[0] is target
+                        and cached[1] == context
+                        and (
+                            cached[3]
+                            or self._pip_available.get(key, False)
+                            or now - cached[2] < 60
+                        )
+                    ):
+                        continue
+                    # Retry negative SSH probes, but never reuse another
+                    # connection's result or overlap its in-flight check.
+                    self._pip_available.pop(key, None)
+                    ssh_check = (target, context, now, True)
+                    self._ssh_pip_checks[key] = ssh_check
                 if key not in self._pip_available:
                     threading.Thread(
                         target=self._check_pip_available_for_target,
                         args=(target,),
+                        kwargs={"ssh_check": ssh_check} if ssh_check else {},
                         daemon=True,
                         name="pip-check",
                     ).start()
             elif key in self._version_mismatch_notified:
                 self._version_mismatch_notified.discard(key)
+                changed = True
+        if changed:
+            self._tray._dispatch_to_main(self._tray._refresh_menu)
 
     def _check_stale_code(self):
         """Warn in tray when daemon runs stale source code (#1465).
@@ -190,9 +218,46 @@ class TrayHealthMonitor:
         except (OSError, ValueError, KeyError):
             pass  # intentionally silent — best-effort operation
 
-    def _check_pip_available_for_target(self, target):
+    def _ssh_pip_context(self, target):
+        """Snapshot the authenticated installation and connection generation."""
+        commands = target.ssh_commands
+        return (
+            target.ssh_id,
+            target.ssh_tunnel,
+            commands,
+            dict(commands.cli or {}) if commands is not None else None,
+            self._tray._multi_client,
+        )
+
+    def _ssh_pip_check_is_current(self, target, check):
+        """Reject results for offline, removed or reconnected SSH targets."""
+        return bool(
+            check
+            and check[0] is target
+            and check[1] == self._ssh_pip_context(target)
+            and target.status in ("running", "paused")
+            and any(current is target for current in self._tray._targets)
+        )
+
+    def _check_pip_available_for_target(self, target, *, ssh_check=None):
         """Check pip availability on a target (runs in background thread)."""
         key = (target.name, target.runtime)
+        if target.runtime == "ssh":
+            if ssh_check is None:
+                ssh_check = (
+                    target,
+                    self._ssh_pip_context(target),
+                    time.monotonic(),
+                    True,
+                )
+                self._ssh_pip_checks[key] = ssh_check
+            if self._ssh_pip_checks.get(
+                key
+            ) is not ssh_check or not self._ssh_pip_check_is_current(target, ssh_check):
+                if self._ssh_pip_checks.get(key) is ssh_check:
+                    self._ssh_pip_checks.pop(key, None)
+                    self._pip_available.pop(key, None)
+                return
         try:
             if self._tray._multi_client:
                 available = self._tray._multi_client.check_pip_available(target)
@@ -209,9 +274,20 @@ class TrayHealthMonitor:
                     timeout=10,
                 )
                 available = result.returncode == 0
-            self._pip_available[key] = available
         except Exception:
-            self._pip_available[key] = False
+            available = False
+        if ssh_check is not None:
+            if self._ssh_pip_checks.get(key) is not ssh_check:
+                return
+            if not self._ssh_pip_check_is_current(target, ssh_check):
+                self._ssh_pip_checks.pop(key, None)
+                self._pip_available.pop(key, None)
+                return
+            self._ssh_pip_checks[key] = (target, ssh_check[1], time.monotonic(), False)
+        changed = self._pip_available.get(key) != available
+        self._pip_available[key] = available
+        if changed:
+            self._tray._dispatch_to_main(self._tray._refresh_menu)
 
     def _is_upgrade_available(self, target):
         """Return True if target has a version mismatch and pip is available.
@@ -221,6 +297,10 @@ class TrayHealthMonitor:
         if not target:
             return False
         key = (target.name, target.runtime)
+        if target.runtime == "ssh":
+            cached = self._ssh_pip_checks.get(key)
+            if not self._ssh_pip_check_is_current(target, cached):
+                return False
         # Don't offer upgrade if tray is running a dev version (not on PyPI)
         try:
             from ai_guardian import __version__ as tray_version
