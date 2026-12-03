@@ -2,6 +2,7 @@
 Tests for scanner_installer module.
 """
 
+import errno
 import os
 import sys
 import tempfile
@@ -247,7 +248,7 @@ class TestScannerInstaller:
     @mock.patch("ai_guardian.scanners.installer.os.access")
     def test_init_fallback_when_dir_exists_not_writable(self, mock_access):
         """Test fallback to ~/.local/bin when /usr/local/bin exists but is not writable."""
-        mock_access.return_value = False
+        mock_access.side_effect = lambda path, _mode: str(path) != "/usr/local/bin"
 
         original_mkdir = Path.mkdir
 
@@ -366,9 +367,10 @@ class TestScannerInstaller:
             assert installer.install_dir == install_dir
 
     @pytest.mark.skipif(sys.platform == "win32", reason="Unix-specific path test")
-    @mock.patch("ai_guardian.scanners.installer.os.access", return_value=False)
+    @mock.patch("ai_guardian.scanners.installer.os.access")
     def test_init_falls_back_to_local_bin(self, mock_access):
         """Test fallback to ~/.local/bin when /usr/local/bin is not writable."""
+        mock_access.side_effect = lambda path, _mode: str(path) != "/usr/local/bin"
         original_mkdir = Path.mkdir
 
         def mkdir_side_effect(self, *args, **kwargs):
@@ -379,6 +381,34 @@ class TestScannerInstaller:
         with mock.patch.object(Path, "mkdir", mkdir_side_effect):
             installer = ScannerInstaller()
             assert installer.install_dir == Path.home() / ".local" / "bin"
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Unix-specific path test")
+    def test_init_falls_back_when_default_directory_is_read_only(self):
+        """EROFS for a missing /usr/local/bin falls back to the user directory."""
+        original_mkdir = Path.mkdir
+
+        def mkdir_side_effect(self, *args, **kwargs):
+            if str(self) == "/usr/local/bin":
+                raise OSError(errno.EROFS, "Read-only file system")
+            return original_mkdir(self, *args, **kwargs)
+
+        with mock.patch.object(Path, "mkdir", mkdir_side_effect):
+            installer = ScannerInstaller()
+
+        assert installer.install_dir == Path.home() / ".local" / "bin"
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Unix-specific path test")
+    def test_init_reports_when_no_writable_directory_exists(self):
+        """No destination error remains actionable and does not suggest sudo."""
+
+        def fail_mkdir(self, *args, **kwargs):
+            raise OSError(errno.EROFS, "Read-only file system")
+
+        with mock.patch.object(Path, "mkdir", fail_mkdir):
+            with pytest.raises(RuntimeError, match="writable") as exc_info:
+                ScannerInstaller()
+
+        assert "sudo" not in str(exc_info.value).lower()
 
 
 @pytest.mark.parametrize("method", ["verify_installation", "_get_installed_version"])

@@ -156,7 +156,7 @@ class ScannerInstaller:
         """
         if install_dir:
             self.install_dir = install_dir
-            self.install_dir.mkdir(parents=True, exist_ok=True)
+            self._ensure_writable_install_dir(self.install_dir)
         elif sys.platform == "win32":
             local_app_data = os.environ.get("LOCALAPPDATA")
             if local_app_data:
@@ -168,24 +168,42 @@ class ScannerInstaller:
             self.install_dir.mkdir(parents=True, exist_ok=True)
         else:
             default_dir = Path("/usr/local/bin")
-            if default_dir.exists() and os.access(default_dir, os.W_OK):
+            if self._can_prepare_install_dir(default_dir):
                 self.install_dir = default_dir
             else:
-                try:
-                    default_dir.mkdir(parents=True, exist_ok=True)
-                    if os.access(default_dir, os.W_OK):
-                        self.install_dir = default_dir
-                except PermissionError:
-                    pass  # intentionally silent — best-effort operation
-
-            if not hasattr(self, "install_dir"):
+                user_dir = Path.home() / ".local" / "bin"
                 logger.warning(
-                    "No permission to write to /usr/local/bin, using ~/.local/bin instead"
+                    "Scanner directory %s is not writable; trying user directory %s",
+                    default_dir,
+                    user_dir,
                 )
-                self.install_dir = Path.home() / ".local" / "bin"
-                self.install_dir.mkdir(parents=True, exist_ok=True)
+                self._ensure_writable_install_dir(user_dir)
+                self.install_dir = user_dir
 
         self.scanner_config = self._load_scanner_config()
+
+    @staticmethod
+    def _can_prepare_install_dir(path: Path) -> bool:
+        """Return whether *path* exists or can be created and written."""
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            return path.is_dir() and os.access(path, os.W_OK)
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EROFS):
+                logger.warning("Scanner directory %s is unavailable: %s", path, exc)
+            else:
+                logger.warning("Unable to prepare scanner directory %s: %s", path, exc)
+            return False
+
+    @classmethod
+    def _ensure_writable_install_dir(cls, path: Path) -> None:
+        """Create an explicit destination or fail without suggesting sudo."""
+        if cls._can_prepare_install_dir(path):
+            return
+        raise RuntimeError(
+            f"Scanner install directory '{path}' is not writable. "
+            "Choose a writable user directory with 'ai-guardian scanner install --path PATH'."
+        )
 
     def _get_binary_name(self, scanner_name: str) -> str:
         """Return the platform-specific command name used to launch a scanner."""

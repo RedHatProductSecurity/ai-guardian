@@ -9,6 +9,7 @@ IDE=""
 INSTALL_TKINTER=false
 INSTALL_GOBJECT=false
 NO_SETUP=false
+BOOTC_RUNTIME=false
 SETUP_ARGS=()
 
 usage() {
@@ -81,6 +82,14 @@ ok()  { printf '\033[1;32m  ✓\033[0m %s\n' "$1"; }
 err() { printf '\033[1;31mError:\033[0m %s\n' "$1" >&2; }
 
 has_uv() { command -v uv >/dev/null 2>&1; }
+
+# A deployed bootc system uses an ostree deployment for its image-owned
+# runtime.  Runtime package-manager changes would either fail on a read-only
+# root or be lost on the next deployment, so keep them out of this installer.
+is_bootc_runtime() {
+    [ "$(uname -s)" = "Linux" ] || return 1
+    [ -e /run/ostree-booted ] || [ -e /run/bootc ]
+}
 
 detect_installed_agents() {
     local agents=()
@@ -242,6 +251,13 @@ if [ -z "$INSTALL_MODE" ]; then
     fi
 fi
 
+if is_bootc_runtime; then
+    BOOTC_RUNTIME=true
+    log "Detected deployed bootc/ostree image runtime"
+    echo "  Runtime OS packages will not be installed."
+    echo "  Provide required OS dependencies in the image or deployment."
+fi
+
 # --- Step 1: Find Python 3.10+ ---
 
 find_python() {
@@ -313,7 +329,9 @@ if [ "$(uname -s)" = "Linux" ]; then
     HEADERS_HAS_DISPLAY=false
     [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ] && HEADERS_HAS_DISPLAY=true
 
-    if [ "$HEADERS_HAS_DISPLAY" = false ]; then
+    if [ "$BOOTC_RUNTIME" = true ]; then
+        echo "  Skipping GObject headers — provide them in the bootc image or deployment"
+    elif [ "$HEADERS_HAS_DISPLAY" = false ]; then
         echo "  Skipping GObject headers — no display detected (headless environment)"
     elif [ "$INSTALL_MODE" = "uv" ]; then
         echo "  Skipping GObject build headers — uv uses system gi via symlink (no compilation)"
@@ -445,7 +463,11 @@ if [ "$(uname -s)" = "Linux" ]; then
             fi
         else
             echo "  Warning: system gi (python3-gobject) not found"
-            echo "  Install it:  sudo dnf install python3-gobject  (or: sudo apt install python3-gi)"
+            if [ "$BOOTC_RUNTIME" = true ]; then
+                echo "  Provide python3-gobject in the bootc image or deployment"
+            else
+                echo "  Install it:  sudo dnf install python3-gobject  (or: sudo apt install python3-gi)"
+            fi
         fi
     else
         # venv/pip: install PyGObject into the environment
@@ -460,6 +482,8 @@ if [ "$(uname -s)" = "Linux" ]; then
         fi
         if [ "$GI_INSTALLED" = true ]; then
             ok "GObject Introspection available (tray will use AppIndicator backend)"
+        elif [ "$BOOTC_RUNTIME" = true ]; then
+            echo "  PyGObject system dependencies must be provided in the bootc image or deployment"
         else
             echo "  Warning: PyGObject install failed — tray may not work on Linux"
             echo "  System headers may be needed:"
@@ -521,6 +545,9 @@ if [ "$INSTALL_TKINTER" = true ]; then
         echo "  Tray plugin forms will use NiceGUI browser form or headless fallback"
     elif "$PYTHON" -c "import tkinter" 2>/dev/null; then
         ok "tkinter already available"
+    elif [ "$BOOTC_RUNTIME" = true ] && [ "$(uname -s)" = "Linux" ]; then
+        echo "  Skipping tkinter package installation — provide Tcl/Tk in the bootc image or deployment"
+        echo "  Continuing with NiceGUI browser form or headless fallback"
     else
         case "$(uname -s)" in
             Darwin)
@@ -578,6 +605,8 @@ if [ "$INSTALL_GOBJECT" = true ]; then
             echo "  Skipping python3-gobject — no display detected (headless environment)"
         elif "$PYTHON" -c "import gi" 2>/dev/null; then
             ok "python3-gobject already available"
+        elif [ "$BOOTC_RUNTIME" = true ]; then
+            echo "  Skipping python3-gobject package installation — provide it in the bootc image or deployment"
         else
             if command -v dnf >/dev/null 2>&1; then
                 sudo dnf install -y python3-gobject 2>/dev/null && ok "python3-gobject installed via dnf" || \
@@ -702,7 +731,9 @@ if [ "$(uname -s)" = "Linux" ] && [ "${HEADERS_HAS_DISPLAY:-}" != false ]; then
     if [ "$GI_AVAILABLE" = false ]; then
         echo ""
         printf '  \033[1;33m⚠️  Optional: System tray requires python3-gobject (not installed)\033[0m\n'
-        if command -v dnf >/dev/null 2>&1; then
+        if [ "$BOOTC_RUNTIME" = true ]; then
+            echo "      Provide python3-gobject in the bootc image or deployment"
+        elif command -v dnf >/dev/null 2>&1; then
             echo "      Install it:  sudo dnf install python3-gobject"
         elif command -v apt-get >/dev/null 2>&1; then
             echo "      Install it:  sudo apt install python3-gi"

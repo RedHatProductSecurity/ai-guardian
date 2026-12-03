@@ -2542,6 +2542,7 @@ def main():
         if args.command == "check-update":
             try:
                 from ai_guardian.update_checker import (
+                    IMAGE_MANAGED_UPGRADE_MESSAGE,
                     UpdateCheckCache,
                     detect_install_method,
                     get_latest_version,
@@ -2563,23 +2564,26 @@ def main():
                 cache.save()
 
                 if getattr(args, "json", False):
-                    print(
-                        json.dumps(
-                            {
-                                "current_version": __version__,
-                                "latest_version": latest,
-                                "upgrade_available": upgrade,
-                                "install_method": method,
-                            },
-                            indent=2,
+                    check_update_data: dict[str, object] = {
+                        "current_version": __version__,
+                        "latest_version": latest,
+                        "upgrade_available": upgrade,
+                        "install_method": method,
+                    }
+                    if method == "image-managed" and upgrade:
+                        check_update_data["upgrade_guidance"] = (
+                            IMAGE_MANAGED_UPGRADE_MESSAGE
                         )
-                    )
+                    print(json.dumps(check_update_data, indent=2))
                 else:
                     print(f"Current version: {__version__}")
                     print(f"Latest version:  {latest or 'unknown'}")
                     print(f"Install method:  {method}")
                     if upgrade:
-                        print("\nUpgrade available! Run: ai-guardian upgrade")
+                        if method == "image-managed":
+                            print(f"\n{IMAGE_MANAGED_UPGRADE_MESSAGE}")
+                        else:
+                            print("\nUpgrade available! Run: ai-guardian upgrade")
                     else:
                         print("\nYou are up to date.")
                 return 0
@@ -2591,6 +2595,7 @@ def main():
         if args.command == "upgrade":
             try:
                 from ai_guardian.update_checker import (
+                    IMAGE_MANAGED_UPGRADE_MESSAGE,
                     build_upgrade_command,
                     detect_install_method,
                     get_latest_version,
@@ -2614,6 +2619,22 @@ def main():
 
                 if getattr(args, "dry_run", False):
                     method = detect_install_method()
+                    if method == "image-managed":
+                        if getattr(args, "json", False):
+                            print(
+                                json.dumps(
+                                    {
+                                        "success": False,
+                                        "message": IMAGE_MANAGED_UPGRADE_MESSAGE,
+                                        "install_method": method,
+                                        "dry_run": True,
+                                        "image_managed": True,
+                                    }
+                                )
+                            )
+                        else:
+                            print(IMAGE_MANAGED_UPGRADE_MESSAGE)
+                        return 1
                     cmd = build_upgrade_command(method, version=target_version)
                     if getattr(args, "json", False):
                         print(
@@ -2638,20 +2659,21 @@ def main():
                 )
 
                 if getattr(args, "json", False):
-                    print(
-                        json.dumps(
-                            {
-                                "success": result.success,
-                                "new_version": result.new_version,
-                                "output": result.output,
-                                "command": result.command,
-                                "permission_error": result.permission_error,
-                            }
-                        )
-                    )
+                    upgrade_data: dict[str, object] = {
+                        "success": result.success,
+                        "new_version": result.new_version,
+                        "output": result.output,
+                        "command": result.command,
+                        "permission_error": result.permission_error,
+                    }
+                    if result.image_managed:
+                        upgrade_data["image_managed"] = True
+                    print(json.dumps(upgrade_data))
                 else:
                     if result.success:
                         print(f"Upgraded to {result.new_version or target_version}")
+                    elif result.image_managed:
+                        print(result.output)
                     else:
                         print(f"Upgrade failed: {result.output}")
                 return 0 if result.success else 1

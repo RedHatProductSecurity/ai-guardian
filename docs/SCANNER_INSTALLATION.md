@@ -199,6 +199,12 @@ ai-guardian scanner install gitleaks --path ~/bin
 - **Unix fallback**: `~/.local/bin` (user-only, no sudo needed)
 - **Windows**: `%LOCALAPPDATA%\ai-guardian\bin` (or `~/AppData/Local/ai-guardian/bin` when that variable is absent)
 
+On Unix, permission-denied or read-only filesystem errors preparing the primary
+directory trigger the user-directory fallback. If the fallback is also
+unavailable, installation reports an actionable error; an explicitly requested
+unwritable `--path` fails rather than silently selecting a different directory.
+For image-managed hosts, see [bootc installation and validation](BOOTC.md).
+
 ## Managing Scanners
 
 ### List Installed Scanners

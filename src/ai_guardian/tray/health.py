@@ -1489,6 +1489,13 @@ class TrayHealthMonitor:
         """Dynamic label for the self-upgrade menu item."""
         if self._self_upgrade_in_progress:
             return "Upgrading…"
+        try:
+            from ai_guardian.update_checker import is_image_managed_installation
+
+            if is_image_managed_installation():
+                return "Update image deployment"
+        except Exception:
+            pass  # intentionally silent — best-effort image-managed label
         return f"Upgrade to v{self._pypi_latest}" if self._pypi_latest else "Upgrade"
 
     def _do_self_upgrade(self):
@@ -1518,6 +1525,11 @@ class TrayHealthMonitor:
             elif result.permission_error:
                 send_notification(
                     "Upgrade Failed — Permission Denied",
+                    result.output,
+                )
+            elif result.image_managed:
+                send_notification(
+                    "AI Guardian Image Update Required",
                     result.output,
                 )
             else:
@@ -1561,8 +1573,10 @@ class TrayHealthMonitor:
             ProactivePromptDialog,
             ProactivePromptState,
         )
+        from ai_guardian.update_checker import is_image_managed_installation
 
         version = self._pypi_latest
+        image_managed = is_image_managed_installation()
         prompt_key = f"upgrade_v{version}"
         state = ProactivePromptState()
         if not state.available(prompt_key):
@@ -1585,9 +1599,16 @@ class TrayHealthMonitor:
                     title="AI Guardian Update Available",
                     message=(
                         f"A new version is available: v{current_version} → v{version}\n\n"
-                        "Upgrade now to get the latest security and reliability fixes."
+                        + (
+                            "This installation is managed by a bootc image. "
+                            "Rebuild and redeploy the image to update AI Guardian."
+                            if image_managed
+                            else "Upgrade now to get the latest security and reliability fixes."
+                        )
                     ),
-                    action_label="Upgrade Now",
+                    action_label=(
+                        "Show Update Guidance" if image_managed else "Upgrade Now"
+                    ),
                     dismiss_label="Skip This Version",
                     snooze_options=("1h", "6h", "1d", "1w"),
                 )
