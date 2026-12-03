@@ -765,6 +765,8 @@ rtd_latest_release_build() {
 ensure_rtd_release_version() {
     local version_json=""
     local sync_requested=false
+    local sync_failed=false
+    local last_sync_attempt=0
 
     for _attempt in {1..18}; do
         version_json=$(rtd_api_get "$RTD_RELEASE_VERSION_API_URL")
@@ -774,18 +776,26 @@ ensure_rtd_release_version() {
             return 0
         fi
 
-        if ! $sync_requested; then
+        if ! $sync_requested && \
+            ((last_sync_attempt == 0 || _attempt - last_sync_attempt >= 3)); then
             info "Read the Docs release version ${TAG_NAME} is missing or points to a different commit; synchronizing versions"
+            last_sync_attempt=$_attempt
             if ! rtd_api_post "$RTD_VERSION_SYNC_API_URL"; then
-                RTD_RELEASE_MANAGEMENT_STATUS="failed (could not synchronize the RTD release version)"
-                return 1
+                sync_failed=true
+                warn "Read the Docs version synchronization attempt failed; continuing bounded polling"
+            else
+                sync_failed=false
+                sync_requested=true
             fi
-            sync_requested=true
         fi
         sleep 10
     done
 
-    RTD_RELEASE_MANAGEMENT_STATUS="failed (RTD version does not match the release tag after synchronization)"
+    if $sync_failed; then
+        RTD_RELEASE_MANAGEMENT_STATUS="failed (could not synchronize the RTD release version)"
+    else
+        RTD_RELEASE_MANAGEMENT_STATUS="failed (RTD version does not match the release tag after synchronization)"
+    fi
     return 1
 }
 

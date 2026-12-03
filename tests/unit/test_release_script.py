@@ -721,10 +721,22 @@ elif program == "curl":
             for command in logged_commands()
         )
 
+    def rtd_request_count(method, suffix):
+        return sum(
+            command[0] == "curl"
+            and method in command
+            and command[-1].endswith(suffix)
+            for command in logged_commands()
+        )
+
     if url.endswith("/projects/?slug=ai-guardian"):
         print(os.environ["RTD_TEST_PROJECTS_RESPONSE"])
     elif url.endswith("/sync-versions/") and request_method == "POST":
-        if os.environ.get("RTD_TEST_VERSION_SYNC_FAILURE") == "true":
+        sync_failures = int(os.environ.get("RTD_TEST_VERSION_SYNC_FAILURES", "0"))
+        if (
+            os.environ.get("RTD_TEST_VERSION_SYNC_FAILURE") == "true"
+            or rtd_request_count("POST", "/sync-versions/") <= sync_failures
+        ):
             sys.exit(1)
         print('{"triggered":true}')
     elif url.endswith("/versions/v1.2.3/builds/?limit=20"):
@@ -751,9 +763,13 @@ elif program == "curl":
     elif url.endswith("/versions/v1.2.3/") and request_method == "PATCH":
         pass
     elif url.endswith("/versions/v1.2.3/"):
+        sync_failures = int(os.environ.get("RTD_TEST_VERSION_SYNC_FAILURES", "0"))
         if (
             os.environ.get("RTD_TEST_RELEASE_VERSION_MISSING") == "true"
-            and not has_rtd_request("POST", "/sync-versions/")
+            and (
+                os.environ.get("RTD_TEST_VERSION_SYNC_FAILURE") == "true"
+                or rtd_request_count("POST", "/sync-versions/") <= sync_failures
+            )
         ):
             print("")
             sys.exit(0)
@@ -837,6 +853,7 @@ elif program not in ("curl", "git-cliff", "sleep"):
         rc_invalid=False,
         release_version_missing=False,
         rtd_sync_failure=False,
+        rtd_sync_failures=0,
         answers="y\ny\n",
     ):
         if empty_changelog:
@@ -885,6 +902,7 @@ elif program not in ("curl", "git-cliff", "sleep"):
             "RTD_TEST_PROJECTS_RESPONSE": rtd_projects_response,
             "RTD_TEST_RELEASE_VERSION_MISSING": str(release_version_missing).lower(),
             "RTD_TEST_VERSION_SYNC_FAILURE": str(rtd_sync_failure).lower(),
+            "RTD_TEST_VERSION_SYNC_FAILURES": str(rtd_sync_failures),
         }
         if rtd_token is None:
             test_env.pop("RTD_API_TOKEN", None)
@@ -1684,6 +1702,24 @@ def test_release_script_synchronizes_a_missing_rtd_version_before_build(
 
     assert sync < build_read
     assert "synchronizing versions" in result.stdout
+
+
+def test_release_script_retries_transient_rtd_version_sync_failure(
+    release_sandbox,
+):
+    result, commands = release_sandbox(
+        "--execute", release_version_missing=True, rtd_sync_failures=1
+    )
+
+    sync_requests = [
+        command
+        for command in commands
+        if command[0] == "curl"
+        and "POST" in command
+        and command[-1].endswith("/sync-versions/")
+    ]
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(sync_requests) == 2
 
 
 def test_release_script_fails_closed_when_rtd_version_sync_fails(release_sandbox):
