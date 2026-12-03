@@ -1267,6 +1267,17 @@ def test_upgrade_prompt_skips_remote_only_trays():
     assert monitor._upgrade_prompt_in_progress is False
 
 
+def test_image_managed_self_upgrade_label_guides_to_deployment():
+    tray = SimpleNamespace(_standalone=True, _targets=[])
+    monitor = TrayHealthMonitor(tray)
+    monitor._pypi_latest = "9.9.9"
+
+    with patch(
+        "ai_guardian.update_checker.is_image_managed_installation", return_value=True
+    ):
+        assert monitor._self_upgrade_label() == "Update image deployment"
+
+
 def test_upgrade_prompt_records_snooze_for_local_tray(tmp_path):
     tray = SimpleNamespace(_standalone=True, _targets=[])
     monitor = TrayHealthMonitor(tray)

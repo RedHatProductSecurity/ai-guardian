@@ -24,39 +24,88 @@ _PYPI_URL = "https://pypi.org/pypi/ai-guardian/json"
 _PYPI_TIMEOUT = 5
 _UPGRADE_TIMEOUT = 120
 _CACHE_FILENAME = "update_check.json"
+_BOOTC_RUNTIME_MARKERS = (Path("/run/ostree-booted"), Path("/run/bootc"))
+_IMAGE_MANAGED_PREFIXES = (Path("/usr"), Path("/opt"))
+
+IMAGE_MANAGED_UPGRADE_MESSAGE = (
+    "This AI Guardian installation is managed by a bootc image. "
+    "Rebuild and redeploy the image to update AI Guardian; in-place uv/pip "
+    "upgrades are not supported."
+)
+
+
+def is_bootc_runtime() -> bool:
+    """Return whether the process is running in a deployed bootc runtime."""
+    if sys.platform != "linux":
+        return False
+    return any(marker.exists() for marker in _BOOTC_RUNTIME_MARKERS)
+
+
+def _is_image_managed_path(path: Path) -> bool:
+    """Return whether *path* belongs to an image-owned filesystem prefix."""
+    try:
+        resolved = path.expanduser().resolve()
+    except OSError:
+        return False
+    return any(
+        resolved == prefix or prefix in resolved.parents
+        for prefix in _IMAGE_MANAGED_PREFIXES
+    )
+
+
+def is_image_managed_installation() -> bool:
+    """Return whether the active package is owned by a deployed bootc image."""
+    if not is_bootc_runtime():
+        return False
+
+    try:
+        import ai_guardian as _ag
+
+        package_file = getattr(_ag, "__file__", "") or ""
+    except ImportError:
+        package_file = ""
+
+    if package_file:
+        return _is_image_managed_path(Path(package_file))
+    return _is_image_managed_path(Path(sys.prefix))
 
 
 def detect_install_method() -> str:
     """Detect how ai-guardian was installed.
 
     Returns one of: "uv", "pipx", "venv-pip", "user-pip", "system-pip",
-    or "unknown".
+    "image-managed", or "unknown".
     """
     exe = shutil.which("ai-guardian")
+    method = None
 
     if exe:
         try:
             real = os.path.realpath(exe)
             if "/uv/tools/" in real or "\\uv\\tools\\" in real:
-                return "uv"
-            if "/pipx/venvs/" in real or "\\pipx\\venvs\\" in real:
-                return "pipx"
+                method = "uv"
+            elif "/pipx/venvs/" in real or "\\pipx\\venvs\\" in real:
+                method = "pipx"
         except (OSError, ValueError):
             pass
 
-    if sys.prefix != sys.base_prefix:
-        return "venv-pip"
+    if method is None:
+        if sys.prefix != sys.base_prefix:
+            method = "venv-pip"
+        else:
+            try:
+                import ai_guardian as _ag
 
-    try:
-        import ai_guardian as _ag
+                mod_file = getattr(_ag, "__file__", "") or ""
+                if ".local" in mod_file:
+                    method = "user-pip"
+            except ImportError:
+                pass
 
-        mod_file = getattr(_ag, "__file__", "") or ""
-        if ".local" in mod_file:
-            return "user-pip"
-    except ImportError:
-        pass
+    if method is None:
+        method = "system-pip"
 
-    return "system-pip"
+    return "image-managed" if is_image_managed_installation() else method
 
 
 def _get_cached_install_method() -> Optional[str]:
@@ -203,6 +252,8 @@ def build_upgrade_command(
     """
     pkg = f"ai-guardian=={version}" if version else "ai-guardian"
 
+    if install_method == "image-managed":
+        return []
     if install_method == "uv":
         cmd = ["uv", "tool", "install", "--force", pkg]
     elif install_method == "pipx":
@@ -225,6 +276,7 @@ class UpgradeResult:
     new_version: Optional[str] = None
     command: List[str] = field(default_factory=list)
     permission_error: bool = False
+    image_managed: bool = False
 
 
 def run_self_upgrade(
@@ -240,6 +292,11 @@ def run_self_upgrade(
         UpgradeResult with success status and output.
     """
     method = detect_install_method()
+    if method == "image-managed":
+        return UpgradeResult(
+            output=IMAGE_MANAGED_UPGRADE_MESSAGE,
+            image_managed=True,
+        )
     cmd = build_upgrade_command(method, version=version)
     result = UpgradeResult(command=cmd)
 
@@ -302,6 +359,12 @@ def perform_full_upgrade(
     Returns:
         UpgradeResult with success status and output.
     """
+    if is_image_managed_installation():
+        return UpgradeResult(
+            output=IMAGE_MANAGED_UPGRADE_MESSAGE,
+            image_managed=True,
+        )
+
     if not force:
         active = _get_active_session_count()
         if active > 0:

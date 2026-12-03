@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Bootc image-managed installations (#2625):** Skip runtime OS package
+  changes on deployed bootc/ostree systems, fall back to a writable scanner
+  destination when `/usr/local/bin` is read-only, and direct image-owned
+  upgrades through the image rebuild/deployment lifecycle.
+  See the [bootc installation and validation guide](docs/BOOTC.md) for generic
+  qualification steps and the limits of the manual validation.
 - **Unified PyPI publishing provenance:** Merge stable, TestPyPI, and Early Bird
   publication paths into `publish.yml` so PyPI sees one workflow identity while
   retaining separate production and Early Bird environments.

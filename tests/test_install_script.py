@@ -123,6 +123,21 @@ class TestInstallScriptContent:
         assert "Python 3.10+ is required" in script_content
         assert "Python 3.9+" not in script_content
 
+    def test_bootc_runtime_skips_runtime_package_managers(self, script_content):
+        assert "is_bootc_runtime" in script_content
+        assert "/run/ostree-booted" in script_content
+        assert "Runtime OS packages will not be installed." in script_content
+        assert (
+            "Provide required OS dependencies in the image or deployment."
+            in script_content
+        )
+
+    def test_bootc_runtime_guidance_does_not_recommend_sudo(self, script_content):
+        start = script_content.index("if is_bootc_runtime; then")
+        end = script_content.index("# --- Step 1:", start)
+        detection = script_content[start:end]
+        assert "sudo" not in detection
+
 
 @_skip_no_bash
 class TestInstallScriptModes:

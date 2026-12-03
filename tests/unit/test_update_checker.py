@@ -10,12 +10,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ai_guardian.update_checker import (
+    IMAGE_MANAGED_UPGRADE_MESSAGE,
     UpdateCheckCache,
     UpgradeResult,
     build_upgrade_command,
     detect_install_method,
     fetch_pypi_versions,
     get_latest_version,
+    is_image_managed_installation,
     is_upgrade_available,
     perform_full_upgrade,
     run_self_upgrade,
@@ -80,6 +82,31 @@ class TestDetectInstallMethod:
             patch.dict("sys.modules", {"ai_guardian": mock_mod}),
         ):
             assert detect_install_method() == "system-pip"
+
+    def test_detect_image_managed_installation(self):
+        mock_mod = MagicMock()
+        mock_mod.__file__ = "/usr/lib/python3.12/site-packages/ai_guardian/__init__.py"
+
+        with (
+            patch("shutil.which", return_value=None),
+            patch.object(sys, "prefix", "/usr"),
+            patch.object(sys, "base_prefix", "/usr"),
+            patch("ai_guardian.update_checker.is_bootc_runtime", return_value=True),
+            patch.dict("sys.modules", {"ai_guardian": mock_mod}),
+        ):
+            assert detect_install_method() == "image-managed"
+
+    def test_user_installation_on_bootc_is_not_image_managed(self):
+        mock_mod = MagicMock()
+        mock_mod.__file__ = (
+            "/home/user/.local/lib/python3.12/site-packages/ai_guardian/__init__.py"
+        )
+
+        with (
+            patch("ai_guardian.update_checker.is_bootc_runtime", return_value=True),
+            patch.dict("sys.modules", {"ai_guardian": mock_mod}),
+        ):
+            assert is_image_managed_installation() is False
 
     def test_no_executable_found(self):
         with (
@@ -273,6 +300,9 @@ class TestUpdateCheckCache:
 
 
 class TestBuildUpgradeCommand:
+    def test_image_managed_has_no_in_place_command(self):
+        assert build_upgrade_command("image-managed") == []
+
     def test_uv(self):
         cmd = build_upgrade_command("uv")
         assert cmd == ["uv", "tool", "install", "--force", "ai-guardian"]
@@ -369,6 +399,22 @@ class TestRunSelfUpgrade:
         assert result.permission_error is True
         assert "sudo" in result.output
 
+    def test_image_managed_returns_guidance_without_running_command(self):
+        with (
+            patch(
+                "ai_guardian.update_checker.detect_install_method",
+                return_value="image-managed",
+            ),
+            patch("subprocess.run") as mock_run,
+        ):
+            result = run_self_upgrade(version="1.18.0")
+
+        assert result.success is False
+        assert result.image_managed is True
+        assert result.command == []
+        assert result.output == IMAGE_MANAGED_UPGRADE_MESSAGE
+        mock_run.assert_not_called()
+
     def test_timeout(self):
         import subprocess as _sp
 
@@ -406,6 +452,25 @@ class TestRunSelfUpgrade:
 
 
 class TestPerformFullUpgrade:
+    def test_image_managed_returns_guidance_without_restart(self):
+        with (
+            patch(
+                "ai_guardian.update_checker.is_image_managed_installation",
+                return_value=True,
+            ),
+            patch("ai_guardian.update_checker._get_active_session_count") as active,
+            patch("ai_guardian.update_checker.run_self_upgrade") as run_upgrade,
+            patch("ai_guardian.update_checker._restart_daemon") as restart,
+        ):
+            result = perform_full_upgrade()
+
+        assert result.success is False
+        assert result.image_managed is True
+        assert result.output == IMAGE_MANAGED_UPGRADE_MESSAGE
+        active.assert_not_called()
+        run_upgrade.assert_not_called()
+        restart.assert_not_called()
+
     def test_upgrade_with_restart(self):
         mock_result = UpgradeResult(success=True, new_version="1.18.0")
 
