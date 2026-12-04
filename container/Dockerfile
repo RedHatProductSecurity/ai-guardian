@@ -297,6 +297,7 @@ COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 ENV AI_GUARDIAN_REST_PORT=${AI_GUARDIAN_REST_PORT}
+ENV AI_GUARDIAN_REST_HOST=0.0.0.0
 LABEL ai-guardian.daemon=true
 LABEL ai-guardian.support-image=true
 

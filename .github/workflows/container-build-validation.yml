@@ -99,6 +99,67 @@ jobs:
               /sandbox/run-scenarios.sh
           done
 
+      - name: Test host-to-container REST connectivity
+        run: |
+          # Start container in background with port publishing (daemon starts via entrypoint.sh)
+          CONTAINER_ID=$(docker run -d -p 63152 ai-guardian-test sleep infinity)
+          echo "Container started: $CONTAINER_ID"
+
+          # Wait for daemon to start and find mapped port
+          for i in {1..30}; do
+            HOST_PORT=$(docker port "$CONTAINER_ID" 63152/tcp | cut -d: -f2)
+            if [ -n "$HOST_PORT" ]; then
+              echo "Container port 63152 mapped to host port: $HOST_PORT"
+              break
+            fi
+            sleep 1
+          done
+
+          if [ -z "$HOST_PORT" ]; then
+            echo "ERROR: Could not find mapped port for container"
+            docker logs "$CONTAINER_ID"
+            docker stop "$CONTAINER_ID"
+            exit 1
+          fi
+
+          # Wait for REST API to be ready
+          for i in {1..30}; do
+            if curl -sf "http://127.0.0.1:${HOST_PORT}/api/health" > /dev/null; then
+              echo "REST API is accessible from host"
+              break
+            fi
+            sleep 1
+          done
+
+          # Test health endpoint
+          HEALTH=$(curl -sf "http://127.0.0.1:${HOST_PORT}/api/health")
+          echo "Health response: $HEALTH"
+          if ! echo "$HEALTH" | grep -q '"status": "ok"'; then
+            echo "ERROR: Health check failed"
+            docker logs "$CONTAINER_ID"
+            docker stop "$CONTAINER_ID"
+            exit 1
+          fi
+
+          # Test status endpoint (requires auth token from PID file)
+          AUTH_TOKEN=$(docker exec "$CONTAINER_ID" cat /sandbox/.local/state/ai-guardian/daemon.token 2>/dev/null || echo "")
+          if [ -n "$AUTH_TOKEN" ]; then
+            STATUS=$(curl -sf -H "Authorization: Bearer ${AUTH_TOKEN}" "http://127.0.0.1:${HOST_PORT}/api/status")
+            echo "Status response: $STATUS"
+            if ! echo "$STATUS" | grep -q '"running": true'; then
+              echo "ERROR: Status check failed - daemon not running"
+              docker logs "$CONTAINER_ID"
+              docker stop "$CONTAINER_ID"
+              exit 1
+            fi
+          else
+            echo "WARNING: Auth token not found, skipping /api/status check"
+          fi
+
+          # Cleanup
+          docker stop "$CONTAINER_ID"
+          echo "Host-to-container REST connectivity test PASSED"
+
       # PR runs stop after the actionable single-architecture scenario checks.
       # Release Readiness opts in to the expensive architecture gate below.
       - name: Set up QEMU for full validation
