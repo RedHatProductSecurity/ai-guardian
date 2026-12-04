@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **SSH daemon upgrade suggestions (#2918):** Retry failed remote pip checks,
+  invalidate eligibility on reconnect or installation-context changes, and
+  refresh the tray menu when checks complete. Keep upgrades on the selected
+  SSH installation and retain version warnings when sync or restart fails.
 - **Bootc image-managed installations (#2625):** Skip runtime OS package
   changes on deployed bootc/ostree systems, fall back to a writable scanner
   destination when `/usr/local/bin` is read-only, and direct image-owned
