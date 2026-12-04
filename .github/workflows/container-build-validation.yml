@@ -141,8 +141,8 @@ jobs:
             exit 1
           fi
 
-          # Test status endpoint (requires auth token)
-          AUTH_TOKEN=$(docker exec "$CONTAINER_ID" python3 -c "from ai_guardian.daemon import get_auth_token_path; p = get_auth_token_path(); print(p.read_text().strip() if p.exists() else '')")
+          # Test status endpoint (requires auth token from PID file)
+          AUTH_TOKEN=$(docker exec "$CONTAINER_ID" cat /sandbox/.local/state/ai-guardian/daemon.token 2>/dev/null || echo "")
           if [ -n "$AUTH_TOKEN" ]; then
             STATUS=$(curl -sf -H "Authorization: Bearer ${AUTH_TOKEN}" "http://127.0.0.1:${HOST_PORT}/api/status")
             echo "Status response: $STATUS"
