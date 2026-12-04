@@ -4570,6 +4570,7 @@ class TestAboutMenuItem:
 
     @pytest.mark.parametrize("per_daemon", [False, True])
     def test_on_about_no_error_on_failure(self, per_daemon, caplog):
+        caplog.set_level("WARNING", logger="ai_guardian")
         tray = DaemonTray(
             get_stats_callback=lambda: {},
             stop_callback=lambda: None,

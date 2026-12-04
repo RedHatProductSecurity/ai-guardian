@@ -687,6 +687,7 @@ def test_progress_exception_keeps_operation_running_without_a_replacement_window
     """
     from ai_guardian.ui.modal import UIUnavailable
 
+    caplog.set_level("WARNING", logger="ai_guardian")
     monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", preference)
     monkeypatch.setattr("ai_guardian.ui.display._tkinter_available", lambda: True)
     bounds = (-1280, 0, 1280, 900)
@@ -731,6 +732,11 @@ def test_progress_exception_keeps_operation_running_without_a_replacement_window
     connect.assert_not_called()
     browser.assert_not_called()
     process.assert_not_called()
+    if error is not None and preference in {"auto", "tkinter"}:
+        assert (
+            f"Sandbox progress dialog unavailable ({type(error).__name__})"
+            in caplog.text
+        )
     assert "private startup detail" not in caplog.text
     assert "private failure detail" not in caplog.text
 

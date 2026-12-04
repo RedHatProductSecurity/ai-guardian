@@ -291,6 +291,8 @@ def test_about_failure_is_reported_without_private_contents_or_replacement_modal
     Desktop notification reports failure without claiming the window never opened.
     Headless stays noninteractive. Metadata/renderer error details are never echoed.
     """
+    # CLI tests may suppress logging globally; pytest restores this capture scope.
+    caplog.set_level("WARNING", logger="ai_guardian")
     target = SimpleNamespace(name="example-daemon", runtime="container")
     client = Mock()
     client.get_about.return_value = {"version": "1.24.0", "scanners": []}

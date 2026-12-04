@@ -134,6 +134,8 @@ def test_parameter_transport_preferences(
 def test_parameter_process_start_failure_is_terminal(
     form_transport, monkeypatch, preferred, caplog
 ):
+    # CLI tests may suppress logging globally; pytest restores this capture scope.
+    caplog.set_level("WARNING", logger="ai_guardian")
     t = form_transport
     monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", preferred)
     t.popen.side_effect = OSError("private dialog payload")
@@ -175,6 +177,7 @@ def test_parameter_result_dispatches_at_most_once(
 def test_direct_prompt_failure_never_reopens_or_dispatches(
     form_transport, monkeypatch, failure, stage, preferred, caplog
 ):
+    caplog.set_level("WARNING", logger="ai_guardian")
     t = form_transport
     monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", preferred)
     monkeypatch.setattr(display, "_tkinter_available", lambda: False)
@@ -255,6 +258,7 @@ def test_target_selector_respects_nicegui_only_capability(
 
 
 def test_target_selector_process_start_failure_is_terminal(transport, caplog):
+    caplog.set_level("WARNING", logger="ai_guardian")
     t = transport
     t.popen.side_effect = OSError("private dialog payload")
     t.builder._execute_plugin_with_target_select(t.item, screen_bounds=t.bounds)
