@@ -29,6 +29,206 @@ def remote():
     )
 
 
+@pytest.fixture
+def upgrade_tray(remote, monkeypatch):
+    from ai_guardian.tray.health import TrayHealthMonitor
+
+    monkeypatch.setattr("ai_guardian.__version__", "1.24.0")
+    tray = make_tray([remote])
+    tray._health = TrayHealthMonitor(tray)
+    key = (remote.name, remote.runtime)
+    tray._health._daemon_versions[key] = "1.21.0"
+    tray._health._version_mismatch_notified.add(key)
+    tray._multi_client.check_pip_available.return_value = True
+    return tray
+
+
+def test_ssh_pip_result_refreshes_native_menu(remote, upgrade_tray):
+    tray = upgrade_tray
+    tray._health._check_pip_available_for_target(remote)
+
+    tray._multi_client.check_pip_available.assert_called_once_with(remote)
+    assert tray._health._is_upgrade_available(remote)
+    tray._dispatch_to_main.assert_called_once_with(tray._refresh_menu)
+
+
+@pytest.mark.parametrize("error", [False, True])
+def test_failed_ssh_pip_probe_is_retried_with_backoff(remote, upgrade_tray, error):
+    tray = upgrade_tray
+    key = (remote.name, remote.runtime)
+    tray._multi_client.check_pip_available.return_value = False
+    if error:
+        tray._multi_client.check_pip_available.side_effect = OSError("SSH unavailable")
+    with mock.patch("ai_guardian.tray.health.time.monotonic", return_value=100):
+        tray._health._check_pip_available_for_target(remote)
+    assert not tray._health._is_upgrade_available(remote)
+
+    with (
+        mock.patch("ai_guardian.tray.health.time.monotonic", return_value=110),
+        mock.patch("ai_guardian.tray.health.threading.Thread") as thread,
+    ):
+        tray._health._check_version_mismatch()
+    thread.assert_not_called()
+
+    with (
+        mock.patch("ai_guardian.tray.health.time.monotonic", return_value=161),
+        mock.patch("ai_guardian.tray.health.threading.Thread") as thread,
+    ):
+        tray._health._check_version_mismatch()
+        thread.assert_called_once()
+        assert thread.call_args.kwargs["name"] == "pip-check"
+        tray._multi_client.check_pip_available.side_effect = None
+        tray._multi_client.check_pip_available.return_value = True
+        thread.call_args.kwargs["target"](
+            *thread.call_args.kwargs["args"], **thread.call_args.kwargs["kwargs"]
+        )
+    assert tray._health._pip_available[key]
+    assert tray._health._is_upgrade_available(remote)
+
+
+@pytest.mark.parametrize(
+    "changed", ["ssh_tunnel", "ssh_commands", "target", "client", "cli", "ssh_id"]
+)
+def test_ssh_pip_cache_does_not_survive_connection_change(
+    remote, upgrade_tray, changed
+):
+    tray = upgrade_tray
+    tray._health._check_pip_available_for_target(remote)
+    if changed == "target":
+        from dataclasses import replace
+
+        remote = replace(remote)
+        tray._targets = [remote]
+    elif changed == "client":
+        tray._multi_client = mock.Mock()
+    elif changed == "cli":
+        remote.ssh_commands.cli["python"] = "/remote/new-venv/bin/python"
+    elif changed == "ssh_id":
+        remote.ssh_id = "new-id"
+    else:
+        setattr(remote, changed, mock.Mock(cli=dict(remote.ssh_commands.cli)))
+
+    with mock.patch("ai_guardian.tray.health.threading.Thread") as thread:
+        tray._health._check_version_mismatch()
+    thread.assert_called_once()
+    assert thread.call_args.kwargs["args"] == (remote,)
+    assert not tray._health._is_upgrade_available(remote)
+
+
+@pytest.mark.parametrize(
+    "changed", ["ssh_tunnel", "ssh_commands", "removed", "offline", "cli"]
+)
+def test_stale_ssh_pip_probe_cannot_enable_upgrade(remote, upgrade_tray, changed):
+    tray = upgrade_tray
+
+    def connection_changed(_target):
+        if changed == "removed":
+            tray._targets = []
+        elif changed == "offline":
+            remote.status = "offline"
+        elif changed == "cli":
+            remote.ssh_commands.cli["python"] = "/remote/new-venv/bin/python"
+        else:
+            setattr(remote, changed, mock.Mock(cli=dict(remote.ssh_commands.cli)))
+        return True
+
+    tray._multi_client.check_pip_available.side_effect = connection_changed
+    tray._health._check_pip_available_for_target(remote)
+    assert not tray._health._is_upgrade_available(remote)
+    tray._dispatch_to_main.assert_not_called()
+
+
+def test_ssh_pip_probe_deduplicates_and_ignores_replaced_worker(remote, upgrade_tray):
+    tray = upgrade_tray
+    with mock.patch("ai_guardian.tray.health.threading.Thread") as thread:
+        tray._health._check_version_mismatch()
+        old = thread.call_args.kwargs
+        tray._health._check_version_mismatch()
+        thread.assert_called_once()
+        remote.ssh_tunnel = mock.Mock()
+        tray._health._check_version_mismatch()
+        new = thread.call_args.kwargs
+    new["target"](*new["args"], **new["kwargs"])
+    old["target"](*old["args"], **old["kwargs"])
+    tray._multi_client.check_pip_available.assert_called_once_with(remote)
+    assert tray._health._is_upgrade_available(remote)
+
+
+def test_old_ssh_probe_completion_cannot_overwrite_new_result(remote, upgrade_tray):
+    tray = upgrade_tray
+
+    def reconnect_during_probe(_target):
+        remote.ssh_tunnel = mock.Mock()
+        tray._multi_client.check_pip_available.side_effect = None
+        tray._multi_client.check_pip_available.return_value = False
+        tray._health._check_pip_available_for_target(remote)
+        return True
+
+    tray._multi_client.check_pip_available.side_effect = reconnect_during_probe
+    tray._health._check_pip_available_for_target(remote)
+    assert not tray._health._pip_available[(remote.name, remote.runtime)]
+    tray._dispatch_to_main.assert_called_once_with(tray._refresh_menu)
+
+
+def test_successful_ssh_pip_probe_stays_cached(remote, upgrade_tray):
+    tray = upgrade_tray
+    with mock.patch("ai_guardian.tray.health.time.monotonic", return_value=100):
+        tray._health._check_pip_available_for_target(remote)
+    with (
+        mock.patch("ai_guardian.tray.health.time.monotonic", return_value=200),
+        mock.patch("ai_guardian.tray.health.threading.Thread") as thread,
+    ):
+        tray._health._check_version_mismatch()
+    thread.assert_not_called()
+    assert tray._health._is_upgrade_available(remote)
+
+
+def test_offline_ssh_target_cannot_keep_cached_upgrade_suggestion(remote, upgrade_tray):
+    tray = upgrade_tray
+    tray._health._check_pip_available_for_target(remote)
+    remote.status = "offline"
+    with mock.patch("ai_guardian.tray.health.threading.Thread") as thread:
+        tray._health._check_version_mismatch()
+    thread.assert_not_called()
+    assert not tray._health._is_upgrade_available(remote)
+
+
+@pytest.mark.parametrize(
+    "success,restarted", [(True, True), (True, False), (False, False)]
+)
+def test_ssh_upgrade_only_syncs_selected_target_and_keeps_failed_warning(
+    remote, upgrade_tray, success, restarted
+):
+    tray = upgrade_tray
+    key = (remote.name, remote.runtime)
+    other = DaemonTarget("other", "ssh", status="running", ssh_id="other-id")
+    other_key = (other.name, other.runtime)
+    tray._targets.append(other)
+    tray._health._version_mismatch_notified.add(other_key)
+    tray._health._daemon_versions[other_key] = "1.20.0"
+    tray._health._pip_available.update({key: True, other_key: True})
+    tray._multi_client.run_pip_upgrade.return_value = (success, "result")
+    tray._multi_client.send_restart.return_value = restarted
+    with (
+        mock.patch("subprocess.run") as run,
+        mock.patch("ai_guardian.tray.plugins.send_notification"),
+    ):
+        tray._health._do_upgrade_daemon(remote)
+    run.assert_not_called()
+    tray._multi_client.run_pip_upgrade.assert_called_once_with(remote, "1.24.0")
+    if success:
+        tray._multi_client.send_restart.assert_called_once_with(remote)
+    else:
+        tray._multi_client.send_restart.assert_not_called()
+    assert (key in tray._health._version_mismatch_notified) is not (
+        success and restarted
+    )
+    assert other_key in tray._health._version_mismatch_notified
+    assert tray._health._daemon_versions[other_key] == "1.20.0"
+    assert tray._health._pip_available[other_key]
+    assert key not in tray._health._upgrade_in_progress
+
+
 def test_discovered_alias_menu_actions_use_pystray_supported_arity(remote, monkeypatch):
     monkeypatch.setenv("PYSTRAY_BACKEND", "dummy")
     pystray = pytest.importorskip("pystray")
