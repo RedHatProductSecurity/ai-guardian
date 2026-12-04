@@ -1145,9 +1145,8 @@ class ProactivePromptDialog:
         self._run_nicegui_prompt(self.title)
         return result["value"]
 
-    @staticmethod
-    def _run_nicegui_prompt(title):
+    def _run_nicegui_prompt(self, title):
         """Open the actual loopback page only after its isolated server starts."""
         from ai_guardian.ui.modal import run_nicegui_modal
 
-        run_nicegui_modal(title)
+        run_nicegui_modal(title, screen_bounds=self.screen_bounds)

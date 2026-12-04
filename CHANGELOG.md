@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Modal entry-point routing and review guard (#2955):** Use the shared NiceGUI
+  lifecycle for standalone Ask, preserve captured monitor context through proactive
+  and sandbox browser confirmations/logs, remove legacy terminal modal branches,
+  and safely handle plugin child startup and About failures. Add a function-scoped
+  launch inventory and regression coverage for transport exceptions, exclusive
+  preferences and captured progress; keep desktop qualification and the generated
+  release documentation export explicitly separate.
 - **SSH daemon upgrade suggestions (#2918):** Retry failed remote pip checks,
   invalidate eligibility on reconnect or installation-context changes, and
   refresh the tray menu when checks complete. Keep upgrades on the selected

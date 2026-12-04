@@ -338,7 +338,7 @@ def test_existing_renderers_offer_only_allow_once_and_block(provider, monkeypatc
         with (
             patch.object(nicegui, "ui", ui),
             patch.object(nicegui, "app", MagicMock()),
-            patch.object(_NiceGuiAskDialog, "_find_free_port", return_value=12345),
+            patch("ai_guardian.ui.modal._find_free_port", return_value=12345),
         ):
             _NiceGuiAskDialog(violation).run()
         labels = [call.args[0] for call in ui.button.call_args_list]

@@ -4568,20 +4568,39 @@ class TestAboutMenuItem:
             assert mock_dialog.call_args[0][0] == "About AI Guardian"
             assert "AI Guardian v" in mock_dialog.call_args[0][1]
 
-    def test_on_about_no_error_on_failure(self):
+    @pytest.mark.parametrize("per_daemon", [False, True])
+    def test_on_about_no_error_on_failure(self, per_daemon, caplog):
+        caplog.set_level("WARNING", logger="ai_guardian")
         tray = DaemonTray(
             get_stats_callback=lambda: {},
             stop_callback=lambda: None,
             pause_callback=lambda mins: None,
         )
-        with mock.patch(
-            "ai_guardian.tray.plugins.show_dialog", side_effect=Exception("fail")
+        tray._targets = [DaemonTarget(name="local", runtime="local", status="running")]
+        with (
+            mock.patch(
+                "ai_guardian.tray.plugins.show_dialog",
+                side_effect=RuntimeError("private dialog contents"),
+            ),
+            mock.patch("ai_guardian.ui.display.get_preferred_ui", return_value="auto"),
+            mock.patch("ai_guardian.tray.notifications.show_notification") as notify,
         ):
             with mock.patch("threading.Thread") as mock_thread:
                 mock_thread.return_value = mock.MagicMock()
-                tray._menu._on_about(None, None)
+                action = (
+                    tray._menu._on_daemon_about(0)
+                    if per_daemon
+                    else tray._menu._on_about
+                )
+                action(None, None)
                 show_fn = mock_thread.call_args[1]["target"]
             show_fn()  # Should not raise
+        assert "About dialog failed (RuntimeError)" in caplog.text
+        assert "private dialog contents" not in caplog.text
+        notify.assert_called_once_with(
+            "AI Guardian",
+            "About information could not be shown. Check the tray logs for details.",
+        )
 
     def test_about_menu_item_present_in_run(self):
         """About menu item is included in the global menu section."""

@@ -357,8 +357,8 @@ class _NiceGuiAskDialog:
 
     def run(self) -> AskResult:
         from nicegui import ui, app
+        from ai_guardian.ui.modal import run_nicegui_modal
 
-        port = self._find_free_port()
         v = self._violation
         dialog_self = self
 
@@ -577,11 +577,7 @@ class _NiceGuiAskDialog:
             except Exception:
                 pass  # intentionally silent — best-effort operation
 
-        # show=True: NiceGUI opens the browser after the server is ready,
-        # avoiding the race condition from webbrowser.open() before ui.run().
-        ui.run(
-            port=port, show=True, reload=False, dark=True, title=build_dialog_title(v)
-        )
+        run_nicegui_modal(build_dialog_title(v), dark=True)
 
         if front_app and platform.system() == "Darwin":
             try:
@@ -594,11 +590,3 @@ class _NiceGuiAskDialog:
                 pass  # intentionally silent — best-effort operation
 
         return self._result
-
-    @staticmethod
-    def _find_free_port():
-        import socket
-
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.bind(("127.0.0.1", 0))
-            return s.getsockname()[1]

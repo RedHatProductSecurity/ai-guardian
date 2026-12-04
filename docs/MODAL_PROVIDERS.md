@@ -190,8 +190,17 @@ controls.
   Sandbox browser forms, confirmations and logs likewise use a fresh child/server
   per interaction; complete review payloads cross stdin, not command-line limits.
   Plugin runners select transport with the shared selector; the child parameter
-  CLI executes the shared runtime policy. The active Web Console keeps its existing
-  browser-server lifetime, without entering the tray's Tk process state.
+  CLI executes the shared runtime policy. Automatic Tk startup failure can advance
+  to NiceGUI inside that child; explicit toolkit preferences remain exclusive.
+  The direct NiceGUI parameter transport also enters `TrayPromptApp.run` and its
+  shared dispatcher. Failure to launch the child returns safely and removes its
+  temporary output directory; it never starts another parent-side provider or a
+  terminal. Cancellation, completion and uncertain/displayed failures likewise
+  never cause a parent retry or duplicate command. The NiceGUI-only target selector
+  does not even launch a child for explicit Tk/headless preferences. These are
+  transport exceptions, not permission to add a second provider cascade. The active
+  Web Console keeps its existing browser-server lifetime, without entering the
+  tray's Tk process state.
 
 No-UI outcomes remain non-destructive: forms/target/path selection return no value,
 confirmations return false, proactive prompts dismiss (or use the shortest snooze
@@ -264,6 +273,46 @@ preferences and cancellation. About, IDE setup, modal and support UX contracts
 cover the user-visible behavior. These checks do **not** establish actual visual
 ordering, compositor focus, browser rendering or consent behavior on a desktop.
 
+### Source inventory and review guard
+
+| Source surface | Routing / classification |
+|---|---|
+| `tray/plugins.py:show_dialog`, `tray/proactive_prompt.py:ProactivePromptDialog.show` | Shared dispatcher for messages/results and complete proactive/setup/snooze interactions. |
+| `cli_handlers.py:_handle_prompt_ask`, `web/ask_dialog_nicegui.py:_NiceGuiAskDialog.run` | Dispatcher selects the Ask provider; the isolated browser provider uses `run_nicegui_modal` for loopback startup, disconnect shutdown and the visibility latch. Hook-originated asks have no fabricated tray origin. |
+| `ui/tray_prompt.py:TrayPromptApp.run`, `ui/tray_target_selector.py:TrayTargetSelectorApp.run`, `ui/forms.py:run_form_flow` | Dispatcher owns complete parameter, target and multi-step form interactions. |
+| `daemon/working_dir.py:choose_directory`, `ui/tray_prompt.py:_native_file_picker` | Shared picker policy; no browser substitute for an absolute host path. |
+| `tray/pause.py:open_pause_controls`, `ui/pause_controls.py` | One isolated, refreshable interaction, selected through the dispatcher. |
+| `tray/sandbox_dialog.py:show_sandbox_form`, `show_sandbox_confirmation`, `_show_sandbox_review`, `show_sandbox_log` | Shared dispatcher; browser form/confirmation/log children carry serialized monitor context through to `run_nicegui_modal`. Complete errors, typed-name controls and logs are retained. |
+| `tray/plugin_runner.py` | Documented parent transport preselection; parameter runtime fallback belongs to `TrayPromptApp.run`, not a parent retry loop. |
+| `tray/sandbox_dialog.py:show_sandbox_progress` | Shared selector plus captured-output exception; only Tk has the complete live progress implementation. Failure/unsupported preferences keep the operation running and return `False` from `finish` so callers can offer the separate full log review. |
+| `tray/menu_builder.py:_on_about`, `_on_daemon_about` | About still uses the message dispatcher. Unexpected metadata/rendering failures log only the exception class and offer a content-free desktop notification, except in headless mode. A terminal no-UI result never opens another modal or claims failure. |
+| `ui/modal.py`, `tray/dialog_placement.py` | Shared lifecycle helpers and isolated renderer implementations, including the message child's mapped-readiness protocol. |
+| `reporting/github_support.py`, `ui/support_review.py` | Intentional isolated user-only consent boundary, including owned View windows; no ordinary provider fallback. |
+| `web/app.py:WebConsole.run`, `web/pages/`, `web/components/` | Existing browser application and embedded dialogs, not standalone modal cascades. |
+| Ask/proactive nested browser dialogs and owned Tk `Toplevel` windows | Provider-internal substeps; retain the existing provider and lifecycle, never start another server or select another toolkit. |
+
+`tests/unit/test_modal_inventory.py` parses production Python without importing GUI
+dependencies. Its reviewed manifest records exact file/function identities and
+call counts for raw Tk roots/owned windows, shared root helpers, NiceGUI servers,
+nested dialogs, browser lifecycle helpers and native-command helpers. It also
+flags direct subprocess calls in functions containing native executable literals.
+Support, embedded browser controls and non-modal notification/focus/monitor/launch
+commands are explicitly classified; no entire directory is exempted. Added,
+removed or duplicated launch sites require review and an inventory update.
+
+This lightweight check is **not** a call-graph proof: a new caller of an existing
+renderer or a dynamically constructed executable still needs behavioral review.
+`tests/unit/test_plugin_runner.py` exercises parent transport selection and
+reconstructed child startup-only fallback; `test_nicegui_modal_entrypoints.py`
+checks browser lifecycle and full monitor handoff. The complete modal and About UX
+contracts cover the visible failure/no-replacement behavior. Keep these tests and
+the table synchronized rather than merely accepting a new inventory baseline.
+
+`docs/notebooklm-export.md` is generated from the immutable release source set.
+Do not patch or regenerate it during development to remove historical terminal
+fallback descriptions. The next stable release export must refresh it from the
+corrected sources; this remains release work, not desktop qualification.
+
 ## Adding a modal
 
 **Do not write another provider-order or fallback loop.** All standalone modal
@@ -310,6 +359,11 @@ contract for precedence, startup-only retry, cancellation/post-display failure,
 explicit preferences/headless and full controls. Update this matrix and record
 real desktop qualification separately from mocked validation. The contributor
 checklist also lives in `AGENTS.md`.
+
+Run the modal inventory guard when adding or moving a launch surface. Every
+standalone NiceGUI provider must use `run_nicegui_modal`, retain captured monitor
+context, and remain under the selected interaction's lifecycle. Do not add a raw
+`ui.run` or standalone Tk/native launch simply by extending the reviewed manifest.
 
 ## Manual desktop verification (not yet qualified by this change)
 
