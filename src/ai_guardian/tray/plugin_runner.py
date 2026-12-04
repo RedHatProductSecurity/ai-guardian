@@ -191,21 +191,18 @@ class TrayPluginMenuBuilder:
     ):
         """Collect parameters via direct call or subprocess, then execute.
 
-        Uses direct in-process TrayPromptApp call when NiceGUI is available
-        (no subprocess overhead). Tkinter cannot be used in-process because
-        pystray already owns NSApplication on macOS — tk.Tk() crashes when
-        called after NSApplication.sharedApplication(). Falls back to
-        subprocess for tkinter and browser mode for NiceGUI.
+        Preselect transport only; TrayPromptApp owns runtime provider fallback.
+        Tkinter must run outside the tray's NSApplication on macOS. NiceGUI
+        runs in a worker. Neither transport opens a terminal or retries a
+        completed, cancelled, or failed interaction in the parent.
         """
         import json as json_mod
         import os
+        import shutil
         import subprocess
         import tempfile
         import threading
-        from ai_guardian.tray.plugins import (
-            resolve_command,
-            substitute_target_vars,
-        )
+        from ai_guardian.tray.plugins import substitute_target_vars
 
         resolved_cmd = tray_plugins.resolve_target_command(
             plugin_item_dict["command"],
@@ -267,7 +264,12 @@ class TrayPluginMenuBuilder:
             if screen_bounds is not None:
                 prompt_cmd += ["--screen-bounds", _screen_bounds_json(screen_bounds)]
 
-            subprocess.Popen(prompt_cmd)
+            try:
+                subprocess.Popen(prompt_cmd)
+            except OSError as exc:
+                shutil.rmtree(tmpdir, ignore_errors=True)
+                logger.warning("Plugin prompt could not start: %s", type(exc).__name__)
+                return
 
             def _watch_and_dispatch():
                 command = tray_plugins.poll_output_file(output_path, tmpdir)
@@ -302,7 +304,7 @@ class TrayPluginMenuBuilder:
                     )
                     command = app.run()
                 except Exception as e:
-                    logger.warning("Direct prompt call failed: %s", e)
+                    logger.warning("Direct prompt call failed: %s", type(e).__name__)
                     command = None
                 if command:
                     tray_plugins.execute_plugin_command(
@@ -318,52 +320,6 @@ class TrayPluginMenuBuilder:
                 target=_run_prompt_and_dispatch,
                 daemon=True,
                 name="plugin-prompt",
-            ).start()
-        else:
-            tmpdir = tempfile.mkdtemp(prefix="ai-guardian-prompt-")
-            output_path = os.path.join(tmpdir, "command")
-
-            params_json = json_mod.dumps(params)
-            prompt_cmd = tray_plugins.resolve_cli_cmd(
-                "prompt",
-                "--mode",
-                "params",
-                "--params",
-                params_json,
-                "--template",
-                resolved_cmd,
-                "--type",
-                item_type,
-                "--output-file",
-                output_path,
-            )
-            if extra_vars:
-                prompt_cmd += ["--extra-vars", json_mod.dumps(extra_vars)]
-            if label:
-                prompt_cmd += ["--title", label]
-            if screen_bounds is not None:
-                prompt_cmd += ["--screen-bounds", _screen_bounds_json(screen_bounds)]
-
-            from ai_guardian.daemon.multi_client import _launch_in_terminal
-
-            _launch_in_terminal(prompt_cmd, keep_open=False, clear=True)
-
-            def _watch_and_dispatch():
-                command = tray_plugins.poll_output_file(output_path, tmpdir)
-                if command:
-                    tray_plugins.execute_plugin_command(
-                        command,
-                        item_type,
-                        target=target,
-                        run_on_target=run_on_target,
-                        label=label,
-                        **_screen_bounds_kwargs(screen_bounds),
-                    )
-
-            threading.Thread(
-                target=_watch_and_dispatch,
-                daemon=True,
-                name="plugin-prompt-watch",
             ).start()
 
     def _resolve_target_list(self, target_mode):
@@ -416,12 +372,12 @@ class TrayPluginMenuBuilder:
     ):
         """Collect params once via direct call or subprocess, then execute on all targets.
 
-        Uses direct in-process TrayPromptApp call when NiceGUI is available.
-        Tkinter requires a subprocess (conflicts with pystray's NSApplication
-        on macOS). Falls back to NiceGUI in a browser window.
+        Preselect transport as for single-target parameters; TrayPromptApp
+        owns runtime fallback, with no parent retry or terminal modal.
         """
         import json as json_mod
         import os
+        import shutil
         import subprocess
         import tempfile
         import threading
@@ -472,7 +428,12 @@ class TrayPluginMenuBuilder:
             if screen_bounds is not None:
                 prompt_cmd += ["--screen-bounds", _screen_bounds_json(screen_bounds)]
 
-            subprocess.Popen(prompt_cmd)
+            try:
+                subprocess.Popen(prompt_cmd)
+            except OSError as exc:
+                shutil.rmtree(tmpdir, ignore_errors=True)
+                logger.warning("Plugin prompt could not start: %s", type(exc).__name__)
+                return
 
             def _watch_and_dispatch():
                 command = tray_plugins.poll_output_file(output_path, tmpdir)
@@ -506,7 +467,7 @@ class TrayPluginMenuBuilder:
                     )
                     command = app.run()
                 except Exception as e:
-                    logger.warning("Direct prompt call failed: %s", e)
+                    logger.warning("Direct prompt call failed: %s", type(e).__name__)
                     command = None
                 if command:
                     self._execute_multi_target_command(
@@ -523,60 +484,23 @@ class TrayPluginMenuBuilder:
                 daemon=True,
                 name="multi-plugin-prompt",
             ).start()
-        else:
-            tmpdir = tempfile.mkdtemp(prefix="ai-guardian-prompt-")
-            output_path = os.path.join(tmpdir, "command")
-
-            params_json = json_mod.dumps(params)
-            prompt_cmd = tray_plugins.resolve_cli_cmd(
-                "prompt",
-                "--mode",
-                "params",
-                "--params",
-                params_json,
-                "--template",
-                resolved_cmd,
-                "--type",
-                item_type,
-                "--output-file",
-                output_path,
-            )
-            if label:
-                prompt_cmd += ["--title", label]
-            if screen_bounds is not None:
-                prompt_cmd += ["--screen-bounds", _screen_bounds_json(screen_bounds)]
-
-            from ai_guardian.daemon.multi_client import _launch_in_terminal
-
-            _launch_in_terminal(prompt_cmd, keep_open=False, clear=True)
-
-            def _watch_and_dispatch():
-                command = tray_plugins.poll_output_file(output_path, tmpdir)
-                if command:
-                    self._execute_multi_target_command(
-                        targets,
-                        command,
-                        item_type,
-                        run_on_target=run_on_target,
-                        label=label,
-                        screen_bounds=screen_bounds,
-                    )
-
-            threading.Thread(
-                target=_watch_and_dispatch,
-                daemon=True,
-                name="multi-plugin-prompt-watch",
-            ).start()
 
     def _execute_plugin_with_target_select(self, plugin_item, screen_bounds=None):
         """Launch target selector, then execute on selected targets."""
         import json as json_mod
         import os
+        import shutil
         import tempfile
         import threading
         from ai_guardian.tray.plugins import (
             resolve_command,
         )
+        from ai_guardian.ui.display import ui_provider_order
+
+        # This selector has only a complete NiceGUI implementation. Do not
+        # launch a child when explicit preferences exclude that provider.
+        if "nicegui" not in ui_provider_order("form", screen_bounds=screen_bounds):
+            return
 
         targets_json = json_mod.dumps(self._serialize_targets_for_selector())
         tmpdir = tempfile.mkdtemp(prefix="ai-guardian-target-")
@@ -593,9 +517,16 @@ class TrayPluginMenuBuilder:
             select_cmd += ["--screen-bounds", _screen_bounds_json(screen_bounds)]
         import subprocess
 
-        selector = subprocess.Popen(
-            select_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
+        try:
+            selector = subprocess.Popen(
+                select_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+        except OSError as exc:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            logger.warning(
+                "Plugin target selector could not start: %s", type(exc).__name__
+            )
+            return
 
         def _watch_and_dispatch():
             selector.wait()

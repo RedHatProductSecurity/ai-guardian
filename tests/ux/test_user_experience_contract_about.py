@@ -278,3 +278,74 @@ def test_about_stays_visible_when_the_window_manager_releases_the_raising_hint(
     root.iconify.assert_not_called()
     root.withdraw.assert_called_once()
     browser.assert_not_called()
+
+
+@pytest.mark.parametrize("per_daemon", [False, True])
+@pytest.mark.parametrize("failure_stage", ["metadata", "renderer"])
+@pytest.mark.parametrize("preference", ["auto", "headless"])
+def test_about_failure_is_reported_without_private_contents_or_replacement_modal(
+    monkeypatch, caplog, per_daemon, failure_stage, preference
+):
+    """USER EXPERIENCE: About fails -> safe diagnostic, not a replacement dialog.
+
+    Desktop notification reports failure without claiming the window never opened.
+    Headless stays noninteractive. Metadata/renderer error details are never echoed.
+    """
+    target = SimpleNamespace(name="example-daemon", runtime="container")
+    client = Mock()
+    client.get_about.return_value = {"version": "1.24.0", "scanners": []}
+    dialog = Mock(return_value=True)
+    failure = RuntimeError("private response and dialog contents")
+    if failure_stage == "metadata":
+        client.get_about.side_effect = failure
+    else:
+        dialog.side_effect = failure
+    tray = SimpleNamespace(
+        _targets=[target], _multi_client=client, _daemon_about_cache={}
+    )
+    builder = menu_builder.TrayMenuBuilder(tray)
+    monkeypatch.setattr(builder, "_capture_tray_screen_bounds", lambda icon: None)
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", preference)
+    monkeypatch.setattr(plugins, "show_dialog", dialog)
+    notify = Mock()
+    monkeypatch.setattr(menu_builder.tray_notifications, "show_notification", notify)
+    thread = Mock()
+    monkeypatch.setattr(menu_builder.threading, "Thread", thread)
+    action = builder._on_daemon_about(0) if per_daemon else builder._on_about
+
+    action(None, None)
+    thread.call_args.kwargs["target"]()
+
+    assert dialog.call_count == int(failure_stage == "renderer")
+    assert "About dialog failed (RuntimeError)" in caplog.text
+    assert "private response" not in caplog.text
+    if preference == "headless":
+        notify.assert_not_called()
+    else:
+        notify.assert_called_once_with(
+            "AI Guardian",
+            "About information could not be shown. Check the tray logs for details.",
+        )
+
+
+@pytest.mark.parametrize("per_daemon", [False, True])
+def test_about_no_ui_result_does_not_claim_an_error_or_reopen(monkeypatch, per_daemon):
+    """USER EXPERIENCE: A terminal no-UI result does not trigger another surface."""
+    target = SimpleNamespace(name="example-daemon", runtime="container")
+    client = Mock()
+    client.get_about.return_value = {"version": "1.24.0", "scanners": []}
+    builder = menu_builder.TrayMenuBuilder(
+        SimpleNamespace(_targets=[target], _multi_client=client, _daemon_about_cache={})
+    )
+    monkeypatch.setattr(builder, "_capture_tray_screen_bounds", lambda icon: None)
+    dialog, notify, thread = Mock(return_value=False), Mock(), Mock()
+    monkeypatch.setattr(plugins, "show_dialog", dialog)
+    monkeypatch.setattr(menu_builder.tray_notifications, "show_notification", notify)
+    monkeypatch.setattr(menu_builder.threading, "Thread", thread)
+
+    action = builder._on_daemon_about(0) if per_daemon else builder._on_about
+    action(None, None)
+    thread.call_args.kwargs["target"]()
+
+    dialog.assert_called_once()
+    notify.assert_not_called()

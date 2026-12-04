@@ -672,3 +672,119 @@ def test_snooze_step_failure_after_mapping_does_not_restart_the_setup_prompt(
     ):
         assert prompt.show() == "snooze_1h"
     browser.assert_not_called()
+
+
+@pytest.mark.parametrize("preference", ["auto", "tkinter", "nicegui", "headless"])
+@pytest.mark.parametrize("failure", [None, "startup", "unknown"])
+def test_progress_exception_keeps_operation_running_without_a_replacement_window(
+    monkeypatch, caplog, preference, failure
+):
+    """USER EXPERIENCE: No live progress -> capture output, never open a terminal.
+
+    Tk startup/unknown failure is not an excuse to start another progress window.
+    NiceGUI/headless have no live implementation. The caller retains full output
+    for the distinct log review when finish returns False; Connect never runs.
+    """
+    from ai_guardian.ui.modal import UIUnavailable
+
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", preference)
+    monkeypatch.setattr("ai_guardian.ui.display._tkinter_available", lambda: True)
+    bounds = (-1280, 0, 1280, 900)
+    error = (
+        UIUnavailable("private startup detail")
+        if failure == "startup"
+        else RuntimeError("private failure detail") if failure == "unknown" else None
+    )
+    connect = Mock()
+    with (
+        patch.object(
+            sandbox_dialog,
+            "_show_tkinter_progress_subprocess",
+            side_effect=error,
+            return_value=None,
+        ) as tkinter,
+        patch("ai_guardian.ui.modal.run_nicegui_modal") as browser,
+        patch("subprocess.Popen") as process,
+    ):
+        progress = sandbox_dialog.show_sandbox_progress(
+            "Progress",
+            "Creating disposable sandbox",
+            screen_bounds=bounds,
+            on_connect=connect,
+        )
+        output = "First line\n" + "Full captured output\n" * 200 + "Last line"
+        progress.append(output)
+        progress.update_status("Still running")
+        assert progress.is_cancelled() is False
+        assert progress.finish(False, "Failed", output, show_connect=True) is False
+
+    if preference in {"auto", "tkinter"}:
+        tkinter.assert_called_once_with(
+            "Progress",
+            "Creating disposable sandbox",
+            screen_bounds=bounds,
+            on_connect=connect,
+            cancelable=False,
+        )
+    else:
+        tkinter.assert_not_called()
+    connect.assert_not_called()
+    browser.assert_not_called()
+    process.assert_not_called()
+    assert "private startup detail" not in caplog.text
+    assert "private failure detail" not in caplog.text
+
+
+@pytest.mark.parametrize("multi", [False, True])
+@pytest.mark.parametrize("preference", ["tkinter", "nicegui", "headless"])
+def test_plugin_transport_failure_never_opens_a_terminal_or_executes_a_command(
+    monkeypatch, tmp_path, multi, preference
+):
+    """USER EXPERIENCE: Plugin form cannot start -> no command or alternate UI.
+
+    Parent transport selection is the documented exception, not a second cascade.
+    Explicit UI choices remain exclusive; headless does not launch a child at all.
+    Automatic child startup-only fallback is covered in test_plugin_runner.py.
+    """
+    from types import SimpleNamespace
+
+    pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
+    from ai_guardian.tray import plugin_runner, plugins
+    from ai_guardian.ui.modal import UIUnavailable
+
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", preference)
+    monkeypatch.setattr("ai_guardian.ui.display._tkinter_available", lambda: True)
+    builder = plugin_runner.TrayPluginMenuBuilder(SimpleNamespace(_targets=[]))
+    item = plugins.PluginItem(
+        label="Synthetic action",
+        command="render {name}",
+        type="modal",
+        params=[plugins.PluginParam("name", default="sample")],
+    )
+    directory = tmp_path / "prompt"
+    directory.mkdir()
+    monkeypatch.setattr("tempfile.mkdtemp", Mock(return_value=str(directory)))
+    monkeypatch.setattr(
+        plugin_runner.threading,
+        "Thread",
+        lambda *, target, **_kwargs: SimpleNamespace(start=target),
+    )
+    with (
+        patch("subprocess.Popen", side_effect=OSError()) as child,
+        patch(
+            "ai_guardian.ui.tray_prompt.TrayPromptApp", side_effect=UIUnavailable()
+        ) as browser,
+        patch("ai_guardian.tray.plugins.execute_plugin_command") as execute,
+        patch.object(builder, "_execute_multi_target_command") as execute_multi,
+        patch("ai_guardian.daemon.multi_client._launch_in_terminal") as terminal,
+    ):
+        if multi:
+            builder._execute_multi_target_with_params(item, [])
+        else:
+            builder._execute_plugin_command_with_params(plugins._item_to_dict(item))
+
+    assert child.call_count == int(preference == "tkinter")
+    assert browser.call_count == int(preference == "nicegui")
+    execute.assert_not_called()
+    execute_multi.assert_not_called()
+    terminal.assert_not_called()

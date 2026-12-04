@@ -222,8 +222,8 @@ class TrayMenuBuilder:
                     links=((f"({AUTHOR_HANDLE})", AUTHOR_URL),),
                     **self._screen_bounds_kwargs(screen_bounds),
                 )
-            except Exception:
-                pass  # intentionally silent — optional dependency
+            except Exception as exc:
+                self._report_about_failure(exc)
 
         threading.Thread(target=_show, daemon=True, name="about-dialog").start()
 
@@ -282,14 +282,33 @@ class TrayMenuBuilder:
                         links=((f"({AUTHOR_HANDLE})", AUTHOR_URL),),
                         **self._screen_bounds_kwargs(screen_bounds),
                     )
-                except Exception:
-                    pass  # intentionally silent — optional dependency
+                except Exception as exc:
+                    self._report_about_failure(exc)
 
             threading.Thread(
                 target=_show, daemon=True, name="daemon-about-dialog"
             ).start()
 
         return action
+
+    @staticmethod
+    def _report_about_failure(exc):
+        """Report failure without exposing metadata or reopening a possible modal."""
+        from ai_guardian.ui.display import get_preferred_ui
+
+        logger.warning("About dialog failed (%s)", type(exc).__name__)
+        if get_preferred_ui() == "headless":
+            return
+        try:
+            tray_notifications.show_notification(
+                "AI Guardian",
+                "About information could not be shown. Check the tray logs for details.",
+            )
+        except Exception as notification_error:
+            logger.warning(
+                "About failure notification failed (%s)",
+                type(notification_error).__name__,
+            )
 
     @staticmethod
     def _format_local_about_text(text):

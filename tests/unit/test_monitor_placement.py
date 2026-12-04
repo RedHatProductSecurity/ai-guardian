@@ -590,6 +590,7 @@ def test_plugin_selector_subprocess_and_later_output_retain_origin(monkeypatch):
     from ai_guardian.tray.plugin_runner import TrayPluginMenuBuilder
     from ai_guardian.tray import plugin_runner
 
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", "nicegui")
     origin = display()
     target = Mock()
     tray = Mock()

@@ -2052,6 +2052,7 @@ def _show_nicegui_confirmation(
     *,
     expected_text: Optional[str] = None,
     error_lines: Iterable[str] = (),
+    screen_bounds: Optional[ScreenBounds] = None,
 ) -> bool:
     return (
         _run_sandbox_browser(
@@ -2062,6 +2063,7 @@ def _show_nicegui_confirmation(
                 "confirm_label": confirm_label,
                 "expected_text": expected_text,
                 "error_lines": tuple(error_lines),
+                "screen_bounds": screen_payload(screen_bounds),
             },
         )
         is True
@@ -2075,6 +2077,7 @@ def _render_nicegui_confirmation(
     *,
     expected_text: Optional[str] = None,
     error_lines: Iterable[str] = (),
+    screen_bounds: Optional[ScreenBounds] = None,
 ) -> bool:
     """Show an actionable confirmation in a browser using NiceGUI."""
     from nicegui import app, ui
@@ -2132,7 +2135,7 @@ def _render_nicegui_confirmation(
                 ui.button("Cancel", on_click=close).props("flat")
                 ui.button(confirm_label, on_click=confirm, color="primary")
 
-    run_nicegui_modal(title, dark=True)
+    run_nicegui_modal(title, dark=True, screen_bounds=screen_bounds)
     return bool(result_holder["value"])
 
 
@@ -2167,7 +2170,7 @@ def show_sandbox_progress(
             return _FallbackSandboxProgress(title, message, provider)
         return _FallbackSandboxProgress(title, message, provider)
     except Exception as exc:
-        logger.warning("Sandbox progress dialog unavailable: %s", exc)
+        logger.warning("Sandbox progress dialog unavailable (%s)", type(exc).__name__)
         return _FallbackSandboxProgress(title, message, "headless")
 
 
@@ -2179,21 +2182,29 @@ def show_sandbox_log(
     screen_bounds: Optional[ScreenBounds] = None,
 ) -> bool:
     """Show captured sandbox output in a modal log dialog."""
-    options = {"screen_bounds": screen_bounds} if screen_bounds is not None else {}
+    options: Dict[str, Any] = (
+        {"screen_bounds": screen_bounds} if screen_bounds is not None else {}
+    )
     return run_modal(
         "stream",
         {
             "tkinter": lambda: _show_tkinter_log_subprocess(
                 title, message, log_text, **options
             ),
-            "nicegui": lambda: _show_nicegui_log(title, message, log_text),
+            "nicegui": lambda: _show_nicegui_log(title, message, log_text, **options),
         },
         fallback=False,
         screen_bounds=screen_bounds,
     )
 
 
-def _show_nicegui_log(title: str, message: str, log_text: str) -> bool:
+def _show_nicegui_log(
+    title: str,
+    message: str,
+    log_text: str,
+    *,
+    screen_bounds: Optional[ScreenBounds] = None,
+) -> bool:
     return (
         _run_sandbox_browser(
             "log",
@@ -2201,13 +2212,20 @@ def _show_nicegui_log(title: str, message: str, log_text: str) -> bool:
                 "title": title,
                 "message": message,
                 "log_text": log_text,
+                "screen_bounds": screen_payload(screen_bounds),
             },
         )
         is True
     )
 
 
-def _render_nicegui_log(title: str, message: str, log_text: str) -> bool:
+def _render_nicegui_log(
+    title: str,
+    message: str,
+    log_text: str,
+    *,
+    screen_bounds: Optional[ScreenBounds] = None,
+) -> bool:
     """Complete, scrollable output with user-initiated copy; never a cropped message."""
     from nicegui import app, ui
 
@@ -2222,7 +2240,7 @@ def _render_nicegui_log(title: str, message: str, log_text: str) -> bool:
             ui.button("Copy", on_click=lambda: ui.clipboard.write(log_text))
             ui.button("Close", on_click=app.shutdown)
 
-    run_nicegui_modal(title)
+    run_nicegui_modal(title, screen_bounds=screen_bounds)
     return True
 
 
@@ -2238,7 +2256,9 @@ def show_sandbox_confirmation(
         f"Permanently delete sandbox '{name}' ({runtime})?\n\n"
         "The runtime sandbox will be removed. Saved host configuration snapshots are kept."
     )
-    options = {"screen_bounds": screen_bounds} if screen_bounds is not None else {}
+    options: Dict[str, Any] = (
+        {"screen_bounds": screen_bounds} if screen_bounds is not None else {}
+    )
 
     return run_modal(
         "form",
@@ -2247,7 +2267,7 @@ def show_sandbox_confirmation(
                 title, message, name, **options
             ),
             "nicegui": lambda: _show_nicegui_confirmation(
-                title, message, "Delete sandbox", expected_text=name
+                title, message, "Delete sandbox", expected_text=name, **options
             ),
         },
         fallback=False,
@@ -2433,7 +2453,15 @@ def _show_sandbox_review(
                 title, message, **options
             ),
             "nicegui": lambda: _show_nicegui_confirmation(
-                title, message, confirm_label, error_lines=error_lines
+                title,
+                message,
+                confirm_label,
+                error_lines=error_lines,
+                **(
+                    {"screen_bounds": screen_bounds}
+                    if screen_bounds is not None
+                    else {}
+                ),
             ),
         },
         fallback=False,
