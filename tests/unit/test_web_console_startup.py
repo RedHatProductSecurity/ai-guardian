@@ -48,9 +48,7 @@ def test_exiting_server_does_not_remove_a_newer_console_publication(tmp_path):
 @pytest.mark.parametrize("show", [True, False])
 @pytest.mark.parametrize("opened", [True, False])
 @pytest.mark.asyncio
-async def test_console_server_starts_even_if_the_browser_cannot_be_opened(
-    show, opened, caplog
-):
+async def test_console_server_starts_even_if_the_browser_cannot_be_opened(show, opened):
     server = console.WebConsole.__new__(console.WebConsole)
     server._service = Mock()
     server._register_pages = Mock()
@@ -60,6 +58,7 @@ async def test_console_server_starts_even_if_the_browser_cannot_be_opened(
         patch("nicegui.background_tasks.create") as schedule,
         patch.object(console.atexit, "register"),
         patch("ai_guardian.desktop_utils.open_url", return_value=opened) as launch,
+        patch.object(console.logger, "warning") as warning,
     ):
         server.run(port=43123, show=show)
         if show:
@@ -68,7 +67,10 @@ async def test_console_server_starts_even_if_the_browser_cannot_be_opened(
             ui.timer.assert_not_called()
             await schedule.call_args.args[0]
             launch.assert_called_once_with("http://127.0.0.1:43123")
-            assert ("http://127.0.0.1:43123" in caplog.text) is (not opened)
+            if opened:
+                warning.assert_not_called()
+            else:
+                warning.assert_called_once()
         else:
             app.on_startup.assert_not_called()
             launch.assert_not_called()

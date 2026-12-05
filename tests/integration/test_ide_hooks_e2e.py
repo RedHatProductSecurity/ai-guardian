@@ -1047,5 +1047,15 @@ def test_qwen_malformed_native_payload_is_a_failed_hook(
     result = _run_command(
         _command_for_event(setup, "qwen", event), data, isolated_ide_environment
     )
-    assert result.returncode != 0, f"qwen/{event}: malformed payload allowed"
-    assert not result.stdout.strip(), "Failure must not emit an apparent allow decision"
+    if event == "PostToolUse":
+        assert (
+            result.returncode == 0
+        ), f"qwen/{event}: malformed payload failed to block"
+        response = _json_output(result)
+        assert response.get("decision") == "block"
+        assert response.get("continue") is False
+    else:
+        assert result.returncode != 0, f"qwen/{event}: malformed payload allowed"
+        assert (
+            not result.stdout.strip()
+        ), "Failure must not emit an apparent allow decision"
