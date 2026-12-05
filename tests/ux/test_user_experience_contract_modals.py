@@ -6,13 +6,196 @@ contracts do not qualify actual visual ordering or authorize a support upload.
 """
 
 import subprocess
-from unittest.mock import Mock, call, patch
+import sys
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
 
 from ai_guardian.tray import sandbox_dialog
 from ai_guardian.tray.plugins import show_dialog
 from ai_guardian.tray.proactive_prompt import ProactivePromptDialog
+
+
+@pytest.fixture
+def image_browser_ui(monkeypatch):
+    """Exercise the browser page/click callbacks without starting a server."""
+    pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
+    pages, buttons, labels, inputs, selects, dialogs = [], {}, [], [], [], []
+
+    def widget(**kwargs):
+        control = MagicMock()
+        control.classes.return_value = control
+        control.props.return_value = control
+        control.style.return_value = control
+        control.__enter__.return_value = control
+        control.value = kwargs.get("value", "")
+        control.set_value.side_effect = lambda value: setattr(control, "value", value)
+        return control
+
+    def button(label, *, on_click, **kwargs):
+        control = widget(**kwargs)
+        buttons[label] = (control, on_click)
+        return control
+
+    def input_field(**kwargs):
+        control = widget(**kwargs)
+        inputs.append(control)
+        return control
+
+    def select_field(**kwargs):
+        control = widget(**kwargs)
+        control.options = kwargs["options"]
+        selects.append(control)
+        return control
+
+    def dialog():
+        control = widget()
+        dialogs.append(control)
+        return control
+
+    ui = SimpleNamespace(
+        page=lambda _path: lambda callback: pages.append(callback) or callback,
+        query=lambda *_args: widget(),
+        card=widget,
+        row=widget,
+        dialog=dialog,
+        input=input_field,
+        select=select_field,
+        button=button,
+        label=lambda text: labels.append(text) or widget(),
+        separator=widget,
+        run_javascript=Mock(),
+        timer=Mock(),
+        notify=Mock(),
+    )
+    app = SimpleNamespace(shutdown=Mock())
+    monkeypatch.setitem(sys.modules, "nicegui", SimpleNamespace(ui=ui, app=app))
+    monkeypatch.setattr(
+        sandbox_dialog, "run_nicegui_modal", lambda *_args, **_kwargs: pages[0]()
+    )
+    return SimpleNamespace(
+        buttons=buttons,
+        labels=labels,
+        inputs=inputs,
+        selects=selects,
+        dialogs=dialogs,
+        ui=ui,
+        app=app,
+    )
+
+
+def test_sandbox_browser_browse_selects_reference_without_submitting(
+    monkeypatch, image_browser_ui
+):
+    """USER EXPERIENCE: Browse -> reference/date, selection only changes Image/base.
+
+    Manual: choose NiceGUI, open Create container, Browse, select a local support
+    image and verify its creation date. Cancel/Close must leave the typed custom
+    reference unchanged, and neither Browse nor Select creates a container.
+    Native complex forms remain ineligible; the existing dispatcher selects the
+    complete Tk/NiceGUI implementation, not a reduced native prompt.
+    """
+    state = image_browser_ui
+    discover = Mock(
+        return_value=([("localhost/ai-guardian:dev", "2026-11-24T06:15:23Z")], "")
+    )
+    monkeypatch.setattr(sandbox_dialog, "_local_image_browser_content", discover)
+    assert (
+        sandbox_dialog._render_nicegui_form(
+            "Create",
+            "Choose",
+            [
+                {"name": "container_engine", "default": "docker"},
+                {"name": "image", "type": "image", "default": "custom/image:typed"},
+            ],
+        )
+        is None
+    )
+    state.buttons["Browse..."][1](None)
+    discover.assert_called_once_with(container_engine="docker")
+    assert "localhost/ai-guardian:dev" in state.selects[0].options
+    assert "created" in state.selects[0].options["localhost/ai-guardian:dev"]
+    state.dialogs[0].open.assert_called_once()
+    state.buttons["Cancel"][1]()
+    assert state.inputs[1].value == "custom/image:typed"
+    state.buttons["Browse..."][1](None)
+    state.buttons["Select"][1]()
+    assert state.inputs[1].value == "localhost/ai-guardian:dev"
+    state.ui.run_javascript.assert_not_called()
+    state.app.shutdown.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        "No labeled local AI Guardian images were found in the selected engine. Custom references can still be typed in the form.",
+        "podman image discovery failed (exit 125). Check that the engine is running and accessible.",
+        "podman returned invalid image-list JSON. Check the engine version and try Browse again.",
+    ],
+)
+def test_sandbox_browser_discovery_feedback_preserves_custom_image(
+    monkeypatch, image_browser_ui, status
+):
+    """USER EXPERIENCE: Empty vs failed discovery are distinct; custom entry survives."""
+    state = image_browser_ui
+    monkeypatch.setattr(
+        sandbox_dialog, "_local_image_browser_content", lambda **_kwargs: ([], status)
+    )
+    sandbox_dialog._render_nicegui_form(
+        "Create",
+        "Choose",
+        [
+            {"name": "image", "type": "image", "default": "custom/image:typed"},
+        ],
+    )
+    state.buttons["Browse..."][1](None)
+    assert status in state.labels
+    state.buttons["Select"][0].disable.assert_called_once()
+    state.buttons["Cancel"][1]()
+    assert state.inputs[0].value == "custom/image:typed"
+    state.ui.run_javascript.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        "",
+        "No labeled local AI Guardian images were found in the selected engine.",
+        "podman returned invalid image-list JSON.",
+    ],
+)
+def test_sandbox_tk_image_picker_selection_and_discovery_feedback(monkeypatch, status):
+    """USER EXPERIENCE: Tk shows the same list/error, and Cancel never edits the form."""
+    choices = [] if status else [("localhost/ai-guardian:dev", "2026-11-24T06:15:23Z")]
+    tk, ttk, parent, variable = (MagicMock() for _ in range(4))
+    variable.get.return_value = "custom/image:typed"
+    callbacks, labels = {}, []
+
+    def button(_parent, *, text, command, **kwargs):
+        callbacks[text] = (command, kwargs)
+        return Mock()
+
+    ttk.Button.side_effect = button
+    ttk.Label.side_effect = (
+        lambda _parent, **kwargs: labels.append(kwargs["text"]) or Mock()
+    )
+    monkeypatch.setitem(sys.modules, "tkinter", tk)
+    monkeypatch.setitem(sys.modules, "tkinter.ttk", ttk)
+    tk.ttk = ttk
+    discover = Mock(return_value=(choices, status))
+    monkeypatch.setattr(sandbox_dialog, "_local_image_browser_content", discover)
+    monkeypatch.setattr(sandbox_dialog, "_place_window_on_screen", Mock())
+    sandbox_dialog._show_local_image_picker(parent, variable, container_engine="docker")
+    discover.assert_called_once_with(container_engine="docker")
+    assert status in labels
+    callbacks["Cancel"][0]()
+    variable.set.assert_not_called()
+    assert callbacks["Select"][1]["state"] == ("disabled" if status else "normal")
+    if choices:
+        tk.Listbox.return_value.curselection.return_value = (0,)
+        callbacks["Select"][0]()
+        variable.set.assert_called_once_with("localhost/ai-guardian:dev")
 
 
 @pytest.mark.parametrize("preference", ["tkinter", "nicegui"])

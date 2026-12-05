@@ -134,6 +134,7 @@ _IDE_MCP_CONFIGS = [
     ("~/.cursor/mcp.json", "mcpServers"),
     ("~/.windsurf/mcp.json", "mcpServers"),
     ("~/.gemini/settings.json", "mcpServers"),
+    ("~/.qwen/settings.json", "mcpServers"),
     ("~/.cline/mcp_settings.json", "mcpServers"),
     ("~/.augment/settings.json", "mcpServers"),
     ("~/.kiro/settings.json", "mcpServers"),

@@ -116,6 +116,36 @@ def test_config_read_error_cannot_start_plaintext_fallback(caplog):
     assert "unit-sensitive-text" not in caplog.text
 
 
+@pytest.mark.parametrize("marker", ["/run/.containerenv", "/.dockerenv"])
+@pytest.mark.parametrize("explicit_host", [None, "127.0.0.1"])
+def test_container_binding_needs_no_environment_override(
+    marker, explicit_host, monkeypatch
+):
+    for name in (
+        "AI_GUARDIAN_REST_HOST",
+        "AI_GUARDIAN_REST_PORT",
+        "TOOLBOX_PATH",
+        "DISTROBOX",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    config = {"daemon": {"rest_tls": {"enabled": False}}}
+    if explicit_host:
+        config["daemon"]["rest_host"] = explicit_host
+    server = DaemonServer(enable_rest_api=False)
+    with (
+        mock.patch(
+            "ai_guardian.config.loaders._load_config_file", return_value=(config, None)
+        ),
+        mock.patch("os.path.exists", side_effect=lambda path: str(path) == marker),
+        mock.patch.object(server, "_ensure_auth_token", return_value="unit-only-token"),
+        mock.patch("ai_guardian.daemon.rest_api.DaemonRestAPI") as api,
+    ):
+        api.return_value.start.return_value = 63152
+        server._start_rest_api()
+    assert api.call_args.kwargs["host"] == (explicit_host or "0.0.0.0")
+    assert server._rest_port == 63152
+
+
 def test_https_preserves_explicit_bind_and_pid_compatibility(tmp_path):
     identity = make_identity(tmp_path / "identity")
     server = DaemonServer(enable_rest_api=False)

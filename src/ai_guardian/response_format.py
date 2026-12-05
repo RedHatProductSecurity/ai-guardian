@@ -36,6 +36,7 @@ class IDEType(Enum):
     GROK = "grok"  # JSON: {"decision": "deny", "reason": str}
     GOOSE = "goose"  # PreToolUse JSON: {"decision": "block"|"allow"}
     GEMINI_CLI = "gemini_cli"  # JSON: {"decision": "deny", "reason": str}
+    QWEN = "qwen"  # Native prompt/pre-tool gates; no arbitrary result replacement
     CLINE = "cline"  # JSON: {"cancel": true, "reason": str}
     ANTIGRAVITY = "antigravity"  # JSON: {"decision": "deny", "reason": str}
     KIRO = "kiro"  # Exit codes: 0=allow, 1=block; stdout→context, stderr→agent on error

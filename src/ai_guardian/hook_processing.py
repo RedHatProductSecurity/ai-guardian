@@ -870,7 +870,9 @@ def _is_immutable_directory_rule(file_path, config, matched_pattern):
     return immutable
 
 
-def check_directory_denied(file_path, config=None, hook_context=None):
+def check_directory_denied(
+    file_path, config=None, hook_context=None, *, target_is_directory=False
+):
     """
     Check if a file should be blocked based on directory rules and .ai-read-deny markers.
 
@@ -919,7 +921,7 @@ def check_directory_denied(file_path, config=None, hook_context=None):
         immutable_rule = _is_immutable_directory_rule(abs_path, config, matched_pattern)
 
         # PRIORITY 2: Check for .ai-read-deny marker files
-        current_dir = os.path.dirname(abs_path)
+        current_dir = abs_path if target_is_directory else os.path.dirname(abs_path)
         deny_marker_found = False
         denied_directory = None
 
@@ -1094,9 +1096,9 @@ def extract_tool_result(hook_data):
         tuple: (output: str or None, tool_name: str)
     """
     try:
-        goose_adapter = detect_adapter(hook_data)
-        if goose_adapter.agent_type == "goose":
-            normalized = goose_adapter.normalize_input(hook_data)
+        native_adapter = detect_adapter(hook_data)
+        if native_adapter.agent_type == "goose":
+            normalized = native_adapter.normalize_input(hook_data)
             goose_tool_name = normalized.tool_name or "unknown"
             if goose_tool_name in STATE_MODIFY_TOOLS:
                 return None, goose_tool_name
@@ -1135,6 +1137,9 @@ def extract_tool_result(hook_data):
         if not tool_name:
             tool_name = "unknown"
             logger.info("extract_tool_result: tool_name defaulted to 'unknown'")
+
+        if native_adapter.agent_type == "qwen":
+            tool_name = native_adapter.get_tool_name_map().get(tool_name, tool_name)
 
         # Augment Code: normalize tool names
         if tool_name in _AUGMENT_TOOL_MAP:
@@ -2508,6 +2513,43 @@ def _process_hook_data(hook_data, daemon_state=None):
                     policy_hook_data = dict(hook_data)
                     policy_hook_data["tool_name"] = tool_name
                     policy_hook_data["tool_input"] = tool_input
+                    if agent_type == "qwen" and normalized.working_dir:
+                        denied, denied_directory, warning, matched_pattern = (
+                            check_directory_denied(
+                                normalized.working_dir,
+                                config=policy_checker.config,
+                                hook_context={
+                                    "session_id": hook_session_id,
+                                    "project_path": get_project_dir(),
+                                    "hook_event": hook_event,
+                                    "tool_name": tool_name,
+                                    "agent": agent_type,
+                                },
+                                target_is_directory=True,
+                            )
+                        )
+                        if warning:
+                            warning_messages.append(warning)
+                            warn_violation_types.append(
+                                ViolationType.DIRECTORY_BLOCKING
+                            )
+                        if denied:
+                            return _format_response(
+                                adapter,
+                                has_secrets=True,
+                                error_message=(
+                                    f"Directory access denied for {normalized.working_dir}"
+                                    + (
+                                        f" (matched {matched_pattern})"
+                                        if matched_pattern
+                                        else ""
+                                    )
+                                ),
+                                hook_event=hook_event,
+                                violation_type=ViolationType.DIRECTORY_BLOCKING,
+                            )
+                    if agent_type == "qwen" and normalized.working_dir:
+                        policy_hook_data["cwd"] = normalized.working_dir
                     immutable_only = bool(
                         (
                             immutable_shell_check_required
@@ -2902,7 +2944,10 @@ def _process_hook_data(hook_data, daemon_state=None):
             ):
                 # Extract file content for tools that read files
                 file_hook_data = hook_data
-                if agent_type in ("opencode", "kilo", "goose") and tool_name == "Read":
+                if (
+                    agent_type in ("opencode", "kilo", "goose", "qwen")
+                    and tool_name == "Read"
+                ):
                     # The native payload remains available for audit, but file
                     # checks must consume the same normalized target as policy,
                     # never re-extract a relative/conflicting native alias.
@@ -3422,6 +3467,8 @@ def _process_hook_data(hook_data, daemon_state=None):
             content_to_scan = hook_data.get(
                 "prompt", hook_data.get("userMessage", hook_data.get("message", ""))
             )
+            if agent_type == "qwen":
+                content_to_scan = normalized.prompt_text or ""
             content_to_scan = strip_system_tags(content_to_scan)
             filename = "user_prompt"
 

@@ -341,6 +341,14 @@ GEMINI_MANAGED_HOOK_EVENTS = (
     "AfterTool",
 )
 
+QWEN_MANAGED_HOOK_EVENTS = (
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "SessionEnd",
+)
+
 ANTIGRAVITY_MANAGED_HOOK_EVENTS = (
     "PreToolUse",
     "PostToolUse",
@@ -385,6 +393,7 @@ MANAGED_HOOK_EVENTS_BY_IDE = {
     "codex": CODEX_MANAGED_HOOK_EVENTS,
     "windsurf": WINDSURF_MANAGED_HOOK_EVENTS,
     "gemini": GEMINI_MANAGED_HOOK_EVENTS,
+    "qwen": QWEN_MANAGED_HOOK_EVENTS,
     "antigravity": ANTIGRAVITY_MANAGED_HOOK_EVENTS,
     "cline": CLINE_MANAGED_HOOK_EVENTS,
     "zoocode": ZOOCODE_MANAGED_HOOK_EVENTS,

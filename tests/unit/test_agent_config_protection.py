@@ -106,6 +106,118 @@ def test_grok_global_and_project_shell_mutations_match_protected_inventory(
     )
 
 
+@pytest.mark.parametrize("relocated", [False, True])
+def test_qwen_inventory_covers_configuration_and_context_not_runtime(
+    monkeypatch, tmp_path, relocated
+):
+    home = tmp_path / "home"
+    project = tmp_path / "workspace"
+    config_home = tmp_path / "qwen config" if relocated else home / ".qwen"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.delenv("QWEN_HOME", raising=False)
+    if relocated:
+        monkeypatch.setenv("QWEN_HOME", str(config_home))
+    runtime = tmp_path / "runtime"
+    monkeypatch.setenv("QWEN_RUNTIME_DIR", str(runtime))
+
+    inventory = build_agent_config_inventory(str(project))
+
+    for path in (
+        config_home / "settings.json",
+        config_home / "settings.local.json",
+        config_home / "QWEN.md",
+        config_home / "hookApprovals.json",
+        config_home / "hooks/custom.sh",
+        config_home / "extensions/custom/qwen-extension.json",
+        project / ".qwen/settings.json",
+        project / ".qwen/settings.local.json",
+        project / ".qwen/QWEN.local.md",
+        project / ".qwen/skills/custom/SKILL.md",
+        project / "QWEN.md",
+    ):
+        match = inventory.match_path(str(path))
+        assert match is not None, path
+        assert match.integration == "qwen"
+    assert inventory.match_path(str(runtime / "settings.json")) is None
+    assert inventory.match_path(str(project / "QWEN.md.example")) is None
+    assert inventory.match_path(str(project / ".qwen-example/settings.json")) is None
+
+
+def test_qwen_external_hook_approvals_and_shared_skills_are_protected(
+    monkeypatch, tmp_path
+):
+    home = tmp_path / "home"
+    approvals = tmp_path / "approvals/custom.json"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("QWEN_CODE_HOOK_APPROVALS_PATH", str(approvals))
+    inventory = build_agent_config_inventory(str(tmp_path / "workspace"))
+
+    match = inventory.match_path(str(approvals))
+    assert match is not None
+    assert match.integration == "qwen"
+    assert inventory.match_path(str(approvals.parent / "unrelated.json")) is None
+    skill = inventory.match_path(str(home / ".agents/skills/custom/SKILL.md"))
+    assert skill is not None
+    assert skill.integration == "qwen"
+
+
+@pytest.mark.parametrize(
+    "platform,system_path",
+    [
+        ("linux", "/etc/qwen-code/settings.json"),
+        ("darwin", "/Library/Application Support/QwenCode/settings.json"),
+        ("win32", "C:/ProgramData/qwen-code/settings.json"),
+    ],
+)
+def test_qwen_system_configuration_defaults(
+    monkeypatch, tmp_path, platform, system_path
+):
+    monkeypatch.delenv("QWEN_CODE_SYSTEM_SETTINGS_PATH", raising=False)
+    monkeypatch.delenv("QWEN_CODE_SYSTEM_DEFAULTS_PATH", raising=False)
+    with patch("ai_guardian.agent_config_protection.sys.platform", platform):
+        inventory = build_agent_config_inventory(str(tmp_path))
+    defaults = system_path.rsplit("/", 1)[0] + "/system-defaults.json"
+    for path in (system_path, defaults):
+        match = inventory.match_path(path)
+        assert match is not None, path
+        assert match.integration == "qwen"
+        assert match.scope == "system"
+
+
+@pytest.mark.parametrize("explicit_defaults", [False, True])
+def test_qwen_system_overrides_follow_selected_settings(
+    monkeypatch, tmp_path, explicit_defaults
+):
+    settings = tmp_path / "system/settings.json"
+    defaults = (
+        tmp_path / "defaults/custom.json"
+        if explicit_defaults
+        else settings.parent / "system-defaults.json"
+    )
+    monkeypatch.setenv("QWEN_CODE_SYSTEM_SETTINGS_PATH", str(settings))
+    monkeypatch.delenv("QWEN_CODE_SYSTEM_DEFAULTS_PATH", raising=False)
+    if explicit_defaults:
+        monkeypatch.setenv("QWEN_CODE_SYSTEM_DEFAULTS_PATH", str(defaults))
+    inventory = build_agent_config_inventory(str(tmp_path / "workspace"))
+
+    assert inventory.match_path(str(settings))
+    assert inventory.match_path(str(defaults))
+    assert inventory.match_path(str(settings.parent / "unrelated.json")) is None
+
+
+def test_qwen_relative_system_settings_keep_defaults_in_same_directory(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv("QWEN_CODE_SYSTEM_SETTINGS_PATH", "custom-settings.json")
+    monkeypatch.delenv("QWEN_CODE_SYSTEM_DEFAULTS_PATH", raising=False)
+    inventory = build_agent_config_inventory(str(tmp_path))
+
+    assert inventory.match_path(str(tmp_path / "custom-settings.json"))
+    assert inventory.match_path(str(tmp_path / "system-defaults.json"))
+
+
 def test_inventory_covers_explicit_config_files_and_managed_bridges(
     monkeypatch, tmp_path
 ):

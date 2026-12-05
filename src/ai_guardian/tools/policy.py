@@ -555,9 +555,10 @@ class ToolPolicyChecker:
         if not is_agent_config_mutation_tool(tool_name):
             return None
 
+        agent_type = self._detect_ide_type(hook_data)
         workspace = (
-            hook_data.get("working_dir")
-            if self._detect_ide_type(hook_data) == "goose"
+            hook_data.get("working_dir") or hook_data.get("cwd")
+            if agent_type in {"goose", "qwen"}
             else None
         )
         if not isinstance(workspace, str) or not os.path.isabs(workspace):

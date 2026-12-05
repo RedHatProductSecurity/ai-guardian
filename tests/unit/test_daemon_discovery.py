@@ -259,6 +259,56 @@ def _make_mock_container(
     return c
 
 
+def test_managed_container_uses_only_host_enrolled_tls_before_probing():
+    discovery = DaemonDiscovery({})
+    container = _make_mock_container(container_id="a" * 64)
+    options = {
+        "ca_file": "/host/trusted-container.pem",
+        "server_name": "localhost",
+        "certificate_sha256": "b" * 64,
+    }
+    with (
+        mock.patch(
+            "ai_guardian.daemon.container_tls.container_tls_options",
+            return_value=options,
+        ) as trusted,
+        mock.patch.object(
+            discovery, "_probe_daemon", return_value={"status": "ok"}
+        ) as probe,
+        mock.patch.object(
+            discovery, "_sdk_exec_auth_token", return_value="synthetic-token"
+        ),
+    ):
+        target = discovery._sdk_containers_to_targets("podman", [container], 63152)[0]
+    trusted.assert_called_once_with("podman", "a" * 64)
+    probe.assert_called_once_with(url="https://127.0.0.1:49200", tls=options)
+    assert target.url == "https://127.0.0.1:49200"
+    assert target.tls == options
+    assert target.status == "running"
+
+
+def test_invalid_container_enrollment_never_falls_back_to_plaintext():
+    from ai_guardian.daemon.rest_transport import DaemonConnectionError
+
+    discovery = DaemonDiscovery({})
+    container = _make_mock_container(container_id="a" * 64)
+    with (
+        mock.patch(
+            "ai_guardian.daemon.container_tls.container_tls_options",
+            side_effect=DaemonConnectionError("Invalid saved container TLS identity"),
+        ),
+        mock.patch.object(discovery, "_probe_daemon") as probe,
+        mock.patch.object(discovery, "_sdk_exec_auth_token") as token,
+        mock.patch.object(discovery, "_sdk_exec_instance_name", return_value=None),
+    ):
+        target = discovery._sdk_containers_to_targets("podman", [container], 63152)[0]
+    probe.assert_not_called()
+    token.assert_not_called()
+    assert target.status == "error"
+    assert target.port == 0
+    assert target.auth_token is None
+
+
 class TestEngineFromSource:
     def test_docker_socket(self):
         assert _engine_from_source("/var/run/docker.sock") == "docker"

@@ -7,6 +7,8 @@ pattern constants and _strip_bash_heredoc_content utility independently.
 
 import base64
 
+import pytest
+
 from ai_guardian.tools.patterns import (
     IMMUTABLE_DENY_PATTERNS,
     MIXED_SETTINGS_PATTERNS,
@@ -17,6 +19,62 @@ from ai_guardian.tools.patterns import (
     is_ai_guardian_recovery_command,
     is_host_agent_cli_command,
 )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "qwen --help",
+        "/usr/local/bin/qwen --help",
+        '"C:/Program Files/Qwen/qwen.cmd" --help',
+        "env TEST=1 qwen --help",
+        "bash -lc 'qwen --help'",
+        "pwsh -Command 'qwen --help'",
+        "npx -y @qwen-code/qwen-code",
+        "npx @qwen-code/qwen-code@0.29.4 --help",
+        "npm exec -- @qwen-code/qwen-code@latest --help",
+        "pnpm dlx @qwen-code/qwen-code@0.29.4 --help",
+        "yarn dlx @qwen-code/qwen-code --help",
+        "bunx @qwen-code/qwen-code --help",
+        "bash -lc 'npx -y @qwen-code/qwen-code@0.29.4 --help'",
+        "npm exec --package=@qwen-code/qwen-code -- qwen --help",
+        "npx --package @qwen-code/qwen-code qwen --help",
+        "npx.cmd -y @qwen-code/qwen-code@0.29.4 --help",
+        "npm.cmd exec -- @qwen-code/qwen-code --help",
+        "pwsh -Command 'npx.cmd -y @qwen-code/qwen-code --help'",
+    ],
+)
+def test_qwen_cli_and_official_package_launches_match(command):
+    assert is_host_agent_cli_command(command, ("qwen",))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo qwen --help",
+        "cat QWEN.md",
+        "cat src/qwen.py",
+        "git -C /repos/qwen status",
+        "python script.py qwen",
+        "echo npx @qwen-code/qwen-code",
+        "npm view @qwen-code/qwen-code",
+        "npm install @qwen-code/qwen-code",
+        "npm run @qwen-code/qwen-code",
+        "npx @other/qwen-code",
+        "npx @qwen-code/qwen-code-example",
+        "npx ./@qwen-code/qwen-code",
+        "npx --package @qwen-code/qwen-code unrelated-command",
+        "npm exec --package @qwen-code/qwen-code -- unrelated-command",
+        "qwen-example --help",
+        "bash -lc 'echo qwen'",
+    ],
+)
+def test_qwen_cli_mentions_and_unrelated_packages_do_not_match(command):
+    assert not is_host_agent_cli_command(command, ("qwen",))
+
+
+def test_qwen_package_is_only_protected_for_the_active_qwen_host():
+    assert not is_host_agent_cli_command("npx @qwen-code/qwen-code", ("gemini",))
 
 
 class TestImmutableDenyPatterns:

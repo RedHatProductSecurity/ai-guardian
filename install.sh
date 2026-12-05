@@ -34,7 +34,7 @@ Options:
     --ide NAME          Setup hooks for a specific IDE; when omitted, detect
                         installed IDEs and set up their hooks automatically
                         Choices: claude, cursor, copilot, grok, codex, windsurf,
-                                 gemini, antigravity, cline, zoocode, kiro, aiderdesk,
+                                 gemini, qwen, antigravity, cline, zoocode, kiro, aiderdesk,
                                   openclaw, opencode, kilo, pi, omp, augment, crush, junie, goose, chatgpt
     --no-setup          Install only, don't auto-detect or update IDE hooks
     --profile PROFILE   Security profile: @minimal, @standard (default), @strict
@@ -138,6 +138,10 @@ detect_installed_agents() {
         [ -d "$GEMINI_CLI_HOME" ] && agents+=("gemini")
     elif [ -d "$HOME/.gemini" ]; then
         agents+=("gemini")
+    fi
+    local qwen_dir="${QWEN_HOME:-$HOME/.qwen}"
+    if [ -f "$qwen_dir/settings.json" ] || command -v qwen >/dev/null 2>&1; then
+        agents+=("qwen")
     fi
     if [ -f "$HOME/.gemini/config/hooks.json" ] || command -v agy >/dev/null 2>&1; then
         agents+=("antigravity")

@@ -24,6 +24,7 @@ SPEC.loader.exec_module(proxy)
     (
         ("claude", ("mcpServers", "ai-guardian")),
         ("gemini", ("mcpServers", "ai-guardian")),
+        ("qwen", ("mcpServers", "ai-guardian")),
         ("opencode", ("mcp", "ai-guardian")),
         ("opencode", ("mcp", "servers", "ai-guardian")),
         ("kilo", ("mcp", "ai-guardian")),
@@ -121,6 +122,76 @@ def test_kilo_proxy_installer_uses_its_isolated_json_config(tmp_path, monkeypatc
         "mcp-server",
     ]
     assert wrapped["enabled"] is True
+
+
+@pytest.mark.parametrize("relocated", (True, False))
+def test_qwen_proxy_preserves_server_identity_arguments_and_environment(
+    tmp_path, monkeypatch, relocated
+):
+    monkeypatch.setattr(proxy, "_installed_version", lambda command: __version__)
+    home = tmp_path / "private-home"
+    config_dir = tmp_path / "direct-config" if relocated else home / ".qwen"
+    if relocated:
+        monkeypatch.setenv("QWEN_HOME", str(config_dir))
+    else:
+        monkeypatch.delenv("QWEN_HOME", raising=False)
+    config_dir.mkdir(parents=True)
+    entry = {
+        "command": "/opt/ai-guardian",
+        "args": ["--verbose", "mcp-server"],
+        "env": {
+            "AI_GUARDIAN_HOME": "isolated-config",
+            "AI_GUARDIAN_TOKEN": "synthetic-only",
+        },
+        "timeout": 30000,
+    }
+    other = {"command": "other-server", "args": ["untouched"]}
+    path = config_dir / "settings.json"
+    path.write_text(
+        json.dumps(
+            {
+                "mcpServers": {"ai-guardian": entry, "other": other},
+                "hooks": {"preserve": True},
+            }
+        )
+    )
+    assert proxy.main(["install", "--cli", "qwen", "--home", str(home)]) == 0
+    once = path.read_text()
+    assert proxy._install_proxy("qwen", home, None) == 0
+    assert path.read_text() == once
+    config = json.loads(once)
+    wrapped = config["mcpServers"]["ai-guardian"]
+    assert wrapped["args"][-3:] == ["/opt/ai-guardian", "--verbose", "mcp-server"]
+    assert wrapped["env"] == entry["env"]
+    assert wrapped["timeout"] == 30000
+    assert config["mcpServers"]["other"] == other
+    assert config["hooks"] == {"preserve": True}
+    assert not (config_dir / ".qwen").exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "PRIVATE_MALFORMED",
+        "[]",
+        "{}",
+        '{"mcpServers":{"ai-guardian":{"command":["PRIVATE_COMMAND"]}}}',
+    ],
+)
+def test_qwen_proxy_rejects_invalid_config_without_mutation_or_diagnostics(
+    tmp_path, monkeypatch, capsys, content
+):
+    config_dir = tmp_path / "direct-config"
+    config_dir.mkdir()
+    path = config_dir / "settings.json"
+    path.write_text(content, encoding="utf-8")
+    monkeypatch.setenv("QWEN_HOME", str(config_dir))
+    monkeypatch.setattr(
+        proxy, "_installed_version", lambda *a: pytest.fail("invalid command executed")
+    )
+    assert proxy._install_proxy("qwen", tmp_path / "unused-home", None) == 1
+    assert path.read_text(encoding="utf-8") == content
+    assert "PRIVATE" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("cli", ("codex", "grok"))

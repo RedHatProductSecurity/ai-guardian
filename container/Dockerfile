@@ -50,6 +50,7 @@ ARG UV_VERSION=0.11.16
 ARG OPENCODE_VERSION=1.19.0
 ARG PI_VERSION=0.99.0
 ARG GROK_VERSION=1.0.63
+ARG QWEN_VERSION=0.29.4
 ARG OPENCLAW_VERSION=2026.6.1
 ARG GH_VERSION=2.74.1
 ARG GLAB_VERSION=1.91.0
@@ -129,9 +130,14 @@ RUN DETECT_SECRETS_VERSION=$(/opt/uv-tools/ai-guardian/bin/python -c \
     && test -x /usr/local/bin/detect-secrets
 
 # Node.js CLIs (installed to /opt/npm for predictable COPY paths)
+# Qwen Code is Apache-2.0; 0.29.4 source: b3a9f5dd83bc543abeb10c5343a2d123655130ae.
 RUN npm install -g --prefix /opt/npm \
         @google/gemini-cli @openai/codex "@xai-official/grok@${GROK_VERSION}" "openclaw@${OPENCLAW_VERSION}" \
+        "@qwen-code/qwen-code@${QWEN_VERSION}" \
         "@earendil-works/pi-coding-agent@${PI_VERSION}" 2>/dev/null \
+    && test -x /opt/npm/bin/qwen \
+    && QWEN_INSTALLED_VERSION="$(PATH="/opt/npm/bin:$PATH" qwen --version)" \
+    && test "$QWEN_INSTALLED_VERSION" = "${QWEN_VERSION}" \
     && (PATH="/opt/npm/bin:$PATH" gemini --version 2>/dev/null || echo "Gemini CLI installed") \
     && (PATH="/opt/npm/bin:$PATH" codex --version 2>/dev/null || echo "Codex CLI installed") \
     && (PATH="/opt/npm/bin:$PATH" grok --version 2>/dev/null || echo "Grok Build CLI installed") \
@@ -203,6 +209,7 @@ RUN ARCH=$(uname -m | sed 's/aarch64/arm64/;s/x86_64/amd64/') \
 FROM registry.access.redhat.com/ubi10/ubi-minimal:latest
 
 ARG AI_GUARDIAN_REST_PORT=63152
+ARG QWEN_VERSION=0.29.4
 
 # Minimal runtime packages (no python3-pip, no uv, no X11 libs, no build tools)
 RUN microdnf install -y --nodocs \
@@ -245,6 +252,7 @@ RUN node -e " \
     var fs=require('fs'),p=require('path'); \
     ['/opt/npm/lib/node_modules/@google/gemini-cli', \
      '/opt/npm/lib/node_modules/@openai/codex', \
+     '/opt/npm/lib/node_modules/@qwen-code/qwen-code', \
       '/opt/npm/lib/node_modules/@xai-official/grok', \
      '/opt/npm/lib/node_modules/openclaw', \
      '/opt/npm/lib/node_modules/@earendil-works/pi-coding-agent'].forEach(function(d){ \
@@ -260,6 +268,9 @@ RUN node -e " \
             }); \
         }catch(e){} \
     });" \
+    && test -x /usr/local/bin/qwen \
+    && QWEN_INSTALLED_VERSION="$(qwen --version)" \
+    && test "$QWEN_INSTALLED_VERSION" = "${QWEN_VERSION}" \
     && (gemini --version 2>/dev/null || echo "Gemini CLI available") \
     && (codex --version 2>/dev/null || echo "Codex CLI available") \
     && (grok --version 2>/dev/null || echo "Grok Build CLI available") \
@@ -286,18 +297,17 @@ COPY --from=builder --chown=sandbox:sandbox /opt/opencode/.opencode /sandbox/.op
 # consent via entrypoint.sh, not at build time.
 
 # Prepare config directories
-RUN mkdir -p /sandbox/.claude /sandbox/.config /sandbox/.gemini /sandbox/.codex /sandbox/.grok \
+RUN mkdir -p /sandbox/.claude /sandbox/.config /sandbox/.gemini /sandbox/.codex /sandbox/.grok /sandbox/.qwen \
         /sandbox/.kiro /sandbox/.openclaw /sandbox/.pi/agent \
         /sandbox/.config/ai-guardian/profiles \
     && chown -R sandbox:sandbox /sandbox/.claude /sandbox/.config \
-        /sandbox/.gemini /sandbox/.codex /sandbox/.grok /sandbox/.kiro /sandbox/.openclaw \
+        /sandbox/.gemini /sandbox/.codex /sandbox/.grok /sandbox/.qwen /sandbox/.kiro /sandbox/.openclaw \
         /sandbox/.pi
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 ENV AI_GUARDIAN_REST_PORT=${AI_GUARDIAN_REST_PORT}
-ENV AI_GUARDIAN_REST_HOST=0.0.0.0
 LABEL ai-guardian.daemon=true
 LABEL ai-guardian.support-image=true
 
@@ -308,6 +318,7 @@ USER sandbox
 ENV HOME=/sandbox
 ENV PATH="/sandbox/.local/bin:/sandbox/.opencode/bin:${PATH}"
 ENV PI_CODING_AGENT_DIR=/sandbox/.pi/agent
+ENV QWEN_HOME=/sandbox/.qwen
 
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["bash", "-l"]

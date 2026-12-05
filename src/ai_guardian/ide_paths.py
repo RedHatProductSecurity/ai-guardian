@@ -22,6 +22,7 @@ IDE_HOME_ENV_VARS: Dict[str, Tuple[str, ...]] = {
     "copilot": ("COPILOT_HOME",),
     "grok": ("GROK_HOME",),
     "gemini": ("GEMINI_CLI_HOME",),
+    "qwen": ("QWEN_HOME",),
     "cline": ("CLINE_DATA_DIR",),
     "zoocode": ("CLINE_DATA_DIR",),
     "kiro": ("KIRO_HOME",),
@@ -181,7 +182,7 @@ def resolve_ide_mcp_path(ide_type: str, default_path: Optional[str]) -> Optional
         return home / "config.toml"
     if ide_type == "grok":
         return home / "config.toml"
-    if ide_type == "gemini":
+    if ide_type in ("gemini", "qwen"):
         return home / "settings.json"
     if ide_type in ("cline", "zoocode"):
         return home / "mcp_settings.json"

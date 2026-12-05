@@ -25,7 +25,7 @@ pytestmark = pytest.mark.skipif(
 )
 HOME_VARIABLES = (
     "CLAUDE_CONFIG_DIR CURSOR_CONFIG_DIR COPILOT_HOME GROK_HOME CODEX_HOME "
-    "GEMINI_CLI_HOME CLINE_DATA_DIR KIRO_HOME JUNIE_HOME AIDER_DESK_DIR "
+    "GEMINI_CLI_HOME QWEN_HOME CLINE_DATA_DIR KIRO_HOME JUNIE_HOME AIDER_DESK_DIR "
     "AIDER_DESK_HOME_DIR OPENCLAW_STATE_DIR OPENCLAW_HOME OPENCLAW_CONFIG_PATH "
     "OPENCODE_CONFIG_DIR OPENCODE_CONFIG CRUSH_GLOBAL_CONFIG PI_CODING_AGENT_DIR "
     "GOOSE_PATH_ROOT KILO_CONFIG_DIR"
@@ -798,6 +798,7 @@ def test_missing_powershell_interpreter_does_not_autoload_modules(
         "codex",
         "windsurf",
         "gemini",
+        "qwen",
         "antigravity",
         "augment",
         "crush",
@@ -828,7 +829,9 @@ def test_current_setup_hook_schemas_round_trip(engine, host, launch):
     assert "ai_guardian" not in cleaned
 
 
-@pytest.mark.parametrize("host", ["claude", "cursor", "codex", "grok", "opencode"])
+@pytest.mark.parametrize(
+    "host", ["claude", "cursor", "codex", "grok", "opencode", "qwen"]
+)
 def test_current_windows_mcp_setup_round_trips_without_runtime(
     engine, isolated_home, monkeypatch, host
 ):

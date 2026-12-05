@@ -547,6 +547,7 @@ def inventory(
             else home / ".gemini"
         )
         config("gemini", gemini / "settings.json")
+        config("qwen", root(".qwen", "QWEN_HOME") / "settings.json")
         config(
             "antigravity",
             home / ".gemini/config/hooks.json",
@@ -618,6 +619,7 @@ def inventory(
             "copilot": (".github/hooks/hooks.json",),
             "grok": (".grok/hooks/ai-guardian.json", ".grok/config.toml"),
             "gemini": (".gemini/settings.json",),
+            "qwen": (".qwen/settings.json",),
             "antigravity": (".agents/hooks.json",),
             "crush": (".crush.json",),
         }.items():

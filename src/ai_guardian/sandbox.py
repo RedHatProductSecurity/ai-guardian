@@ -16,12 +16,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ai_guardian.daemon.discovery import DaemonTarget
+from ai_guardian.daemon.rest_transport import DaemonConnectionError
 from ai_guardian.ide_registry import (
     SANDBOX_CLI_IDE_TYPES_BY_RUNTIME,
     SUPPORTED_OPENSHELL_CLI_IDE_TYPES,
@@ -1079,6 +1081,8 @@ def _add_container_environment(
     opencode_agent = _opencode_agent(args, cli)
     if opencode_agent:
         values.append(f"AI_GUARDIAN_OPENCODE_AGENT={opencode_agent}")
+    if cli == "qwen":
+        values.append("QWEN_HOME=/sandbox/.qwen")
     explicit_api_key = getattr(args, "api_key", None)
     vertex_project = os.environ.get("ANTHROPIC_VERTEX_PROJECT_ID") or os.environ.get(
         "VERTEX_AI_PROJECT_ID"
@@ -1094,6 +1098,11 @@ def _add_container_environment(
             continue
         if os.environ.get(name):
             command.extend(["--env", name])
+
+    if cli == "qwen":
+        for name in ("OPENAI_BASE_URL", "OPENAI_MODEL", "OPENAI_WIRE_API"):
+            if os.environ.get(name):
+                command.extend(["--env", name])
 
     api_key = explicit_api_key or (
         os.environ.get("ANTHROPIC_API_KEY") if not use_vertex else None
@@ -2110,11 +2119,37 @@ def _container_rest_port(args, name: str) -> int:
     )
 
 
+def _container_id(args, name: str) -> str:
+    inspected = _run_capture(
+        [
+            _container_engine(args),
+            "inspect",
+            "--format",
+            "{{.Id}}",
+            _container_runtime_name(args, name),
+        ]
+    )
+    value = inspected.stdout.strip() if inspected and inspected.returncode == 0 else ""
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+        raise ValueError(
+            "Unable to identify the sandbox container for verified REST access"
+        )
+    return value
+
+
 def _sandbox_rest_target(args, runtime: str, name: str) -> DaemonTarget:
     """Build a REST target for a running sandbox daemon."""
     service_url = None
+    tls = {}
+    container_id = None
     if runtime == CONTAINER_RUNTIME:
+        from ai_guardian.daemon.container_tls import container_tls_options
+
         port = _container_rest_port(args, name)
+        container_id = _container_id(args, name)
+        tls = container_tls_options(_container_engine(args), container_id) or {}
+        if tls:
+            service_url = f"https://127.0.0.1:{port}"
     elif runtime == OPENSHELL_RUNTIME:
         service_url = _get_openshell_service_url(args, name)
         if not service_url:
@@ -2133,6 +2168,8 @@ def _sandbox_rest_target(args, runtime: str, name: str) -> DaemonTarget:
         host="127.0.0.1",
         port=port,
         url=service_url,
+        tls=tls,
+        container_id=container_id,
         auth_token=_sandbox_auth_token(args, runtime, name),
         container_engine=(
             _container_engine(args) if runtime == CONTAINER_RUNTIME else None
@@ -2338,6 +2375,50 @@ def _container_create(args) -> Tuple[List[str], Optional[Dict[str, str]]]:
     child_env = os.environ.copy()
     _add_container_environment(command, args, child_env=child_env)
     _config_mount_args(command, args)
+
+    source = _initial_config_source(args)
+    if getattr(args, "profile", None):
+        source, _destination = _profile_source(args.profile, _config_dir(args))
+    if source:
+        try:
+            selected_config = json.loads(Path(source).read_text(encoding="utf-8"))
+            listener = selected_config.get("daemon", {}).get("rest_tls", {})
+            if not isinstance(listener, dict) or not isinstance(
+                listener.get("enabled", False), bool
+            ):
+                raise ValueError("Invalid TLS settings")
+        except (OSError, UnicodeError, ValueError, AttributeError):
+            raise ValueError("Unable to load sandbox daemon TLS settings") from None
+        if listener.get("enabled"):
+            from ai_guardian.daemon.container_tls import (
+                CONTAINER_TLS_DIR,
+                prepare_container_tls,
+            )
+
+            if Path(engine).name == "docker":
+                # Rootless Docker maps host-owned bind mounts to container root.
+                # Generate the private key inside the sandbox instead of making
+                # it readable by every mapped UID or running the image as root.
+                args._container_tls_generated = True
+                command.extend(
+                    [
+                        "--env",
+                        f"AI_GUARDIAN_CONTAINER_TLS_DIR={CONTAINER_TLS_DIR}",
+                        "--env",
+                        "AI_GUARDIAN_CONTAINER_TLS_GENERATE=true",
+                    ]
+                )
+            else:
+                bundle = prepare_container_tls()
+                args._container_tls_bundle = bundle
+                command.extend(
+                    [
+                        "--volume",
+                        f"{bundle / 'server'}:{CONTAINER_TLS_DIR}:ro,z",
+                        "--env",
+                        f"AI_GUARDIAN_CONTAINER_TLS_DIR={CONTAINER_TLS_DIR}",
+                    ]
+                )
 
     repo = getattr(args, "repo", None)
     if repo:
@@ -2626,7 +2707,65 @@ def _create(
             _emit_output(message, output=output)
         if runtime == CONTAINER_RUNTIME:
             command, child_env = _container_create(args)
-            return _run(command, env=child_env, output=output)
+            result = _run(command, env=child_env, output=output)
+            if result == 0 and (
+                getattr(args, "_container_tls_bundle", None)
+                or getattr(args, "_container_tls_generated", False)
+            ):
+                from ai_guardian.daemon.container_tls import (
+                    CONTAINER_TLS_DIR,
+                    enroll_container_tls,
+                    prepare_container_tls_trust,
+                )
+
+                try:
+                    inspected = _run_capture(
+                        [
+                            _container_engine(args),
+                            "inspect",
+                            "--format",
+                            "{{.Id}}",
+                            args.name,
+                        ]
+                    )
+                    if not inspected or inspected.returncode != 0:
+                        raise ValueError(
+                            "Sandbox created, but its TLS identity could not be enrolled"
+                        )
+                    container_id = inspected.stdout.strip()
+                    bundle = getattr(args, "_container_tls_bundle", None)
+                    if getattr(args, "_container_tls_generated", False):
+                        bundle = prepare_container_tls_trust()
+                        copied = None
+                        for _attempt in range(20):
+                            copied = _run_capture(
+                                [
+                                    _container_engine(args),
+                                    "cp",
+                                    f"{container_id}:{CONTAINER_TLS_DIR}/server.pem",
+                                    str(bundle / "trust.pem"),
+                                ]
+                            )
+                            if copied and copied.returncode == 0:
+                                break
+                            time.sleep(0.1)
+                        if not copied or copied.returncode != 0:
+                            raise ValueError(
+                                "Sandbox created, but its TLS certificate could not be collected"
+                            )
+                    if bundle is None:
+                        raise ValueError(
+                            "Sandbox created, but its TLS identity bundle is unavailable"
+                        )
+                    enroll_container_tls(bundle, _container_engine(args), container_id)
+                except (OSError, ValueError, DaemonConnectionError):
+                    _run(
+                        [_container_engine(args), "rm", "--force", args.name],
+                        env=child_env,
+                        output=output,
+                    )
+                    raise
+            return result
         if _openshell_mode(args) == OPENSHELL_MODE_NATIVE:
             command, name, _uploads_requested, policy_dir = _openshell_native_create(
                 args, output=output

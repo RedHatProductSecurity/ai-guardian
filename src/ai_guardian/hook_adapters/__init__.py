@@ -13,6 +13,7 @@ from ai_guardian.hook_adapters.base import HookAdapter, NormalizedHookInput
 from ai_guardian.hook_adapters.antigravity import AntigravityAdapter
 from ai_guardian.hook_adapters.cline import ClineAdapter
 from ai_guardian.hook_adapters.gemini import GeminiCLIAdapter
+from ai_guardian.hook_adapters.qwen import QwenCodeAdapter
 from ai_guardian.hook_adapters.windsurf import WindsurfAdapter
 from ai_guardian.hook_adapters.copilot import CopilotAdapter
 from ai_guardian.hook_adapters.grok import GrokAdapter
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 # Ordered by detection specificity: most unique fields first.
 # Claude Code is last because it is the default fallback.
 ADAPTER_CLASSES = [
+    QwenCodeAdapter,  # Explicit identity only; native payload overlaps Claude
     GooseAdapter,  # event + session_id; before Crush's generic event payload
     AntigravityAdapter,  # conversationId + workspacePaths (camelCase protojson)
     ClineAdapter,  # clineVersion field
@@ -84,6 +86,7 @@ _ADAPTER_CLASSES_BY_NAME = {
         ChatGPTAdapter,
         WindsurfAdapter,
         GeminiCLIAdapter,
+        QwenCodeAdapter,
         ClineAdapter,
         KiroAdapter,
         AugmentAdapter,
@@ -193,6 +196,7 @@ def get_adapter_by_ide_type(ide_type) -> HookAdapter:
         IDEType.GROK: "grok",
         IDEType.GOOSE: "goose",
         IDEType.GEMINI_CLI: "gemini",
+        IDEType.QWEN: "qwen",
         IDEType.CLINE: "cline",
         IDEType.KIRO: "kiro",
         IDEType.ANTIGRAVITY: "antigravity",
@@ -221,6 +225,7 @@ __all__ = [
     "ChatGPTAdapter",
     "WindsurfAdapter",
     "GeminiCLIAdapter",
+    "QwenCodeAdapter",
     "ClineAdapter",
     "KiroAdapter",
     "AugmentAdapter",

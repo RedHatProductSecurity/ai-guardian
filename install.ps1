@@ -12,7 +12,7 @@
 .PARAMETER IDE
     Setup hooks for a specific IDE. When omitted, installed IDEs are detected
     and their hooks are set up automatically.
-    Choices: claude, cursor, copilot, grok, codex, windsurf, gemini, cline,
+    Choices: claude, cursor, copilot, grok, codex, windsurf, gemini, qwen, cline,
               antigravity, zoocode, kiro, aiderdesk, openclaw, opencode, kilo, pi, augment, crush, junie, chatgpt
     Goose command hooks are POSIX-only; native Windows setup is not qualified.
 
@@ -164,6 +164,8 @@ function Detect-InstalledAgents {
 
     $geminiDir = if ($env:GEMINI_CLI_HOME) { $env:GEMINI_CLI_HOME } else { Join-Path $HOME ".gemini" }
     if (Test-Path $geminiDir -PathType Container) { $agents += "gemini" }
+    $qwenDir = if ($env:QWEN_HOME) { $env:QWEN_HOME } else { Join-Path $HOME ".qwen" }
+    if ((Test-Path (Join-Path $qwenDir "settings.json") -PathType Leaf) -or (Get-Command qwen -ErrorAction SilentlyContinue)) { $agents += "qwen" }
 
     $antigravityDir = Join-Path $HOME ".gemini\config"
     $antigravityHooks = Join-Path $antigravityDir "hooks.json"

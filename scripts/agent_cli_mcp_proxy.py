@@ -276,7 +276,7 @@ def _patch_json_config(path: Path, cli: str, proxy_path: str) -> bool:
         raise ValueError("AI Guardian MCP config has an invalid root")
 
     entry: Any = None
-    if cli in {"claude", "gemini", "omp"}:
+    if cli in {"claude", "gemini", "omp", "qwen"}:
         servers = config.get("mcpServers")
         entry = servers.get("ai-guardian") if isinstance(servers, dict) else None
     elif cli in {"opencode", "kilo"}:
@@ -492,7 +492,12 @@ def _patch_pi_extension(extension: Path, proxy_path: str) -> bool:
 def _install_proxy(cli: str, home: Path, pi_agent_dir: Optional[Path]) -> int:
     proxy_path = str(Path(__file__).resolve())
     try:
-        if cli in {"claude", "gemini", "omp"}:
+        if cli == "qwen":
+            config_path = (
+                Path(os.environ.get("QWEN_HOME", home / ".qwen")) / "settings.json"
+            )
+            changed = _patch_json_config(config_path, cli, proxy_path)
+        elif cli in {"claude", "gemini", "omp"}:
             config_path = (
                 home / ".claude.json"
                 if cli == "claude"
@@ -554,6 +559,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "pi",
             "omp",
             "grok",
+            "qwen",
         ),
         required=True,
     )

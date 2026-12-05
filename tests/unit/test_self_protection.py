@@ -1489,6 +1489,7 @@ HOST_CLI_CASES = [
     pytest.param("copilot", "copilot --help", id="copilot"),
     pytest.param("codex", "codex --help", id="codex"),
     pytest.param("gemini", "gemini --help", id="gemini"),
+    pytest.param("qwen", "qwen --help", id="qwen"),
     pytest.param("antigravity", "agy --help", id="antigravity-alias"),
     pytest.param("kiro", "kiro-cli --help", id="kiro-executable"),
     pytest.param("openclaw", "openclaw --help", id="openclaw"),
@@ -1574,6 +1575,58 @@ def test_grok_host_cli_wrappers_are_denied(command):
 
     assert not is_allowed
     assert error_msg is not None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "/usr/local/bin/qwen --help",
+        "bash -lc 'qwen --help'",
+        "npx -y @qwen-code/qwen-code@0.29.4 --help",
+        "npm exec -- @qwen-code/qwen-code --help",
+        "pnpm dlx @qwen-code/qwen-code --help",
+        "bunx @qwen-code/qwen-code --help",
+    ],
+)
+def test_qwen_host_cli_wrappers_are_denied_when_permissions_disabled(command):
+    checker = ToolPolicyChecker(
+        config={
+            "permissions": {"enabled": False, "rules": []},
+            "agent_config_protection": {"enabled": False},
+        },
+        developer_session=False,
+    )
+    with patch.object(checker, "_log_violation"):
+        allowed, message, _ = checker.check_tool_allowed(
+            _host_cli_hook("qwen", command)
+        )
+
+    assert allowed is False
+    assert message is not None
+    assert "host CLI" in message
+
+
+@pytest.mark.parametrize("value", [None, "false", 0, {"value": False}, False])
+def test_qwen_cli_defaults_and_explicit_opt_out_are_independent(value):
+    section = {} if value is None else {"block_host_agent_cli": value}
+    checker = ToolPolicyChecker(
+        config={
+            "self_protection": section,
+            "permissions": {"enabled": False, "rules": []},
+        },
+        developer_session=False,
+    )
+    with patch.object(checker, "_log_violation"):
+        allowed, message, _ = checker.check_tool_allowed(
+            _host_cli_hook("qwen", "qwen --help")
+        )
+        guardian_allowed, _, _ = checker.check_tool_allowed(
+            _host_cli_hook("qwen", "ai-guardian status")
+        )
+
+    assert allowed is (value is False)
+    assert (message is None) is (value is False)
+    assert guardian_allowed is False
 
 
 def test_grok_native_shell_payload_is_denied_before_adapter_normalization():
