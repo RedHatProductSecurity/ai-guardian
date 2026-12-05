@@ -85,11 +85,11 @@ compatibility matrix and verifies the release provenance, GitHub asset digest, a
 checksum sidecar before writing either file:
 
 ```bash
-ai-guardian bifrost install \
+ai-guardian setup --middleware bifrost install \
   --release vX.Y.Z \
   --destination /opt/bifrost/plugins \
   --dry-run
-ai-guardian bifrost install \
+ai-guardian setup --middleware bifrost install \
   --release vX.Y.Z \
   --destination /opt/bifrost/plugins
 ```

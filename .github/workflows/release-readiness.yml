@@ -106,9 +106,9 @@ jobs:
           assert metadata["plugin"] == "ai-guardian-bifrost"
           assert metadata["platforms"]
           help_output = subprocess.check_output(
-              ["ai-guardian", "bifrost", "--help"], text=True
+              ["ai-guardian", "setup", "--middleware", "bifrost", "install", "--help"], text=True
           )
-          assert "operator-owned directory" in help_output
+          assert "protected middleware plugin directory" in help_output
           PY
 
       - name: Verify doctor (no unexpected failures)

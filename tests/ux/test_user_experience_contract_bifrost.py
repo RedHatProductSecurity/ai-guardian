@@ -79,6 +79,8 @@ def test_user_experience_cli_json_preserves_boundary_statuses(
         "argv",
         [
             "ai-guardian",
+            "setup",
+            "--middleware",
             "bifrost",
             "install",
             "--release",

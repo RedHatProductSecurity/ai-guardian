@@ -128,13 +128,13 @@ digests, and `.so.sha256` sidecar, then atomically installs the verified pair:
 
 ```bash
 # Verify release, host tuple, checksum, and provenance without writing.
-ai-guardian bifrost install \
+ai-guardian setup --middleware bifrost install \
   --release vX.Y.Z \
   --destination /opt/bifrost/plugins \
   --dry-run
 
 # Perform the same verification and install the plugin and sidecar.
-ai-guardian bifrost install \
+ai-guardian setup --middleware bifrost install \
   --release vX.Y.Z \
   --destination /opt/bifrost/plugins
 ```

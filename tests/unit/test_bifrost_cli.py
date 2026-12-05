@@ -5,8 +5,19 @@ import sys
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
+
 from ai_guardian.cli import main
 from ai_guardian.bifrost_installer import BifrostInstallError
+
+
+def test_bifrost_is_not_a_top_level_command(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["ai-guardian", "bifrost", "install"])
+
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+
+    assert exc_info.value.code == 2
 
 
 def test_bifrost_install_does_not_autostart_daemon(monkeypatch, capsys, tmp_path):
@@ -31,6 +42,8 @@ def test_bifrost_install_does_not_autostart_daemon(monkeypatch, capsys, tmp_path
         "argv",
         [
             "ai-guardian",
+            "setup",
+            "--middleware",
             "bifrost",
             "install",
             "--release",
@@ -68,6 +81,8 @@ def test_bifrost_install_errors_are_machine_readable(monkeypatch, capsys, tmp_pa
         "argv",
         [
             "ai-guardian",
+            "setup",
+            "--middleware",
             "bifrost",
             "install",
             "--release",

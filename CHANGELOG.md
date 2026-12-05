@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Verified Bifrost middleware installer (#2971):** Add an explicit stable-release
-  CLI workflow and optional tray action that select the packaged compatibility tuple,
+  `setup --middleware bifrost install` workflow and optional tray action that select the packaged compatibility tuple,
   verify release provenance, GitHub asset digests, and checksum sidecars, and install
   only into protected operator-owned directories. Keep Bifrost configuration,
   service lifecycle, registration, and protection verification operator-owned.
