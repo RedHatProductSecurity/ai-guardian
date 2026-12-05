@@ -870,7 +870,9 @@ def _is_immutable_directory_rule(file_path, config, matched_pattern):
     return immutable
 
 
-def check_directory_denied(file_path, config=None, hook_context=None):
+def check_directory_denied(
+    file_path, config=None, hook_context=None, *, target_is_directory=False
+):
     """
     Check if a file should be blocked based on directory rules and .ai-read-deny markers.
 
@@ -919,7 +921,7 @@ def check_directory_denied(file_path, config=None, hook_context=None):
         immutable_rule = _is_immutable_directory_rule(abs_path, config, matched_pattern)
 
         # PRIORITY 2: Check for .ai-read-deny marker files
-        current_dir = abs_path if os.path.isdir(abs_path) else os.path.dirname(abs_path)
+        current_dir = abs_path if target_is_directory else os.path.dirname(abs_path)
         deny_marker_found = False
         denied_directory = None
 
@@ -2523,6 +2525,7 @@ def _process_hook_data(hook_data, daemon_state=None):
                                     "tool_name": tool_name,
                                     "agent": agent_type,
                                 },
+                                target_is_directory=True,
                             )
                         )
                         if warning:

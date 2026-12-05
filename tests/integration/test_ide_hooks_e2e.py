@@ -338,6 +338,12 @@ def _assert_mcp_registration(
                 expected_command[0] = sys.executable
             assert entry.get("command") == expected_command[0]
             assert entry.get("args") == expected_command[1:]
+        elif ide_type == "qwen":
+            from ai_guardian.setup.mcp import _resolved_mcp_command
+
+            expected_command = _resolved_mcp_command()
+            assert entry.get("command") == expected_command[0]
+            assert entry.get("args") == expected_command[1:]
         else:
             assert entry.get("args") == ["mcp-server"]
             assert entry.get("command"), f"{ide_type}/mcp-config: command missing"
