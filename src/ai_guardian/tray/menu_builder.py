@@ -111,6 +111,7 @@ class TrayMenuBuilder:
         self._pause_dialog_lock = threading.Lock()
         self._sandbox_create_lock = threading.Lock()
         self._sandbox_create_in_progress = False
+        self._bifrost_install_lock = threading.Lock()
 
     def _target_at(self, slot):
         """SSH menus bind a connection object; legacy menus retain dynamic slots."""
@@ -3705,6 +3706,170 @@ class TrayMenuBuilder:
                 "Manage SSH connection...",
                 self._ssh_action(target, lambda _: open_management(self._tray)),
             ),
+        ]
+
+    def _run_bifrost_install(self, values, *, screen_bounds=None):
+        """Run the shared Bifrost installer off the tray callback thread."""
+
+        def worker():
+            try:
+                from ai_guardian.bifrost_installer import (
+                    BifrostInstaller,
+                    format_install_result,
+                )
+
+                host_os = str(values.get("host_os") or "").strip()
+                architecture = str(values.get("architecture") or "").strip()
+                result = BifrostInstaller().install(
+                    release=str(values.get("release") or "").strip(),
+                    destination=str(values.get("destination") or "").strip(),
+                    host_os=None if host_os in {"", "auto"} else host_os,
+                    architecture=(
+                        None if architecture in {"", "auto"} else architecture
+                    ),
+                    libc=str(values.get("libc") or "glibc").strip(),
+                    dry_run=values.get("dry_run") is True,
+                    force=values.get("force") is True,
+                )
+                title = (
+                    "Bifrost middleware dry run"
+                    if result.dry_run
+                    else "Bifrost middleware installed"
+                )
+                message = (
+                    "The release and host tuple were verified. No files were written."
+                    if result.dry_run
+                    else "The verified plugin and checksum sidecar were installed."
+                )
+                log_text = format_install_result(result)
+            except Exception as exc:
+                title = "Bifrost middleware installation failed"
+                if type(exc).__name__ == "BifrostInstallError":
+                    logger.info("Bifrost tray installation rejected: %s", exc)
+                    message = "No unverified plugin was installed."
+                    log_text = str(exc)
+                else:
+                    logger.exception("Bifrost tray installation failed")
+                    message = "The installation failed before a verified result was available."
+                    log_text = f"Unexpected {type(exc).__name__}: {exc}"
+            finally:
+                self._bifrost_install_lock.release()
+
+            try:
+                from ai_guardian.tray.sandbox_dialog import show_sandbox_log
+
+                show_sandbox_log(
+                    title,
+                    message,
+                    log_text,
+                    **self._screen_bounds_kwargs(screen_bounds),
+                )
+            except Exception:
+                logger.exception("Unable to show Bifrost installation result")
+
+        try:
+            threading.Thread(
+                target=worker,
+                daemon=True,
+                name="bifrost-install",
+            ).start()
+        except (OSError, RuntimeError):
+            self._bifrost_install_lock.release()
+            logger.warning("Bifrost installation worker could not start")
+
+    def _on_bifrost_install(self, icon, _item):
+        """Open the bounded Bifrost installer form from the tray."""
+        if not self._bifrost_install_lock.acquire(blocking=False):
+            return
+        screen_bounds = self._capture_tray_screen_bounds(icon)
+        fields = [
+            {
+                "name": "release",
+                "label": "AI Guardian stable release",
+                "type": "text",
+                "default": "",
+                "required": True,
+                "help": "Use an exact stable tag such as v1.25.0.",
+            },
+            {
+                "name": "destination",
+                "label": "Protected Bifrost plugin directory",
+                "type": "text",
+                "default": "",
+                "required": True,
+                "help": "Use an absolute operator-owned directory, not a project or user-content path.",
+            },
+            {
+                "name": "host_os",
+                "label": "Operating system",
+                "type": "choice",
+                "choices": ("auto", "linux", "windows", "darwin"),
+                "default": "auto",
+                "required": True,
+            },
+            {
+                "name": "architecture",
+                "label": "Architecture",
+                "type": "choice",
+                "choices": ("auto", "amd64", "arm64"),
+                "default": "auto",
+                "required": True,
+            },
+            {
+                "name": "libc",
+                "label": "C library",
+                "type": "text",
+                "default": "glibc",
+                "required": True,
+            },
+            {
+                "name": "dry_run",
+                "label": "Verify only (dry run)",
+                "type": "bool",
+                "default": True,
+                "required": False,
+                "help": "Keep enabled to verify without writing plugin files.",
+            },
+            {
+                "name": "force",
+                "label": "Replace different existing files",
+                "type": "bool",
+                "default": False,
+                "required": False,
+                "help": "Only needed when the existing plugin bytes differ.",
+            },
+        ]
+
+        def callback(values, *, screen_bounds=None):
+            self._run_bifrost_install(values, screen_bounds=screen_bounds)
+
+        def release_lock():
+            if self._bifrost_install_lock.locked():
+                self._bifrost_install_lock.release()
+
+        try:
+            self._start_sandbox_form(
+                "Install Bifrost middleware",
+                "AI Guardian will verify the exact release, host tuple, checksum, and provenance before writing. It will not edit Bifrost configuration or restart a gateway.",
+                fields,
+                callback,
+                name="bifrost-install-form",
+                icon=icon,
+                screen_bounds=screen_bounds,
+                on_cancel=release_lock,
+                on_error=release_lock,
+            )
+        except Exception:
+            release_lock()
+            raise
+
+    def _build_bifrost_menu_items(self):
+        """Build the optional, non-privileged Bifrost installer action."""
+        return [
+            pystray.MenuItem(
+                "Bifrost middleware...",
+                self._on_bifrost_install,
+            )
         ]
 
     def _build_ide_setup_menu_items(self):

@@ -569,6 +569,70 @@ def main():
             help="Install AI guidelines/rules file instructing the agent to use ai-guardian MCP tools",
         )
 
+        # Bifrost native middleware installer (Issue #2971)
+        bifrost_parser = subparsers.add_parser(
+            "bifrost",
+            help="Install and verify the optional native Bifrost middleware plugin",
+            description=(
+                "Download a Bifrost plugin from an exact stable AI Guardian release, "
+                "verify its compatibility metadata and checksums, and install it in "
+                "an operator-owned directory. This command never edits Bifrost "
+                "configuration or restarts a gateway."
+            ),
+        )
+        bifrost_sub = bifrost_parser.add_subparsers(
+            dest="bifrost_command", help="Bifrost middleware commands"
+        )
+        bifrost_install_parser = bifrost_sub.add_parser(
+            "install",
+            help="Download, verify, and install the native Bifrost plugin",
+        )
+        bifrost_install_parser.add_argument(
+            "--release",
+            required=True,
+            metavar="TAG",
+            help="Exact stable AI Guardian release (for example v1.25.0)",
+        )
+        bifrost_install_parser.add_argument(
+            "--destination",
+            required=True,
+            metavar="DIR",
+            help="Absolute protected Bifrost plugin directory",
+        )
+        bifrost_install_parser.add_argument(
+            "--os",
+            dest="host_os",
+            metavar="OS",
+            help="Host operating system (default: detected; supported: linux)",
+        )
+        bifrost_install_parser.add_argument(
+            "--architecture",
+            metavar="ARCH",
+            help="Host architecture (default: detected; supported: amd64 or arm64)",
+        )
+        bifrost_install_parser.add_argument(
+            "--libc",
+            default="glibc",
+            metavar="LIBC",
+            help="Host C library tuple (default: glibc)",
+        )
+        bifrost_install_parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Verify and show the plan without writing the destination",
+        )
+        bifrost_install_parser.add_argument(
+            "--force",
+            action="store_true",
+            help="Replace an existing plugin only after it has been fully verified",
+        )
+        bifrost_install_parser.add_argument(
+            "--json",
+            action="store_true",
+            dest="json_output",
+            help="Output machine-readable installation results",
+        )
+
         # IDE setup state subcommand
         ide_setup_parser = subparsers.add_parser(
             "ide-setup",
@@ -2028,6 +2092,7 @@ def main():
             "sandbox",
             "setup",
             "ide-setup",
+            "bifrost",
             "dummy-agent",
             "check-update",
             "upgrade",
@@ -2068,6 +2133,47 @@ def main():
                 project_dir=args.project_dir,
             )
             return 0 if success else 1
+
+        # Handle Bifrost middleware installation (Issue #2971)
+        if args.command == "bifrost":
+            if args.bifrost_command is None:
+                bifrost_parser.print_help()
+                return 1
+            if args.bifrost_command == "install":
+                from ai_guardian.bifrost_installer import BifrostInstallError
+
+                try:
+                    from ai_guardian.bifrost_installer import (
+                        BifrostInstaller,
+                        format_install_result,
+                    )
+
+                    bifrost_result = BifrostInstaller().install(
+                        release=args.release,
+                        destination=args.destination,
+                        host_os=args.host_os,
+                        architecture=args.architecture,
+                        libc=args.libc,
+                        dry_run=args.dry_run,
+                        force=args.force,
+                    )
+                    if args.json_output:
+                        print(
+                            json.dumps(
+                                bifrost_result.to_dict(), indent=2, sort_keys=True
+                            )
+                        )
+                    else:
+                        print(format_install_result(bifrost_result))
+                    return 0
+                except (BifrostInstallError, OSError, ValueError) as exc:
+                    if args.json_output:
+                        print(json.dumps({"error": str(exc)}, sort_keys=True))
+                    else:
+                        print(f"Error: {exc}", file=sys.stderr)
+                    return 1
+            bifrost_parser.print_help()
+            return 1
 
         # Handle IDE setup state command
         if args.command == "ide-setup":

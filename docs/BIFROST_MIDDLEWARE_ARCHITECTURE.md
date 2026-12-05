@@ -80,10 +80,11 @@ may be required for deployment and is a separate release artifact decision.
 ### Download Release Assets
 
 Open the [AI Guardian GitHub releases](https://github.com/RedHatProductSecurity/ai-guardian/releases),
-select the intended completed stable release, and expand **Assets**. Download the
-Bifrost `.so` and its matching `.so.sha256` file from that same release. These are
-separate release assets, not files installed by `pip install ai-guardian` or
-included in GitHub's automatically generated source archives.
+select the intended completed stable release, and expand **Assets**. The verified
+installer downloads the Bifrost `.so`, its matching `.so.sha256` file, and the
+release provenance record from that same release. These are separate release
+assets, not files installed by `pip install ai-guardian` or included in GitHub's
+automatically generated source archives.
 
 For the current pinned Bifrost `v2.6.0` / Go `1.27.4` matrix:
 
@@ -99,8 +100,8 @@ AI Guardian package version. Check the selected release's
 releases may not contain Bifrost assets; their absence is not a reason to load a
 plugin built for a different host tuple or to compile one on a deployment host.
 
-For example, with the GitHub CLI, replace `vX.Y.Z` with the selected AI Guardian
-release tag and choose the matching asset name:
+For a manual fallback, replace `vX.Y.Z` with the selected AI Guardian release tag
+and choose the matching asset name:
 
 ```bash
 TAG=vX.Y.Z
@@ -118,19 +119,42 @@ contract below. A checksum mismatch or missing sidecar must stop installation.
 
 ### Installation Contract
 
-Installation is intentionally an operator action, not part of the AI Guardian
-Python installer. The operator selects the release asset whose filename matches
-the Bifrost version, Go toolchain, operating system, and architecture; verifies
-the published SHA-256 checksum; and copies the shared object to a protected,
-operator-owned Bifrost plugin directory. The absolute plugin path is then
-registered in Bifrost's plugin configuration and Bifrost is restarted or
-reloaded using its documented lifecycle command.
+AI Guardian provides a bounded operator workflow for selecting and verifying the
+native asset. It does not install Bifrost, replace its host binary, edit gateway
+configuration, restart or reload a service, or claim that traffic is protected.
+The release tag and destination are explicit; the CLI selects the host tuple from
+the packaged `compatibility.json`, verifies the release provenance, GitHub asset
+digests, and `.so.sha256` sidecar, then atomically installs the verified pair:
 
-The plugin must not be loaded from a writable project or user-content
-directory. Daemon endpoint credentials belong in the deployment's protected
-environment or secret store and must never be embedded in plugin configuration
-examples or logs. The Python installer does not install Bifrost, replace its
-host binary, or automatically configure a gateway.
+```bash
+# Verify release, host tuple, checksum, and provenance without writing.
+ai-guardian bifrost install \
+  --release vX.Y.Z \
+  --destination /opt/bifrost/plugins \
+  --dry-run
+
+# Perform the same verification and install the plugin and sidecar.
+ai-guardian bifrost install \
+  --release vX.Y.Z \
+  --destination /opt/bifrost/plugins
+```
+
+The destination must be an absolute protected operator-owned directory outside
+the active project and common user-content roots. Existing different bytes require
+an explicit `--force`; an identical pair is idempotent. A dry run performs
+verification but creates no destination or files.
+
+The command reports three separate states: **installed**, **registered**, and
+**protection verified**. Installation is the only state it can establish. The
+operator must manually register the absolute plugin path in Bifrost's plugin
+configuration and restart or reload Bifrost using its documented lifecycle command,
+then independently verify that the plugin is loaded and the daemon endpoint is
+reachable. The optional tray action opens the same workflow and never performs
+privilege escalation or a separate download implementation.
+
+The plugin must not be loaded from a writable project or user-content directory.
+Daemon endpoint credentials belong in the deployment's protected environment or
+secret store and must never be embedded in plugin configuration examples or logs.
 
 The AI Guardian daemon is a prerequisite for enforcement. The operator must
 install the normal AI Guardian package, create its configuration and scanners,

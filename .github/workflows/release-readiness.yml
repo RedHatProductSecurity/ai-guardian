@@ -92,6 +92,25 @@ jobs:
           print("Python support metadata: >=3.10")
           PY
 
+      - name: Verify Bifrost compatibility resource and CLI boundary
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          from importlib.resources import files
+
+          resource = files("ai_guardian").joinpath(
+              "middleware", "bifrost", "compatibility.json"
+          )
+          metadata = json.loads(resource.read_text(encoding="utf-8"))
+          assert metadata["plugin"] == "ai-guardian-bifrost"
+          assert metadata["platforms"]
+          help_output = subprocess.check_output(
+              ["ai-guardian", "bifrost", "--help"], text=True
+          )
+          assert "operator-owned directory" in help_output
+          PY
+
       - name: Verify doctor (no unexpected failures)
         run: |
           ai-guardian doctor --json | python -c "

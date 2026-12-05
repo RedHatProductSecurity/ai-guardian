@@ -621,6 +621,7 @@ class DaemonTray:
             pystray.Menu.SEPARATOR,
             *self._plugins._build_global_plugin_items(),
             *self._menu._build_ide_setup_menu_items(),
+            *self._menu._build_bifrost_menu_items(),
             pystray.MenuItem("Restart", self._on_restart_tray),
             pystray.MenuItem("Quit", self._on_quit),
             pystray.Menu.SEPARATOR,
