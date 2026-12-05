@@ -1533,6 +1533,7 @@ def test_managed_tls_uses_package_interpreter_when_system_python_cannot_import_i
     assert "Unable to initialize" not in result.stderr
 
 
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
 @pytest.mark.parametrize("target_base_url", [None, "https://next.invalid/v1"])
 def test_qwen_model_switch_pairs_base_url_or_tombstone(
     qwen_entrypoint_env, target_base_url

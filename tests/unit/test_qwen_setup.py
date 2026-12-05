@@ -199,12 +199,20 @@ def test_qwen_reconciliation_retains_third_party_obsolete_event(qwen_setup):
     config["hooks"]["Stop"] = [
         {"hooks": [{"command": "ai-guardian --ide qwen"}, {"command": "other-stop"}]}
     ]
+
     write_config(path, config)
     assert qwen_setup.verify_hooks_for_ide("qwen")["obsolete"] == ["Stop"]
     assert qwen_setup.reconcile_hooks_for_ide("qwen")[0]
     assert read_config(path)["hooks"]["Stop"] == [
         {"hooks": [{"command": "other-stop"}]}
     ]
+
+
+def test_qwen_check_hooks_reports_exact_configuration_as_configured(qwen_setup):
+    assert qwen_setup.setup_ide_hooks("qwen")[0]
+    configured, message = qwen_setup.check_hooks_for_ide("qwen")
+    assert configured is True
+    assert message == "Qwen Code: configured"
 
 
 def test_qwen_global_disable_is_preserved_and_health_does_not_claim_enforcement(

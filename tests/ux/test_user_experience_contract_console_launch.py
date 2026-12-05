@@ -79,6 +79,23 @@ def test_tray_console_launch_failure_has_a_visible_notification(opened):
         notify.assert_not_called()
     else:
         notify.assert_called_once_with(
-            "Console Running",
-            "The Console server is running, but the desktop browser could not be opened. Use the Console URL from the tray status.",
+            "Console Unavailable",
+            "The Console page could not be opened. Start the Console from the tray or verify the desktop browser handler.",
         )
+
+
+def test_tray_console_missing_marker_uses_neutral_failure_notification(tmp_path):
+    from ai_guardian.tray.menu_builder import TrayMenuBuilder
+
+    with (
+        patch("ai_guardian.config.utils.get_state_dir", return_value=tmp_path),
+        patch(
+            "ai_guardian.tray.menu_builder.tray_notifications.show_notification"
+        ) as notify,
+    ):
+        menu = TrayMenuBuilder(None)
+        assert menu._open_console_page() is False
+    notify.assert_called_once_with(
+        "Console Unavailable",
+        "The Console page could not be opened. Start the Console from the tray or verify the desktop browser handler.",
+    )
