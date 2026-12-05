@@ -260,7 +260,7 @@ def validate_destination(
         raise BifrostInstallError(
             f"cannot inspect Bifrost plugin destination permissions: {parent}"
         ) from exc
-    if mode & stat.S_IWOTH and not (mode & stat.S_ISVTX):
+    if os.name != "nt" and mode & stat.S_IWOTH and not (mode & stat.S_ISVTX):
         raise BifrostInstallError(
             f"Bifrost plugin destination is under a world-writable directory: {parent}"
         )
