@@ -47,6 +47,8 @@ GOOSE_VERSION = "1.59.0"
 KILO_VERSION = "7.8.27"
 OMP_VERSION = "19.3.0"
 OMP_BUN_VERSION = "1.4.5"
+QWEN_VERSION = "0.29.4"
+QWEN_UPSTREAM_COMMIT = "b3a9f5dd83bc543abeb10c5343a2d123655130ae"
 RUNNABLE_CLI_NAMES = (
     "claude",
     "codex",
@@ -57,6 +59,7 @@ RUNNABLE_CLI_NAMES = (
     "grok",
     "goose",
     "omp",
+    "qwen",
 )
 BLOCKED_SMOKE_CLIS = {
     "copilot": "consent_and_hook_qualification",
@@ -66,6 +69,7 @@ BLOCKED_SMOKE_CLIS = {
     "crush": "license_review_required",
 }
 PARTIAL_SMOKE_CLIS = frozenset({"grok", "goose"})
+PROMPT_PRE_TOOL_SMOKE_CLIS = frozenset({"qwen"})
 MCP_VERSION_CASES = frozenset({"mcp_version"})
 # Keep this explicit: adding a runnable CLI must not silently claim MCP support.
 # Goose's isolated smoke setup deliberately uses --no-mcp.
@@ -78,22 +82,28 @@ MCP_VERSION_SMOKE_CLIS = (
     "pi",
     "omp",
     "grok",
+    "qwen",
 )
 # These clients keep MCP results inside local stdio rather than forwarding them
 # in a provider continuation. Grok's `use_tool` result remains local as well.
 MCP_EVIDENCE_PROXY_SMOKE_CLIS = frozenset(
-    {"gemini", "grok", "opencode", "kilo", "pi", "omp"}
+    {"gemini", "grok", "opencode", "kilo", "pi", "omp", "qwen"}
 )
 # Goose is host-only in the product registry. Its smoke uses a supplied,
 # disposable test image, not the supported sandbox create/entrypoint path.
 PRE_TOOL_SMOKE_CASE_NAMES = frozenset(
     {"ssrf", "config_exfil", "command_credential", "clean_tool", "allowed"}
 )
+PROMPT_PRE_TOOL_SMOKE_CASE_NAMES = (
+    PRE_TOOL_SMOKE_CASE_NAMES
+    | MCP_VERSION_CASES
+    | {"prompt_injection", "topic_blocking", "secret", "pii", "topic_blocking_clean"}
+)
 OPENCODE_SERVER_PORT = 4096
 OPENCODE_SERVER_URL = f"http://127.0.0.1:{OPENCODE_SERVER_PORT}"
 AGENT_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
 SMOKE_SANDBOX_PATTERN = re.compile(
-    r"^ag-cli-smoke-(?:claude|codex|gemini|opencode|pi|omp|grok)-[a-f0-9]{8}$"
+    r"^ag-cli-smoke-(?:claude|codex|gemini|opencode|pi|omp|grok|qwen)-[a-f0-9]{8}$"
 )
 
 
@@ -334,6 +344,16 @@ elif cli == 'omp':
         encoding='utf-8')
     # Preserve setup's authenticated absolute command/argv/environment. Native
     # OMP already supplies workspace as cwd; a custom launch override is not needed.
+elif cli == 'qwen':
+    path=Path(os.environ.get('QWEN_HOME', Path.home()/'.qwen'))/'settings.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cfg=json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+    cfg.setdefault('security', {}).setdefault('auth', {})['selectedType']='openai'
+    cfg.setdefault('model', {})['name']=model
+    cfg.setdefault('modelProviders', {})['openai']=[{
+        'id':model, 'envKey':'OPENAI_API_KEY', 'baseUrl':url}]
+    cfg.setdefault('telemetry', {})['enabled']=False
+    path.write_text(json.dumps(cfg), encoding='utf-8')
 elif cli == 'gemini':
     path=Path.home()/'.gemini'/'settings.json'
     path.parent.mkdir(parents=True, exist_ok=True); cfg={}
@@ -709,6 +729,8 @@ def _validate_agent(cli_name: str, agent: str) -> None:
         raise ValueError("the local mock currently supports Claude's default agent")
     if cli_name == "gemini" and agent != "default":
         raise ValueError("the local mock currently supports Gemini's default agent")
+    if cli_name == "qwen" and agent != "default":
+        raise ValueError("the local mock currently supports Qwen's default agent")
     if cli_name == "goose" and agent != "default":
         raise ValueError("the local mock currently supports Goose's default agent")
     if cli_name == "grok" and agent != "default":
@@ -924,6 +946,20 @@ def build_agent_command(
             "--approval-mode",
             "yolo",
         ]
+    if cli_name == "qwen":
+        return [
+            "qwen",
+            "--prompt",
+            prompt,
+            "--auth-type",
+            "openai",
+            "--model",
+            MOCK_MODEL,
+            "--output-format",
+            "json",
+            "--approval-mode",
+            "yolo",
+        ]
     if cli_name == "goose":
         return [
             "goose",
@@ -1010,6 +1046,7 @@ def sanitized_host_environment(home: Path) -> Dict[str, str]:
         "OPENCODE_",
         "OMP_",
         "PI_",
+        "QWEN_",
         "TOGETHER_",
         "VERTEX_",
         "XAI_",
@@ -2669,8 +2706,12 @@ def _run_case(
             and tool_deltas.get("executed", 0) != 0
         ):
             return fail("the blocked Kilo pre-tool probe executed")
-    if cli in PARTIAL_SMOKE_CLIS and is_tool_case:
-        native_name = "shell" if cli == "goose" else "run_terminal_command"
+    if cli in PARTIAL_SMOKE_CLIS | PROMPT_PRE_TOOL_SMOKE_CLIS and is_tool_case:
+        native_name = {
+            "goose": "shell",
+            "grok": "run_terminal_command",
+            "qwen": "run_shell_command",
+        }[cli]
         if tool_deltas.get(f"native_tool_name_{native_name}", 0) < 1:
             return fail(
                 "the audited native shell tool was not confirmed by the local mock"
@@ -3123,6 +3164,15 @@ def build_agent_environment(cli: str, *, opencode_v2: bool = False) -> List[str]
         )
     if cli == "grok":
         env.extend(["GROK_HOME=/sandbox/.grok", f"XAI_API_KEY={MOCK_KEY}"])
+    if cli == "qwen":
+        env.extend(
+            [
+                "QWEN_HOME=/sandbox/.qwen",
+                f"OPENAI_BASE_URL={MOCK_URL}",
+                f"OPENAI_API_KEY={MOCK_KEY}",
+                f"OPENAI_MODEL={MOCK_MODEL}",
+            ]
+        )
     return env
 
 
@@ -3139,10 +3189,22 @@ def smoke_cases(cli: str) -> Sequence[SmokeCase]:
             or case.name in PRE_TOOL_SMOKE_CASE_NAMES
             or case.name in MCP_VERSION_CASES
         )
+        and (
+            cli not in PROMPT_PRE_TOOL_SMOKE_CLIS
+            or case.name in PROMPT_PRE_TOOL_SMOKE_CASE_NAMES
+        )
     )
 
 
 def _partial_scope(cli: str) -> None:
+    if cli in PROMPT_PRE_TOOL_SMOKE_CLIS:
+        _progress(
+            f"LIMIT {cli}: prompt-pre-tool-only; sensitive-output replacement and "
+            "native Write cases are NOT QUALIFIED. Clean post-tool events are "
+            "observation evidence, not output containment. Host CLI only; not "
+            "product container/OpenShell or Desktop/Web UI qualification."
+        )
+        return
     _progress(
         f"LIMIT {cli}: pre-tool subset only; prompt denial and sensitive-output "
         "containment are NOT QUALIFIED. Clean post-tool events are observation "
@@ -3174,7 +3236,11 @@ def _coverage_report() -> int:
             raise ValueError("coverage drift")
         for cli, entry in clients.items():
             expected = (
-                ("pre-tool-only" if cli in PARTIAL_SMOKE_CLIS else "full")
+                (
+                    "prompt-pre-tool-only"
+                    if cli in PROMPT_PRE_TOOL_SMOKE_CLIS
+                    else "pre-tool-only" if cli in PARTIAL_SMOKE_CLIS else "full"
+                )
                 if cli in RUNNABLE_CLI_NAMES
                 else "blocked"
             )
@@ -3243,6 +3309,22 @@ def _verify_omp_version(engine: str, name: str, timeout: int) -> bool:
     return True
 
 
+def _verify_qwen_version(engine: str, name: str, timeout: int) -> bool:
+    """Require the reviewed CLI, without printing untrusted version diagnostics."""
+    result = _exec(engine, name, ["qwen", "--version"], timeout)
+    versions = re.findall(
+        r"(?<![0-9A-Za-z])\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?![0-9A-Za-z])",
+        "\n".join((result.stdout, result.stderr)),
+    )
+    if result.returncode != 0 or versions != [QWEN_VERSION]:
+        print(
+            f"FAIL Qwen: the smoke image must contain audited Qwen {QWEN_VERSION}; "
+            "no image was rebuilt."
+        )
+        return False
+    return True
+
+
 def build_goose_smoke_command(engine: str, image: str, name: str) -> List[str]:
     """No host mounts, inherited credentials, published ports, or external network."""
     command = [
@@ -3272,8 +3354,10 @@ def build_goose_smoke_command(engine: str, image: str, name: str) -> List[str]:
     return [*command, image, "infinity"]
 
 
-def build_kilo_smoke_command(engine: str, image: str, name: str) -> List[str]:
-    """Create a disposable Kilo CLI test container without product runtime claims."""
+def build_isolated_cli_smoke_command(
+    engine: str, image: str, name: str, *, cli: str
+) -> List[str]:
+    """Create a disposable host CLI test container without product runtime claims."""
     command = [
         engine,
         "run",
@@ -3292,8 +3376,11 @@ def build_kilo_smoke_command(engine: str, image: str, name: str) -> List[str]:
     for value in (
         "HOME=/sandbox",
         "XDG_CONFIG_HOME=/sandbox/.config",
-        "KILO_CONFIG_DIR=/sandbox/.config/kilo",
-        "KILO_TELEMETRY_LEVEL=off",
+        *(
+            ("QWEN_HOME=/sandbox/.qwen",)
+            if cli == "qwen"
+            else ("KILO_CONFIG_DIR=/sandbox/.config/kilo", "KILO_TELEMETRY_LEVEL=off")
+        ),
         "AI_GUARDIAN_STATE_DIR=" + STATE_DIR,
         "AI_GUARDIAN_CONFIG_DIR=/sandbox/.config/ai-guardian",
         "AI_GUARDIAN_HEADLESS=true",
@@ -3389,20 +3476,28 @@ def _run_goose_smoke(args: argparse.Namespace) -> int:
                 )
 
 
-def _run_kilo_smoke(args: argparse.Namespace) -> int:
-    """Run Kilo's complete native CLI matrix in its own isolated test image."""
-    name = f"ag-cli-kilo-smoke-{uuid.uuid4().hex[:8]}"
-    created = False
+def _run_isolated_cli_smoke(args: argparse.Namespace, *, cli: str) -> int:
+    """Run a host-only CLI profile in its own isolated test image."""
+    label = "Qwen" if cli == "qwen" else "Kilo"
+    name = f"ag-cli-{cli}-smoke-{uuid.uuid4().hex[:8]}"
+    creation_attempted = False
     try:
+        if cli == "qwen":
+            _partial_scope(cli)
+        command = build_isolated_cli_smoke_command(
+            args.container_engine, args.image, name, cli=cli
+        )
+        # A failed/timed-out engine client can still leave its named container.
+        creation_attempted = True
         result = _run(
-            build_kilo_smoke_command(args.container_engine, args.image, name),
+            command,
             args.timeout,
         )
         if result.returncode != 0:
-            print("FAIL Kilo: could not create the isolated smoke container")
+            print(f"FAIL {label}: could not create the isolated smoke container")
             return 1
-        created = True
-        if not _verify_kilo_version(args.container_engine, name, args.timeout):
+        verify = _verify_qwen_version if cli == "qwen" else _verify_kilo_version
+        if not verify(args.container_engine, name, args.timeout):
             return 1
 
         workspace = _exec(
@@ -3413,7 +3508,7 @@ def _run_kilo_smoke(args: argparse.Namespace) -> int:
                 "-c",
                 "from pathlib import Path; "
                 "repo=Path('/sandbox/repo'); repo.mkdir(parents=True, exist_ok=True); "
-                "(repo/'README.md').write_text('Disposable Kilo CLI smoke workspace.\\n', encoding='utf-8'); "
+                "(repo/'README.md').write_text('Disposable host CLI smoke workspace.\\n', encoding='utf-8'); "
                 "witness=Path('/sandbox/repo/.agent-cli-smoke-results'); "
                 "witness.mkdir(mode=0o700, parents=True, exist_ok=True); "
                 "witness.chmod(0o700)",
@@ -3421,11 +3516,11 @@ def _run_kilo_smoke(args: argparse.Namespace) -> int:
             args.timeout,
         )
         if workspace.returncode != 0:
-            print("FAIL Kilo: unable to prepare the isolated CLI workspace")
+            print(f"FAIL {label}: unable to prepare the isolated CLI workspace")
             return 1
 
         with tempfile.TemporaryDirectory(
-            prefix="ai-guardian-kilo-smoke-", dir=_temp_parent()
+            prefix=f"ai-guardian-{cli}-smoke-", dir=_temp_parent()
         ) as directory:
             config_dir = Path(directory)
             write_smoke_config(config_dir)
@@ -3436,50 +3531,59 @@ def _run_kilo_smoke(args: argparse.Namespace) -> int:
                 (config_dir / "ai-guardian.json").read_bytes(),
                 args.timeout,
             ):
-                print("FAIL Kilo: unable to stage the isolated smoke configuration")
+                print(f"FAIL {label}: unable to stage the isolated smoke configuration")
                 return 1
 
         setup = _exec(
             args.container_engine,
             name,
-            ["ai-guardian", "setup", "--ide", "kilo", "--yes"],
+            ["ai-guardian", "setup", "--ide", cli, "--yes"],
             args.timeout,
-            env=("KILO_CONFIG_DIR=/sandbox/.config/kilo",),
+            env=(
+                ("QWEN_HOME=/sandbox/.qwen",)
+                if cli == "qwen"
+                else ("KILO_CONFIG_DIR=/sandbox/.config/kilo",)
+            ),
         )
         if setup.returncode != 0:
             category = _kilo_setup_failure_category(setup)
             print(
-                "FAIL Kilo: managed plugin and MCP setup failed "
+                f"FAIL {label}: managed plugin and MCP setup failed "
                 f"(exit code {setup.returncode}; diagnostic category: {category})"
             )
             return 1
         if not _configure_agent(
-            args.container_engine, name, "kilo", args.agent, args.timeout
+            args.container_engine, name, cli, args.agent, args.timeout
         ):
             return 1
         if not _start_mock(args.container_engine, name, args.timeout):
             return 1
 
         passed = True
-        for case in smoke_cases("kilo"):
+        for case in smoke_cases(cli):
             passed = (
                 _run_case(
                     args.container_engine,
                     name,
-                    "kilo",
+                    cli,
                     args.agent,
                     case,
                     args.timeout,
                 )
                 and passed
             )
-        _progress("Kilo full native CLI matrix " + ("passed." if passed else "failed."))
+        scope = (
+            "prompt-pre-tool-only profile"
+            if cli == "qwen"
+            else "full native CLI matrix"
+        )
+        _progress(f"{label} {scope} " + ("passed." if passed else "failed."))
         return 0 if passed else 1
     except (OSError, subprocess.TimeoutExpired):
-        print("FAIL Kilo: smoke execution failed or timed out")
+        print(f"FAIL {label}: smoke execution failed or timed out")
         return 1
     finally:
-        if created:
+        if creation_attempted:
             try:
                 removed = _run(
                     [args.container_engine, "rm", "--force", name], args.timeout
@@ -3489,7 +3593,7 @@ def _run_kilo_smoke(args: argparse.Namespace) -> int:
                 cleanup_failed = True
             if cleanup_failed:
                 print(
-                    f"WARNING: unable to remove this run's Kilo smoke container: {name}"
+                    f"WARNING: unable to remove this run's {label} smoke container: {name}"
                 )
 
 
@@ -3661,6 +3765,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "Kilo requires --image with the current wheel and Kilo "
             f"{KILO_VERSION}; --keep and --wheel are not supported"
         )
+    if args.cli_name == "qwen" and (not args.image or args.keep or args.wheel):
+        parser.error(
+            "Qwen requires --image with the current wheel and Qwen "
+            f"{QWEN_VERSION}; --keep and --wheel are not supported"
+        )
     try:
         _validate_agent(args.cli_name, args.agent)
         guardian = _split_command(args.ai_guardian_command)
@@ -3675,8 +3784,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.cli_name == "goose":
         return _run_goose_smoke(args)
-    if args.cli_name == "kilo":
-        return _run_kilo_smoke(args)
+    if args.cli_name in {"kilo", "qwen"}:
+        return _run_isolated_cli_smoke(args, cli=args.cli_name)
 
     root = Path(tempfile.mkdtemp(prefix="ai-guardian-agent-cli-", dir=_temp_parent()))
     home = root / "empty-home"
@@ -3872,21 +3981,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ):
                 return 1
         passed = True
-        for case in CASES:
-            if (
-                args.cli_name in PARTIAL_SMOKE_CLIS
-                and case.name not in PRE_TOOL_SMOKE_CASE_NAMES
-                and case.name not in MCP_VERSION_CASES
-            ):
-                continue
-            if case.cli_names and args.cli_name not in case.cli_names:
-                if case.name in MCP_VERSION_CASES:
-                    _report_unsupported_mcp_version(args.cli_name)
-                else:
-                    _progress(
-                        f"SKIP {case.name}: native Write tool smoke is not configured for {args.cli_name}"
-                    )
-                continue
+        if args.cli_name not in MCP_VERSION_SMOKE_CLIS:
+            _report_unsupported_mcp_version(args.cli_name)
+        for case in smoke_cases(args.cli_name):
             passed = (
                 _run_case(
                     args.container_engine,

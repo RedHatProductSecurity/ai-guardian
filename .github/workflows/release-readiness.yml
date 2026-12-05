@@ -378,7 +378,7 @@ jobs:
 
       - name: Test IDE adapter setup
         run: |
-          IDES="claude cursor copilot grok codex chatgpt windsurf gemini antigravity cline zoocode kiro aiderdesk openclaw opencode kilo pi omp augment crush junie goose"
+          IDES="claude cursor copilot grok codex chatgpt windsurf gemini antigravity qwen cline zoocode kiro aiderdesk openclaw opencode kilo pi omp augment crush junie goose"
           FAILED=""
           for ide in $IDES; do
             echo "--- Testing setup --ide $ide ---"
@@ -498,6 +498,8 @@ jobs:
             variant: gemini
           - ide: antigravity
             variant: antigravity
+          - ide: qwen
+            variant: qwen
           - ide: cline
             variant: cline
           - ide: zoocode
@@ -1189,6 +1191,41 @@ jobs:
         run: |
           scripts/agent-cli-test --cli-name omp --agent openai \
             --image ai-guardian-omp-smoke --container-engine docker \
+            --ai-guardian-command ai-guardian
+
+  qwen-cli-smoke:
+    name: Qwen Code CLI Smoke (prompt/pre-tool only; smoke-only image)
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+
+      - name: Prepare current wheel and support image
+        uses: ./.github/actions/prepare-cli-smoke
+        with:
+          image: ai-guardian-readiness
+
+      - name: Build pinned Qwen smoke-only image from current support image
+        run: |
+          mkdir -p "$RUNNER_TEMP/qwen-smoke"
+          cat > "$RUNNER_TEMP/qwen-smoke/Dockerfile" <<'EOF'
+          FROM ai-guardian-readiness
+          # v0.29.4 upstream: b3a9f5dd83bc543abeb10c5343a2d123655130ae
+          # Use the bundled @qwen-code/qwen-code, never mask a missing product install.
+          ENV QWEN_HOME="/sandbox/.qwen"
+          USER sandbox
+          RUN test "$(qwen --version)" = "0.29.4"
+          EOF
+          docker build -t ai-guardian-qwen-smoke "$RUNNER_TEMP/qwen-smoke"
+
+      - name: Qwen limited prompt/pre-tool profile (local mock and MCP identity)
+        id: qwen_smoke
+        run: |
+          scripts/agent-cli-test --cli-name qwen --agent default \
+            --image ai-guardian-qwen-smoke --container-engine docker \
             --ai-guardian-command ai-guardian
 
   claude-cli-smoke:

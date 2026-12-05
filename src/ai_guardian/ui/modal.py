@@ -195,7 +195,7 @@ def run_nicegui_modal(title: str, *, dark=None, screen_bounds=None) -> None:
     """
     from nicegui import app, ui
 
-    from ai_guardian.desktop_utils import open_url
+    from ai_guardian.desktop_utils import open_url_after_startup
 
     state = _lifecycle.get()
     port = _find_free_port()
@@ -218,7 +218,7 @@ def run_nicegui_modal(title: str, *, dark=None, screen_bounds=None) -> None:
     def open_page():
         if state is not None:
             state.displayed = True
-        open_url(f"http://127.0.0.1:{port}")
+        open_url_after_startup(f"http://127.0.0.1:{port}")
 
     app.on_disconnect(app.shutdown)
     app.on_startup(open_page)

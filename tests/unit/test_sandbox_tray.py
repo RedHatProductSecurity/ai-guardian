@@ -2110,7 +2110,9 @@ class TestSandboxTrayMenu:
             fields = tray._menu._sandbox_create_fields()
 
         cli_field = next(field for field in fields if field["name"] == "cli")
-        assert cli_field["choices"] == SUPPORTED_CONTAINER_CLI_IDE_TYPES
+        assert cli_field["choices"] == tuple(sorted(SUPPORTED_CONTAINER_CLI_IDE_TYPES))
+        assert "qwen" in cli_field["choices"]
+        assert "qwen" not in SUPPORTED_OPENSHELL_CLI_IDE_TYPES
         assert cli_field["choices_by"]["field"] == "runtime"
         provider_field = next(
             field for field in fields if field["name"] == "agent_provider"
@@ -2586,6 +2588,8 @@ class TestSandboxTrayMenu:
         assert _browse_initialdir("") is None
 
     def test_local_image_choices_use_ai_guardian_image_label(self):
+        import json
+
         from ai_guardian.tray.sandbox_dialog import (
             _format_local_image_choice,
             _local_image_choices,
@@ -2593,11 +2597,25 @@ class TestSandboxTrayMenu:
 
         result = SimpleNamespace(
             returncode=0,
-            stdout=(
-                "localhost/ai-guardian-openshell:dev\t2026-10-03 16:00:00 +0000 UTC\n"
-                "<none>:<none>\t2026-10-03 15:00:00 +0000 UTC\n"
-                "localhost/ai-guardian:dev\t2026-10-02 16:00:00 +0000 UTC\n"
-                "localhost/ai-guardian-openshell:dev\t2026-10-01 16:00:00 +0000 UTC\n"
+            stdout=json.dumps(
+                [
+                    {
+                        "Names": ["localhost/ai-guardian-openshell:dev"],
+                        "CreatedAt": "2026-10-03 16:00:00 +0000 UTC",
+                    },
+                    {
+                        "Names": ["<none>:<none>"],
+                        "CreatedAt": "2026-10-03 15:00:00 +0000 UTC",
+                    },
+                    {
+                        "Names": ["localhost/ai-guardian:dev"],
+                        "CreatedAt": "2026-10-02 16:00:00 +0000 UTC",
+                    },
+                    {
+                        "Names": ["localhost/ai-guardian-openshell:dev"],
+                        "CreatedAt": "2026-10-01 16:00:00 +0000 UTC",
+                    },
+                ]
             ),
         )
         with (
@@ -2634,7 +2652,7 @@ class TestSandboxTrayMenu:
                 "--filter",
                 "label=ai-guardian.support-image=true",
                 "--format",
-                "{{.Repository}}:{{.Tag}}\t{{.CreatedAt}}",
+                "json",
             ],
             capture_output=True,
             text=True,

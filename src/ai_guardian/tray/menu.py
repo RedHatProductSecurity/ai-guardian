@@ -379,7 +379,6 @@ def open_web_console(daemon_name="", page=""):
         path = f"/{daemon_name}" if daemon_name else ""
         if page:
             path = f"{path}/{page}"
-        open_url(f"http://127.0.0.1:{port}{path}")
-        return True
+        return open_url(f"http://127.0.0.1:{port}{path}")
     except (ValueError, OSError):
         return False

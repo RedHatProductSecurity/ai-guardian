@@ -12,12 +12,21 @@ or redefine adapter message semantics in this runtime checklist.
 Every runnable CLI must also have an independent Release Readiness job with an
 exact version pin, a disposable credential-free image, native clean/deny/failure
 evidence, and MCP `get_version` identity/version evidence where MCP is supported.
-Ledger entries must not remain `blocked` once that lane exists, and a generated
-hook or configuration test cannot substitute for native qualification.
+The ledger records the implemented lane's applicable profile separately from
+its execution result; a runnable lane must not be reported as blocked inventory,
+but its definition alone is not a pass. A generated hook or configuration test
+cannot substitute for native qualification.
 
 Adding an integration to the canonical IDE registry does not automatically add
 it to either container runtime. Complete the applicable items below and mark
 every non-applicable item with a reason in the issue or pull request.
+Complete the [three separate completion gates and evidence table](IDE_INTEGRATION_CHECKLIST.md#three-separate-completion-gates):
+adapter/pipeline/UX/native-shaped E2E implementation, actual smoke-runner tests
+and native evidence, and normal published-container implementation/qualification.
+Keep OpenShell's support decision independent. Routine local validation runs
+only related unit/UX files; container builds, native smoke and integration
+execution below belong in CI or separately authorized manual qualification,
+not routine local agent validation (`AGENTS.md`).
 
 ## Runtime support record
 
@@ -106,6 +115,28 @@ required before changing the unsupported product-runtime status. See the
 [Agent Support](AGENT_SUPPORT.md#coverage-to-test-matrix); do not treat the
 normal-container selector inclusion as a qualification pass.
 
+### Current Qwen Code boundary
+
+`qwen` identifies the **Qwen Code** integration reviewed against
+`@qwen-code/qwen-code` **0.29.4**. Normal Docker/Podman image/install, entrypoint,
+environment, selector and sandbox support is implemented, with normal-image
+build/runtime CI and published-artifact verification **pending**, not certified.
+Test package pin/version, config ownership, hooks, independent MCP, provider/env,
+selector, startup, daemon discovery and lifecycle paths independently. The
+Release Readiness smoke-only image/lane remains a distinct credential-free
+native test target; a pass there would not qualify the published normal image.
+**OpenShell remains excluded** from its selector/image and needs a separate
+support decision. See the [native CLI ledger](REAL_AGENT_CLI_COVERAGE.md#qwen).
+
+Desktop and local Web Shell share the Qwen backend architecture, but actual UI
+qualification remains pending. A remote backend must have AI Guardian installed
+and configured in that backend's execution environment; a local desktop setup
+does not protect it. Qwen's built-in SSH workspace, read-only agent-host and
+shell-execution sandbox modes disable hooks and are excluded. SDK, custom hosted and managed runtimes are
+unqualified. These are distinct boundaries, not additional supported sandbox
+selectors. Track exact-version UI/backend manual evidence in the
+[Qwen checklist record](IDE_INTEGRATION_CHECKLIST.md#qwen-code-evidence-record-2966).
+
 ## 1. Scope, support, and legal classification
 
 - [ ] Choose a stable CLI key and display name. Keep the key consistent across
@@ -173,6 +204,16 @@ normal-container selector inclusion as a qualification pass.
   image.
 - [ ] Verify normal-container behavior with a temporary HOME/config directory,
   a clean repository, an existing user configuration, and a second startup.
+- [ ] Repeat daemon startup with a TLS-enabled host configuration. Inherited
+  host certificate paths must not strand the sandbox listener or cause reuse
+  of the host private key. Verify independent identity/token provisioning,
+  exact-container host trust, authenticated HTTPS through the published port,
+  rejection of missing credentials and bad pins, and tray rediscovery after
+  restart. Diagnose listener startup before adding bind-address overrides.
+- [ ] In isolated-tool images, run package-dependent entrypoint helpers with
+  the installed tool's interpreter, not the base image's system Python. Test
+  startup with the package unavailable to system Python and verify a newly
+  created sandbox, not only an in-place repair of an existing container.
 - [ ] Build the normal image for each supported architecture and run the CLI's
   version/help check inside it.
 - [ ] Update the normal container's policy/configuration documentation if the
@@ -201,8 +242,8 @@ normal-container selector inclusion as a qualification pass.
   OpenShell `exec`, connect, logs, start/restart, and daemon service exposure.
 - [ ] Verify tray and NiceGUI discovery, authentication headers, service URL
   lookup, and failure output for a running and a stopped sandbox.
-- [ ] Build the OpenShell image locally, record its base/image digest and CLI
-  versions, and recreate the sandbox after image changes.
+- [ ] Build the OpenShell image in CI or authorized manual qualification, record
+  its base/image digest and CLI versions, and recreate the sandbox after image changes.
 - [ ] Verify the OpenShell image publishing workflow uses the dedicated image
   repository and correct tag behavior. Do not accidentally mirror the image to
   the normal container repository.
@@ -291,6 +332,18 @@ than leaving them implicit.
 
 ## 7. Tests and evidence
 
+- [ ] Attach the [completion evidence table](IDE_INTEGRATION_CHECKLIST.md#three-separate-completion-gates)
+  with implemented files/cases, complete local file results, actual matching-SHA
+  CI/manual results, and pending/excluded items separately for all three gates.
+  Normal-container tests must cover install/pin/version, config ownership and
+  effective home, hooks/MCP, provider/env, selectors, startup and lifecycle;
+  command/shell tests do not establish an image build or published availability.
+- [ ] Test the actual smoke runner entry point and case loop, exact-version
+  preflight, native results/correlation, missing evidence, failure and cleanup.
+  Run complete affected runner/tool-result/MCP-proxy/coverage unit files and the
+  entire smoke UX contract, including existing CLIs whose launch paths are reused.
+  A new CLI's focused tests cannot hide a regression in another CLI's Namespace,
+  configuration or cleanup path. Record native execution separately from these tests.
 - [ ] Update the [real-agent CLI coverage ledger](REAL_AGENT_CLI_COVERAGE.md)
   and `scripts/agent_cli_coverage.json` for every canonical host CLI. Each entry
   needs a matching runner/Release Readiness lane or a versioned capability/terms

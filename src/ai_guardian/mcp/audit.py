@@ -749,6 +749,7 @@ class MCPAuditor:
                         "codex": CODEX_DISPLAY_NAME,
                         "windsurf": "Windsurf",
                         "gemini": "Gemini CLI",
+                        "qwen": "Qwen Code",
                         "cline": "Cline",
                         "zoocode": "ZooCode",
                         "augment": "Augment",

@@ -83,6 +83,8 @@ cloud jobs.
 | ChatGPT desktop — regular mode | Unavailable | Unavailable | Unavailable | An optional desktop-only local plugin exposes user-invoked advisory MCP tools; no automatic monitoring or enforcement, and ChatGPT installation/load is not verified by setup. |
 | Windsurf Cascade | Gate | Gate | Observe only | Post-hooks cannot block or replace completed results. |
 | Gemini CLI | Gate | Gate | Withhold with a fixed refusal | Does not deliver AI Guardian's sanitized copy of a sensitive result. |
+| Qwen Code terminal CLI | Gate | Gate | Scan/feedback; no arbitrary sanitized-result replacement claimed | Reviewed 0.29.4 command-hook contract; matching-candidate native qualification is separate. No input/prompt replacement claim. |
+| Qwen Code desktop / local Web Shell | Backend hook path; UI unqualified | Backend hook path; UI unqualified | UI qualification pending | Shared backend architecture is not live UI evidence. Remote backends need their own installation; built-in SSH workspace, read-only agent-host and shell-execution sandbox disable hooks. |
 | Antigravity CLI (`agy`) | Advice only | Gate | Observe only; no result content | Prompt advice does not terminate the model request; post-hooks cannot inspect tool output. |
 | Cline | Observe only | Gate | Observe only; no verified replacement | Script-hook prompt cancellation and result replacement are not documented host contracts. |
 | ZooCode | Unverified | Intended gate; unverified | Unverified replacement | Shared Cline scripts are not independently qualified for the exact ZooCode runtime. |
@@ -159,6 +161,7 @@ upstream references. That guide is the source of truth for this summary.
 | Agent CLI maturity advisories | [Agent Support][agent-support] |
 | Kilo Code host CLI integration (historical CLI matrix; current candidate and product runtime unqualified) | [Agent Support][agent-support] |
 | Oh My Pi host CLI prompt and tool gating | [Agent Support][agent-support] |
+| Qwen Code hooks, Docker/Podman support and backend/UI qualification limits | [Agent Support][agent-support] |
 | OpenCode support | [OpenCode][opencode] |
 | Pi and Crush support | [Agent Support][agent-support] |
 | Goose host CLI pre-tool enforcement | [Goose Support][goose] |

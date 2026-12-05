@@ -279,6 +279,40 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         cli_executables=("agy", "antigravity"),
     ),
     IDEIntegration(
+        "qwen",
+        "Qwen Code",
+        "QwenCodeAdapter",
+        ("qwen",),
+        "command-hooks",
+        "local",
+        (),
+        "none",
+        (
+            ("SessionStart", ("allow",)),
+            ("UserPromptSubmit", ("allow", "block")),
+            ("PreToolUse", ("allow", "block")),
+            ("PostToolUse", ("allow", "block")),
+            ("SessionEnd", ("allow",)),
+        ),
+        project_scope=True,
+        post_output_transform=False,
+        platform_contract=(
+            "Qwen Code v0.29.4 native command hooks; prompt/pre-tool gates; "
+            "no arbitrary prompt/result replacement; Desktop and Web Shell "
+            "backend reuse requires separate UI qualification; built-in SSH "
+            "and read-only agent-host modes excluded; normal container supported, "
+            "OpenShell unsupported"
+        ),
+        cli_capable=True,
+        cli_executables=("qwen",),
+        validated_cli_version="0.29.4",
+        runtime_verification_note=(
+            "AI Guardian verifies backend settings, not hook activation in an "
+            "existing Qwen process. Restart the execution backend after setup "
+            "or bundle upgrades; Desktop/Web UI qualification is separate."
+        ),
+    ),
+    IDEIntegration(
         "cline",
         "Cline",
         "ClineAdapter",

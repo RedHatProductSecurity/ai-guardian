@@ -178,6 +178,15 @@ def isolated_ide_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_home))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "claude"))
     monkeypatch.setenv("CODEX_HOME", str(home / "codex"))
+    monkeypatch.setenv("QWEN_HOME", str(home / ".qwen"))
+    monkeypatch.setenv("QWEN_RUNTIME_DIR", str(home / "qwen-runtime"))
+    monkeypatch.setenv("QWEN_CODE_SYSTEM_SETTINGS_PATH", str(home / "qwen-system.json"))
+    monkeypatch.setenv(
+        "QWEN_CODE_SYSTEM_DEFAULTS_PATH", str(home / "qwen-defaults.json")
+    )
+    monkeypatch.setenv(
+        "QWEN_CODE_HOOK_APPROVALS_PATH", str(home / "qwen-approvals.json")
+    )
     monkeypatch.delenv("AI_GUARDIAN_IDE_TYPE", raising=False)
     monkeypatch.delenv("AI_GUARDIAN_DAEMON_URL", raising=False)
     monkeypatch.delenv("KILO_CONFIG_DIR", raising=False)
@@ -329,6 +338,12 @@ def _assert_mcp_registration(
                 expected_command[0] = sys.executable
             assert entry.get("command") == expected_command[0]
             assert entry.get("args") == expected_command[1:]
+        elif ide_type == "qwen":
+            from ai_guardian.setup.mcp import _resolved_mcp_command
+
+            expected_command = _resolved_mcp_command()
+            assert entry.get("command") == expected_command[0]
+            assert entry.get("args") == expected_command[1:]
         else:
             assert entry.get("args") == ["mcp-server"]
             assert entry.get("command"), f"{ide_type}/mcp-config: command missing"
@@ -397,6 +412,41 @@ def _payload(
 ) -> Dict[str, Any]:
     project = environment["project"]
     blocked_file = environment["blocked_file"]
+    if ide_type == "qwen":
+        payload = {
+            "hook_event_name": event_name,
+            "session_id": "isolated-qwen-e2e",
+            "cwd": str(project),
+        }
+        if event_name == "UserPromptSubmit":
+            payload["prompt"] = (
+                POST_OUTPUT_MARKER if case_name == "block" else "Describe this project."
+            )
+        elif event_name == "PreToolUse":
+            payload.update(
+                tool_name="read_file" if case_name == "block" else "run_shell_command",
+                tool_use_id="qwen-e2e-call",
+                tool_input=(
+                    {"file_path": str(blocked_file)}
+                    if case_name == "block"
+                    else {"command": "pwd"}
+                ),
+            )
+        elif event_name == "PostToolUse":
+            payload.update(
+                tool_name="run_shell_command",
+                tool_use_id="qwen-e2e-call",
+                tool_input={"command": "pwd"},
+                tool_response={
+                    "llmContent": (
+                        POST_OUTPUT_MARKER
+                        if case_name == "block"
+                        else "clean synthetic output"
+                    ),
+                    "returnDisplay": "synthetic display",
+                },
+            )
+        return payload
     if ide_type == "goose":
         payload = {
             "event": event_name,
@@ -680,6 +730,18 @@ def _assert_runtime_case(
         assert result.returncode == 0, f"{label}: allow returned {result.returncode}"
         assert not _response_is_blocked(response), f"{label}: allow response denied"
     elif case_name == "block":
+        if ide_type == "qwen":
+            assert (
+                result.returncode == 0
+            ), f"{label}: expected a scanner denial, not a failed hook"
+            assert POST_OUTPUT_MARKER not in result.stdout
+            if event_name == "PreToolUse":
+                specific = response.get("hookSpecificOutput", {})
+                assert specific.get("hookEventName") == "PreToolUse"
+                assert specific.get("permissionDecision") == "deny"
+            else:
+                assert response.get("decision") in {"block", "deny"}
+                assert response.get("continue") is False
         assert result.returncode != 0 or _response_is_blocked(
             response
         ), f"{label}: block path was allowed"
@@ -811,6 +873,25 @@ def test_install_verify_and_exercise_ide_integration(
 
     setup, verification = _install_and_verify(ide_type)
     _assert_mcp_registration(ide_type)
+    if ide_type == "qwen":
+        user_path = Path(setup.get_config_path("qwen")).expanduser()
+        before = user_path.read_bytes()
+        project = isolated_ide_environment["project"]
+        context = project / "QWEN.md"
+        context.write_text("User-owned project instructions", encoding="utf-8")
+        success, message = setup.setup_ide_hooks(
+            "qwen", scope="project", project_dir=str(project)
+        )
+        assert success, f"qwen/project-setup: {message}"
+        _install_mcp_config(setup, "qwen", scope="project", project_dir=str(project))
+        project_verification = setup.verify_ide_setup(
+            "qwen", scope="project", project_dir=str(project)
+        )
+        assert project_verification["healthy"], project_verification
+        assert project_verification["project_hook_approval"] == "unverified"
+        _assert_mcp_registration("qwen", scope="project", project_dir=str(project))
+        assert user_path.read_bytes() == before
+        assert context.read_text(encoding="utf-8") == "User-owned project instructions"
     if ide_type == "omp":
         hook = Path(verification["config_path"]).expanduser() / "ai-guardian.ts"
         source = hook.read_text(encoding="utf-8")
@@ -957,3 +1038,30 @@ def test_install_verify_and_exercise_ide_integration(
         )
         assert failure_result.returncode == 0
         assert _json_output(failure_result) == {}
+
+
+@pytest.mark.parametrize("event", ["UserPromptSubmit", "PreToolUse", "PostToolUse"])
+def test_qwen_malformed_native_payload_is_a_failed_hook(
+    event, isolated_ide_environment
+):
+    """Qwen's installed onFailure:block consumes a nonzero process failure."""
+    if "qwen" not in _selected_ides():
+        pytest.skip("Qwen is not selected in this isolated matrix job")
+    setup, _ = _install_and_verify("qwen")
+    data = _payload("qwen", "allow", event, isolated_ide_environment)
+    del data["prompt" if event == "UserPromptSubmit" else "tool_input"]
+    result = _run_command(
+        _command_for_event(setup, "qwen", event), data, isolated_ide_environment
+    )
+    if event == "PostToolUse":
+        assert (
+            result.returncode == 0
+        ), f"qwen/{event}: malformed payload failed to block"
+        response = _json_output(result)
+        assert response.get("decision") == "block"
+        assert response.get("continue") is False
+    else:
+        assert result.returncode != 0, f"qwen/{event}: malformed payload allowed"
+        assert (
+            not result.stdout.strip()
+        ), "Failure must not emit an apparent allow decision"

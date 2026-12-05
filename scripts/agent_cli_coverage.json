@@ -3,6 +3,13 @@
   "reviewed_on": "2026-11-19",
   "tracking_issue": "RedHatProductSecurity/ai-guardian#2673",
   "clients": {
+    "qwen": {
+      "runner": "prompt-pre-tool-only",
+      "ci_steps": ["qwen_smoke"],
+      "reviewed_versions": ["0.29.4"],
+      "blocker": null,
+      "audit": "qwen"
+    },
     "claude": {
       "runner": "full",
       "ci_steps": ["claude_smoke"],

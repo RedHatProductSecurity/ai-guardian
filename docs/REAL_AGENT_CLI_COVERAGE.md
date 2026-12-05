@@ -1,7 +1,7 @@
 # Real-agent CLI coverage ledger
 
 Historical review baseline: **2026-11-20** for [#2673](https://github.com/RedHatProductSecurity/ai-guardian/issues/2673).
-This inventory includes **Goose** and **Kilo Code CLI**. Kilo's required
+This inventory includes **Qwen Code**, **Goose** and **Kilo Code CLI**. Kilo's required
 full-matrix smoke-only lane passed historically alongside Goose's separate
 pre-tool lane; exact-SHA requalification for the current candidate is pending.
 The machine-readable ledger is [`scripts/agent_cli_coverage.json`](../scripts/agent_cli_coverage.json).
@@ -22,6 +22,7 @@ scripts/agent-cli-test --coverage
 | `claude` | Full applicable case profile; consent-gated | Explicit maintainer ToS consent before installation; strict-derived sanitization, not unmodified strict output blocking |
 | `codex` | Full applicable case profile; failure temporarily tolerated in CI | Native execution remains unqualified when the lane fails; the exception is not a pass |
 | `gemini` | Full applicable case profile | Native refusal of sensitive results, **not** sanitized delivery |
+| `qwen` | **Prompt/pre-tool-only**, eleven-case scoped lane | Qwen Code 0.29.4; source/protocol and runner tests are not a native pass. Sensitive-output and native Write cases excluded; normal-container implementation pending build/runtime CI; desktop/Web Shell qualification pending; OpenShell excluded |
 | `opencode` | Separate V1/V2 lanes | V2 smoke image is not a published product-runtime qualification |
 | `pi` | Full applicable case profile | Native extension, issued tool/result and execution evidence required |
 | `omp` | Full applicable case profile | OMP `@oh-my-pi/pi-coding-agent@19.3.0` is pinned in an isolated smoke-only image; native hook, MCP identity, and mock-provider evidence are required |
@@ -68,6 +69,69 @@ native versions**. No new native executions were run locally in this documentati
 update; project policy reserves real containers/integration scenarios for CI. The
 Kilo CI run, commit, image digest, exact CLI version and platform are recorded
 below. Unit tests and generated setup files alone are not runtime proof.
+
+Onboarding requires [three separate completion gates and a per-layer evidence table](IDE_INTEGRATION_CHECKLIST.md#three-separate-completion-gates).
+Keep adapter/pipeline/UX/native-shaped isolated E2E implementation, smoke-runner
+tests plus actual native execution, and normal published-container qualification
+separate. Runner tests must exercise version checks, the actual entry point and
+case loop, native results/correlation, failure and cleanup, with complete affected
+unit/UX files and reused-CLI regressions. Registry membership, a case-list helper,
+a CI definition or unrelated passing-test totals cannot close these gates.
+
+## qwen
+
+- **Reviewed version / identity:** Qwen Code **0.29.4**, executable `qwen`,
+  external package `@qwen-code/qwen-code`; reviewed immutable upstream commit
+  [`b3a9f5dd83bc543abeb10c5343a2d123655130ae`](https://github.com/QwenLM/qwen-code/tree/b3a9f5dd83bc543abeb10c5343a2d123655130ae).
+  Version detection and source review do not prove native callback execution.
+- **Installed contract:** Native Qwen command hooks, not Claude-compatible
+  response assumptions. User settings are `~/.qwen/settings.json` or
+  `$QWEN_HOME/settings.json`; `QWEN_HOME` is the direct configuration directory.
+  Hooks and local stdio MCP registration are separate settings surfaces. See
+  [setup and backend scope](AGENT_SUPPORT.md#qwen-code-terminal-desktop-and-backend-scope).
+- **Scoped smoke:** `prompt-pre-tool-only` covers `prompt_injection`,
+  `topic_blocking`, `secret`, `pii`, `ssrf`, `config_exfil`,
+  `command_credential`, `clean_tool`, `allowed`, `topic_blocking_clean`, and
+  the separate `mcp_version` capability case. Prompt denial requires a native
+  prompt event/finding and no marked prompt delivered to the mock provider.
+  Pre-tool denial requires native tool identity, a finding, no execution and
+  correlated results. Clean cases require actual execution and a clean
+  correlated result, not merely a successful process exit.
+- **Explicit exclusions:** `tool_output_secret`, `tool_output_pii` and the four
+  native Write HTTP-credential cases are not qualified. Clean post-tool callback
+  evidence is observation, not proof of arbitrary output replacement or sensitive
+  result containment. No prompt/input replacement claim is made. Retain the
+  process-wide raw-sensitive-delivery checks for all executed cases.
+- **CI versus product runtime:** A dedicated pinned smoke-only image/lane uses
+  an isolated credential-free mock. The `ai-guardian-qwen-smoke` target derives
+  from the current-wheel `ai-guardian-readiness` normal image and asserts its
+  exact bundled 0.29.4 version instead of reinstalling Qwen and potentially hiding
+  a missing normal-image package. Normal Docker/Podman image/install,
+  entrypoint/env/selectors and sandbox support are implemented independently;
+  normal-image build/runtime CI and published-artifact verification remain
+  pending. OpenShell remains excluded. The smoke-only image is distinct from the
+  published normal image; a configured lane is not a successful run, and even a
+  native smoke pass would not certify normal-container deployment.
+- **Completion evidence:** Track adapter/pipeline/UX and native-shaped E2E,
+  complete runner test files (including reused CLI regressions), native smoke,
+  and normal-container tests/build/runtime as separate rows in the
+  [Qwen evidence table](IDE_INTEGRATION_CHECKLIST.md#qwen-code-evidence-record-2966).
+  Local validation and actual matching-candidate CI/manual results must be
+  recorded independently; pending rows are not passed by this ledger entry.
+- **UI/backend boundary:** Desktop and local Web Shell share the backend
+  architecture, but actual UI qualification remains pending. Remote backends
+  require AI Guardian installation/configuration in their own execution
+  environment. Built-in SSH workspace, read-only agent-host and shell-execution sandbox modes disable
+  hooks and are excluded; SDK, custom hosted and managed runtimes are unqualified.
+  Transcript scanning and IDE conversation/session browsing are unsupported
+  initially; no Claude JSONL compatibility is inferred.
+- **Next action / priority:** **P1**: record a matching-candidate native run with
+  exact CLI version, image digest, platform, safe notification channels and
+  correlated MCP `get_version` evidence. Complete actual desktop, Web Shell and
+  supported remote-backend manual evidence separately using the
+  [Qwen evidence matrix](IDE_INTEGRATION_CHECKLIST.md#qwen-code-evidence-record-2966).
+- **Native execution in this documentation change:** not run. No exact-version
+  CLI, desktop or Web Shell live certification is claimed here.
 
 ## omp
 

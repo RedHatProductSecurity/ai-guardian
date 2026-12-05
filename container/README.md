@@ -50,6 +50,7 @@ installation of Claude Code.
 | `grok` | `XAI_API_KEY` or Grok Build login | Supported in the normal image; OpenShell excluded |
 | `codex` | Codex OAuth or OpenAI API key | Supported |
 | `gemini` | Gemini CLI credentials | Supported |
+| `qwen` | OpenAI-compatible API key/base URL/model or login inside the container | Pinned `0.29.4` in the normal image; OpenShell excluded; live runtime qualification pending |
 | `antigravity` | Antigravity CLI credentials | Hooks/setup only in stock image; provide the reviewed CLI separately |
 | `kiro` | Runtime installation after ToS consent | Supported with consent |
 | `openclaw` | OpenClaw CLI credentials | Supported |
@@ -94,6 +95,7 @@ set is documented separately below.
 | Secretlint | MIT | Build time |
 | GitGuardian ggshield CLI | MIT (service terms apply) | **Opt-in build only** |
 | Gemini CLI | Apache 2.0 | Build time |
+| Qwen Code | Apache 2.0 | Build time; normal image only, pinned `0.29.4` |
 | Codex CLI | Apache 2.0 | Build time |
 | OpenCode V1 | MIT | Build time; pinned release archive |
 | Grok Build | Apache 2.0 | Build time; version pinned at build time |
@@ -157,6 +159,7 @@ Using `run.sh` (recommended):
 ./container/run.sh                                    # defaults: Codex
 ./container/run.sh --agent opencode                   # select agent
 ./container/run.sh --agent pi                        # select Pi
+./container/run.sh --agent qwen --profile @strict    # normal container only
 ./container/run.sh --profile @strict                  # select profile
 ./container/run.sh --config-dir "$HOME/.config/ai-guardian"
 ./container/run.sh --repo ~/myproject                 # mount a repo
@@ -1085,6 +1088,7 @@ broader setup:
 | `claude` | Claude Code | **Runtime — ToS consent** |
 | `opencode` | OpenCode | Yes |
 | `gemini` | Gemini CLI | Yes |
+| `qwen` | Qwen Code | Yes, pinned `0.29.4`; normal image only |
 | `grok` | Grok Build | Yes |
 | `pi` | Pi coding agent | Yes |
 | `kiro` | Kiro CLI | **Runtime — ToS consent** |
@@ -1272,6 +1276,48 @@ share it. The detailed container-sandbox flow is also documented in the
 > may require additional environment variables or volume mounts — consult the
 > IDE's documentation for the required configuration.
 
+### Qwen Code in the normal image
+
+The normal Docker/Podman image installs `@qwen-code/qwen-code@0.29.4` and checks
+the `qwen` executable and exact version in both build stages. The npm release's
+`gitHead` is `b3a9f5dd83bc543abeb10c5343a2d123655130ae`; its
+[source license](https://github.com/QwenLM/qwen-code/blob/b3a9f5dd83bc543abeb10c5343a2d123655130ae/LICENSE)
+is Apache-2.0. Provider services have separate terms. OpenShell does not install
+or offer Qwen.
+
+Use an image containing this integration's AI Guardian package. Older images
+fail before launching Qwen when their `setup --help` does not advertise it.
+The normal image owns `/sandbox/.qwen` as the sandbox user and sets
+`QWEN_HOME=/sandbox/.qwen`. Host Qwen settings, OAuth state, hook approvals,
+and credential directories are not copied or mounted.
+
+With `OPENAI_API_KEY` exported in the launching environment, both `run.sh` and
+`sandbox create --runtime container --cli qwen` forward it by name, together
+with explicitly exported `OPENAI_BASE_URL`, `OPENAI_MODEL`, and
+`OPENAI_WIRE_API`. Set the endpoint and model for your provider. The entrypoint
+selects OpenAI-compatible auth and, when `OPENAI_MODEL` is set, merges a model
+provider referencing `OPENAI_API_KEY` into sandbox-local `settings.json`.
+Existing hooks, MCP registrations, and other models are preserved; the key
+value is not written into settings or printed. Container processes can still
+read the environment credential. Without a key, authenticate inside the
+container using Qwen's `/auth` flow; host login is not inherited.
+
+```bash
+# Export OPENAI_API_KEY, OPENAI_BASE_URL, and OPENAI_MODEL before creating.
+ai-guardian sandbox create --runtime container --name guardian-qwen \
+    --cli qwen --profile @strict --repo .
+ai-guardian sandbox connect guardian-qwen
+# Inside the sandbox:
+qwen
+```
+
+The selector, image, and setup contracts have unit coverage. This does not
+certify a built image, authenticated model calls, Desktop/Web Shell UI behavior,
+or arbitrary result redaction. Qwen's own SSH/read-only agent-host and
+`shellExecutionSandbox` modes remain excluded because they disable hooks.
+See the [Qwen coverage record](../docs/REAL_AGENT_CLI_COVERAGE.md#qwen) for
+the separate synthetic CLI smoke scope and pending qualification.
+
 ### Anthropic API (direct)
 
 ```bash
@@ -1332,6 +1378,7 @@ For OpenShell, use the gateway-managed service URL instead.
 | `OPENCODE_VERSION` | `1.19.0` | OpenCode V1 version for both support images |
 | `PI_VERSION` | `0.99.0` | Pi coding agent version for the normal image (native MCP registration support) |
 | `GROK_VERSION` | `1.0.63` | Grok Build version for the normal image |
+| `QWEN_VERSION` | `0.29.4` | Qwen Code version for the normal image only |
 | `OPENCLAW_VERSION` | `2026.6.1` | Node-compatible OpenClaw version for the normal image |
 | `INCLUDE_GITGUARDIAN` | `false` | Opt in to bundling the cloud-scanner CLI in either image |
 

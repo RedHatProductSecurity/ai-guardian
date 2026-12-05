@@ -7,7 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Qwen Code integration scope and qualification guide (#2966):** Document the
+  `qwen` host command-hook integration reviewed against Qwen Code 0.29.4,
+  independent advisory MCP, backend installation requirements and pending
+  desktop/local Web Shell manual evidence. Separate prompt/pre-tool CLI smoke
+  scope from live certification; exclude built-in SSH workspace/read-only
+  agent-host/shell-execution sandbox hooks and initial transcript/session readers.
+  Record normal Docker/Podman implementation separately from pending image
+  build/runtime CI and published-artifact verification; OpenShell remains excluded.
+  Do not claim arbitrary post-result redaction
+  or input/prompt replacement from source/protocol evidence.
+- **Separate agent onboarding completion gates:** Require focused
+  adapter/pipeline/UX and native-shaped isolated E2E implementation, full affected
+  smoke-runner test files including reused-CLI regressions, and independent normal
+  published-container qualification. Record implemented, locally validated,
+  actual CI/manual passed, pending and excluded evidence per layer; a registry,
+  workflow definition or unrelated test count cannot certify an integration.
+
 ### Fixed
+- **Isolated container TLS startup:** Invoke provisioning with AI Guardian's
+  installed Python interpreter rather than the base image's unrelated Python,
+  which cannot import the package. Cover this image layout in startup tests.
+- **Linux Console browser launch:** Use the registered GIO desktop handler,
+  including Flatpak browsers whose desktop IDs are not executable names.
+  Report launch failures without aborting the server, and preserve the tray's
+  live Console port marker when a separate CLI Console starts or exits.
+- **TLS-enabled container discovery:** Provision a separate sandbox listener
+  certificate and bearer token instead of inheriting inaccessible host TLS
+  paths. Enroll verified container identities in host-owned trust, use HTTPS
+  for discovery and config operations, reject invalid enrollment without HTTP
+  fallback, and remove redundant forced container bind-host overrides.
+- **Sandbox creation CLI choices:** List supported CLIs alphabetically for each
+  runtime without changing the default, current selection, or OpenShell support
+  restrictions.
 - **Modal entry-point routing and review guard (#2955):** Use the shared NiceGUI
   lifecycle for standalone Ask, preserve captured monitor context through proactive
   and sandbox browser confirmations/logs, remove legacy terminal modal branches,

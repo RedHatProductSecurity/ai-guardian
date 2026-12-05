@@ -109,6 +109,7 @@ Run separately for other deliberately selected historical homes.
 | Surface | Selected cleanup targets |
 |---|---|
 | Claude, Cursor, Copilot, Grok, Codex, Windsurf, Gemini, Augment, Antigravity, Crush | Owned commands in their known hook containers; Copilot's top-level arrays and Antigravity's named namespace included |
+| Qwen Code | Owned grouped command-hook handlers and `mcpServers.ai-guardian` in user `~/.qwen/settings.json` (or direct `$QWEN_HOME/settings.json`) and explicitly selected project `.qwen/settings.json`; unrelated hooks/settings/servers retained |
 | JSON/JSONC MCP | Exact `ai-guardian` entries with an owned local launch command; unrelated names, remote/custom servers, settings and containers retained |
 | Codex/Grok TOML | Owned `[mcp_servers.ai-guardian]`, quoted spelling and child tables; other table contents retained and complete parsed result verified |
 | Codex legacy | Selected home's `codex.json`, plus historical home-level `codex.json`, only when an owned registration exists |
@@ -168,6 +169,8 @@ entrypoint is still registered.
 Existing rows reflect source/setup contracts and isolated recovery tests as of
 **2026-10-24**; Kilo's row also records its source/setup review and recovery
 coverage from **2026-11-18** and full-matrix smoke evidence from **2026-11-20**.
+Qwen's 0.29.4 row records a source/setup contract review on **2026-12-04**, not
+live package-first removal or desktop/Web Shell lifecycle qualification.
 This is **not live host qualification**. `U` means the host's exact UI/exit/continuation
 behavior has **not been experimentally verified** for any of these three cases:
 missing pinned executable, missing interpreter, missing launcher/module. All three
@@ -191,6 +194,7 @@ retry/continuation unverified. `—`: no managed surface for that stage.
 | ChatGPT desktop regular mode (`chatgpt`) | — | — | — | L/U | M/U | Personal-marketplace local plugin; host installation/load unverified; user-invoked advisory MCP only, with no automatic hook enforcement |
 | Windsurf (`windsurf`) | — | H/U | H/U | — | M/U if configured | Nested hook events; no universal fail-open assumption |
 | Gemini CLI (`gemini`) | H/U | H/U | H/U | — | M/U if configured | BeforeAgent/BeforeTool/AfterTool and startup registration |
+| Qwen Code (`qwen`) | H/U | H/U | H/U | N/A | M/U | Native command hooks with event-specific `onFailure: block`; missing executable/interpreter/module outcomes remain unverified. Desktop/Web Shell/backend lifecycle requires independent evidence; built-in SSH workspace/read-only agent-host/shell-execution sandbox have no hook coverage |
 | Antigravity (`antigravity`) | — | H/U (PreInvocation) | H/U | — | M/U | Post-tool observation has limited host data |
 | Cline (`cline`) | — | H/U | H/U | — | M/U if configured | Project event scripts |
 | ZooCode (`zoocode`) | — | H/U | H/U | — | M/U if configured | Shared Cline project-script surface |
