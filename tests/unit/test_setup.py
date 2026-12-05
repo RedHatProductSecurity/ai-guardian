@@ -7028,6 +7028,17 @@ class TestWindowsSetup:
         assert "pythonw.exe -m ai_guardian --ide claude" in content
         assert ", 0, True" in content
 
+    def test_vbs_wrapper_rejects_symlinked_directory_on_windows(self, tmp_path):
+        target = tmp_path / "target"
+        target.mkdir()
+        link = tmp_path / "config"
+        link.symlink_to(target, target_is_directory=True)
+        with mock.patch(
+            "ai_guardian.setup.hooks.platform.system", return_value="Windows"
+        ):
+            with pytest.raises(ValueError, match="symlinked directory"):
+                _create_vbs_wrapper("ai-guardian", link)
+
     def test_vbs_wrapper_not_created_on_macos(self, tmp_path):
         with mock.patch(
             "ai_guardian.setup.hooks.platform.system", return_value="Darwin"

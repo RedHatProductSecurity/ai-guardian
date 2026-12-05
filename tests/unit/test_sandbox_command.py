@@ -141,6 +141,34 @@ def test_container_trust_is_enrolled_only_for_successful_verified_creation(
         enroll.assert_not_called()
 
 
+def test_failed_container_enrollment_removes_new_container(tmp_path):
+    from ai_guardian.daemon.rest_transport import DaemonConnectionError
+    from ai_guardian.sandbox import _create
+
+    (tmp_path / "ai-guardian.json").write_text(
+        json.dumps({"daemon": {"rest_tls": {"enabled": True}}}), encoding="utf-8"
+    )
+    args = _args(sandbox_command="create", config_dir=str(tmp_path), cli="qwen")
+    bundle = tmp_path / "identity"
+    with (
+        patch(
+            "ai_guardian.daemon.container_tls.prepare_container_tls",
+            return_value=bundle,
+        ),
+        patch(
+            "ai_guardian.daemon.container_tls.enroll_container_tls",
+            side_effect=DaemonConnectionError("invalid identity"),
+        ),
+        patch("ai_guardian.sandbox._run", return_value=0) as run,
+        patch(
+            "ai_guardian.sandbox._run_capture",
+            return_value=subprocess.CompletedProcess([], 0, "a" * 64 + "\n", ""),
+        ),
+    ):
+        assert _create(args, interactive=False) == 2
+    assert run.call_args_list[-1].args[0] == ["podman", "rm", "--force", "demo"]
+
+
 @pytest.fixture(autouse=True)
 def sandbox_names_are_available():
     """Keep command-construction tests independent of installed runtimes."""

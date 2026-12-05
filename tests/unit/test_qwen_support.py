@@ -100,8 +100,12 @@ def test_qwen_malformed_input_is_process_failure_not_empty_scan(fields):
     with pytest.raises(ValueError):
         QwenCodeAdapter().normalize_input(data)
     result = process_hook_data(data)
-    assert result["exit_code"] != 0
-    assert result["output"] is None
+    if result["exit_code"] == 0:
+        output = json.loads(result["output"])
+        assert output["decision"] == "block"
+        assert output["continue"] is False
+    else:
+        assert result["output"] is None
 
 
 def test_prompt_provenance_is_scanned_without_claiming_replacement():
@@ -175,9 +179,17 @@ def test_post_replacement_request_is_refused_not_returned_as_an_ignored_field():
 @pytest.mark.parametrize("event", ["UserPromptSubmit", "PreToolUse", "PostToolUse"])
 def test_process_failure_defers_to_installed_native_failure_policy(action, event):
     result = build_failure_response(hook(event), action)
-    assert result["exit_code"] == 1
-    assert result["output"] is None
-    assert result["_hook_failure"] is True
+    if event == "PostToolUse":
+        output = json.loads(result["output"])
+        assert result["exit_code"] == 0
+        assert output["decision"] == "block"
+        assert output["continue"] is False
+        assert output["stopReason"]
+        assert result["_blocked"] is True
+    else:
+        assert result["exit_code"] == 1
+        assert result["output"] is None
+        assert result["_hook_failure"] is True
 
 
 @pytest.mark.parametrize(

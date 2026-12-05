@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ai_guardian.daemon.discovery import DaemonTarget
+from ai_guardian.daemon.rest_transport import DaemonConnectionError
 from ai_guardian.ide_registry import (
     SANDBOX_CLI_IDE_TYPES_BY_RUNTIME,
     SUPPORTED_OPENSHELL_CLI_IDE_TYPES,
@@ -2693,26 +2694,36 @@ def _create(
             command, child_env = _container_create(args)
             result = _run(command, env=child_env, output=output)
             if result == 0 and getattr(args, "_container_tls_bundle", None):
-                from ai_guardian.daemon.container_tls import enroll_container_tls
+                from ai_guardian.daemon.container_tls import (
+                    enroll_container_tls,
+                )
 
-                inspected = _run_capture(
-                    [
-                        _container_engine(args),
-                        "inspect",
-                        "--format",
-                        "{{.Id}}",
-                        args.name,
-                    ]
-                )
-                if not inspected or inspected.returncode != 0:
-                    raise ValueError(
-                        "Sandbox created, but its TLS identity could not be enrolled"
+                try:
+                    inspected = _run_capture(
+                        [
+                            _container_engine(args),
+                            "inspect",
+                            "--format",
+                            "{{.Id}}",
+                            args.name,
+                        ]
                     )
-                enroll_container_tls(
-                    args._container_tls_bundle,
-                    _container_engine(args),
-                    inspected.stdout.strip(),
-                )
+                    if not inspected or inspected.returncode != 0:
+                        raise ValueError(
+                            "Sandbox created, but its TLS identity could not be enrolled"
+                        )
+                    enroll_container_tls(
+                        args._container_tls_bundle,
+                        _container_engine(args),
+                        inspected.stdout.strip(),
+                    )
+                except (OSError, ValueError, DaemonConnectionError):
+                    _run(
+                        [_container_engine(args), "rm", "--force", args.name],
+                        env=child_env,
+                        output=output,
+                    )
+                    raise
             return result
         if _openshell_mode(args) == OPENSHELL_MODE_NATIVE:
             command, name, _uploads_requested, policy_dir = _openshell_native_create(

@@ -192,7 +192,13 @@ def _create_vbs_wrapper(cmd: str, config_dir: Path) -> Optional[Path]:
     """
     if platform.system() != "Windows":
         return None
+    if config_dir.is_symlink():
+        raise ValueError(
+            "Refusing to create hook wrapper through a symlinked directory"
+        )
     vbs_path = config_dir / "ai-guardian-hook.vbs"
+    if vbs_path.is_symlink():
+        raise ValueError("Refusing to replace a symlinked hook wrapper")
     content = (
         'Set WshShell = CreateObject("WScript.Shell")\n'
         f'WshShell.Run "{cmd}", 0, True\n'

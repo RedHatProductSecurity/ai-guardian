@@ -74,7 +74,9 @@ class QwenCodeAdapter(HookAdapter):
 
         tool_input = dict(arguments) if isinstance(arguments, dict) else {}
         tool_name = self.TOOL_MAP.get(native_name or "", native_name)
-        working_dir = self._string(hook_data.get("cwd"))
+        working_dir = self._string(tool_input.get("directory")) or self._string(
+            hook_data.get("cwd")
+        )
         if "cwd" in hook_data and (
             not working_dir or not PurePath(working_dir).is_absolute()
         ):

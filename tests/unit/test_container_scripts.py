@@ -1185,7 +1185,6 @@ def test_qwen_entrypoint_persists_responses_wire_api(qwen_entrypoint_env):
     settings_path = Path(env["QWEN_HOME"]) / "settings.json"
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
     assert settings["security"]["auth"]["selectedType"] == "openai-responses"
-    assert settings["providerProtocol"]["openai"] == "openai-responses"
     provider = settings["modelProviders"]["openai"][0]
     assert provider["wireApi"] == "responses"
     assert provider["baseUrl"] == env["OPENAI_BASE_URL"]
@@ -1366,6 +1365,7 @@ def test_qwen_explicit_endpoint_binds_duplicate_model_selection_and_wire(
     original = {
         "security": {"auth": {"selectedType": "openai", "other": "kept"}},
         "model": {"name": "shared", "baseUrl": "https://stale.invalid/v1"},
+        "providerProtocol": {"openai": "openai"},
         "modelProviders": {"openai": list(unrelated)},
     }
     target = {
@@ -1407,6 +1407,7 @@ def test_qwen_explicit_endpoint_binds_duplicate_model_selection_and_wire(
             "openai-responses" if expected_wire == "responses" else "openai"
         ),
     }
+    assert settings["providerProtocol"] == original["providerProtocol"]
     assert env["OPENAI_API_KEY"] not in (
         settings_path.read_text(encoding="utf-8")
         + result.stdout

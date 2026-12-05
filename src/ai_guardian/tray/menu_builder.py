@@ -166,8 +166,8 @@ class TrayMenuBuilder:
         opened = tray_menu.open_web_console(daemon_name, page)
         if opened is False:
             tray_notifications.show_notification(
-                "Unable to Open Console",
-                "The Console is running, but the desktop browser could not be opened. Check the default browser handler.",
+                "Console Running",
+                "The Console server is running, but the desktop browser could not be opened. Use the Console URL from the tray status.",
             )
         return opened
 

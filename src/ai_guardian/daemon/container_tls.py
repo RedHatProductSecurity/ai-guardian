@@ -31,7 +31,9 @@ _IDENTITY_ERROR = (
 )
 
 
-def _directory(path: Path, *, create: bool = False) -> bool:
+def _directory(
+    path: Path, *, create: bool = False, allow_root_final: bool = False
+) -> bool:
     """Reject symlinks and writable ancestors, including for missing records."""
     if not path.is_absolute() or ".." in path.parts:
         raise ValueError("Invalid identity path")
@@ -48,7 +50,11 @@ def _directory(path: Path, *, create: bool = False) -> bool:
         if os.name != "nt" and (
             info.st_uid not in {0, os.geteuid()}
             or (info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX)
-            or (directory == path and info.st_uid != os.geteuid())
+            or (
+                directory == path
+                and info.st_uid != os.geteuid()
+                and not (allow_root_final and info.st_uid == 0)
+            )
         ):
             raise ValueError("Unsafe identity directory")
     return True
@@ -61,6 +67,17 @@ def _private_material(path: Path) -> Path:
         os.name != "nt" and info.st_uid != os.geteuid()
     ):
         raise ValueError("Invalid identity material")
+    return _material_file(str(path), private=True)
+
+
+def _mounted_material(path: Path) -> Path:
+    """Validate read-only server material across rootless UID mappings."""
+    _directory(path.parent, allow_root_final=True)
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or (
+        os.name != "nt" and info.st_uid not in {0, os.geteuid()}
+    ):
+        raise ValueError("Invalid mounted identity material")
     return _material_file(str(path), private=True)
 
 
@@ -232,7 +249,7 @@ def apply_container_tls(config_path: Path, server_dir: Path) -> None:
     """
     try:
         overlay = json.loads(
-            _private_material(server_dir / "listener.json").read_text(encoding="utf-8")
+            _mounted_material(server_dir / "listener.json").read_text(encoding="utf-8")
         )
         if not isinstance(overlay, dict) or set(overlay) != {"rest_tls", "auth_token"}:
             raise ValueError("Invalid listener overlay")
@@ -247,8 +264,8 @@ def apply_container_tls(config_path: Path, server_dir: Path) -> None:
             or not re.fullmatch(r"[A-Za-z0-9_-]{43}", overlay["auth_token"])
         ):
             raise ValueError("Invalid listener identity")
-        certificate_path = _private_material(server_dir / "server.pem")
-        key_path = _private_material(server_dir / "server.key")
+        certificate_path = _mounted_material(server_dir / "server.pem")
+        key_path = _mounted_material(server_dir / "server.key")
         certificate = x509.load_pem_x509_certificate(certificate_path.read_bytes())
         expected_client = {
             "ca_file": f"{CONTAINER_TLS_DIR}/server.pem",

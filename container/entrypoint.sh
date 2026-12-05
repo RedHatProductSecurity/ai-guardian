@@ -772,10 +772,6 @@ try:
         elif effective_wire == "chat-completions":
             matched_provider["wireApi"] = "chat-completions"
 
-        # Update providerProtocol only when wire_api is explicitly provided
-        if wire_api:
-            providerProtocol = settings.setdefault("providerProtocol", {})
-            providerProtocol["openai"] = "openai-responses" if wire_api == "responses" else "openai"
 
     os.makedirs(os.path.dirname(settings_path), exist_ok=True)
     descriptor, temporary_path = tempfile.mkstemp(

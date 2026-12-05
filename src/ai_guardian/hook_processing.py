@@ -2511,6 +2511,42 @@ def _process_hook_data(hook_data, daemon_state=None):
                     policy_hook_data = dict(hook_data)
                     policy_hook_data["tool_name"] = tool_name
                     policy_hook_data["tool_input"] = tool_input
+                    if agent_type == "qwen" and normalized.working_dir:
+                        denied, denied_directory, warning, matched_pattern = (
+                            check_directory_denied(
+                                normalized.working_dir,
+                                config=policy_checker.config,
+                                hook_context={
+                                    "session_id": hook_session_id,
+                                    "project_path": get_project_dir(),
+                                    "hook_event": hook_event,
+                                    "tool_name": tool_name,
+                                    "agent": agent_type,
+                                },
+                            )
+                        )
+                        if warning:
+                            warning_messages.append(warning)
+                            warn_violation_types.append(
+                                ViolationType.DIRECTORY_BLOCKING
+                            )
+                        if denied:
+                            return _format_response(
+                                adapter,
+                                has_secrets=True,
+                                error_message=(
+                                    f"Directory access denied for {normalized.working_dir}"
+                                    + (
+                                        f" (matched {matched_pattern})"
+                                        if matched_pattern
+                                        else ""
+                                    )
+                                ),
+                                hook_event=hook_event,
+                                violation_type=ViolationType.DIRECTORY_BLOCKING,
+                            )
+                    if agent_type == "qwen" and normalized.working_dir:
+                        policy_hook_data["cwd"] = normalized.working_dir
                     immutable_only = bool(
                         (
                             immutable_shell_check_required

@@ -441,6 +441,18 @@ def build_failure_response(
         # Qwen likewise installs onFailure:block. Return an undecided failure
         # so the host enforces its event-specific failure contract. Passive
         # events do not gain result containment from this setting.
+        if protocol == "qwen" and kind == "post":
+            result.pop("_hook_failure", None)
+            result["output"] = _json(
+                {
+                    "decision": "block",
+                    "reason": HOOK_FAILURE_REASON,
+                    "continue": False,
+                    "stopReason": HOOK_FAILURE_REASON,
+                }
+            )
+            result["_blocked"] = True
+            return result
         result["exit_code"] = 1
         return result
     if protocol == "cursor":

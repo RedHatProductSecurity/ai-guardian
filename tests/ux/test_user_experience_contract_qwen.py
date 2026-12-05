@@ -179,6 +179,22 @@ def test_native_relative_read_obeys_directory_guard(qwen_environment):
     )
 
 
+def test_native_shell_directory_argument_obeys_directory_guard(qwen_environment):
+    result = process_hook_data(
+        hook(
+            tool_input={
+                "command": "pwd",
+                "directory": str(Path.cwd() / "blocked"),
+            }
+        )
+    )
+    assert result["_violation_type"] == "directory_blocking"
+    assert (
+        json.loads(result["output"])["hookSpecificOutput"]["permissionDecision"]
+        == "deny"
+    )
+
+
 def test_native_post_result_refusal_does_not_claim_sanitized_replacement(
     qwen_environment,
 ):

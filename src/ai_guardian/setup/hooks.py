@@ -1241,7 +1241,6 @@ class IDESetup:
             if self.check_hooks_configured(config_path, ide_type) and ide_type not in (
                 "opencode",
                 "goose",
-                "qwen",
             ):
                 return True, f"{ide_name}: configured"
             verification = self.verify_hooks_for_ide(
@@ -3145,6 +3144,8 @@ class IDESetup:
 
             config, config_error = _load_cli_config(config_path)
             if config_error or config is None:
+                return False
+            if config.get("disableAllHooks") is True:
                 return False
 
             manifest = self.expected_hook_manifest(ide_type)

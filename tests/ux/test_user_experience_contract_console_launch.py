@@ -79,6 +79,6 @@ def test_tray_console_launch_failure_has_a_visible_notification(opened):
         notify.assert_not_called()
     else:
         notify.assert_called_once_with(
-            "Unable to Open Console",
-            "The Console is running, but the desktop browser could not be opened. Check the default browser handler.",
+            "Console Running",
+            "The Console server is running, but the desktop browser could not be opened. Use the Console URL from the tray status.",
         )

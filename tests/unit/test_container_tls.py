@@ -413,6 +413,32 @@ def test_apply_overlay_preserves_other_settings_and_host_source(tmp_path):
         assert stat.S_IMODE(active.stat().st_mode) == 0o600
 
 
+def test_apply_overlay_accepts_root_owned_read_only_mount_for_rootless_docker(
+    tmp_path, monkeypatch
+):
+    from os import stat_result
+
+    bundle = container_tls.prepare_container_tls()
+    server = bundle / "server"
+    monkeypatch.setattr(container_tls.os, "geteuid", lambda: 4242)
+    original_lstat = Path.lstat
+
+    def root_owned_lstat(path):
+        info = original_lstat(path)
+        if path == server / "listener.json":
+            fields = list(info)
+            fields[4] = 0
+            return stat_result(fields)
+        return info
+
+    monkeypatch.setattr(Path, "lstat", root_owned_lstat)
+    monkeypatch.setattr(container_tls, "_directory", lambda *args, **kwargs: True)
+    monkeypatch.setattr(
+        container_tls, "_material_file", lambda value, **kwargs: Path(value)
+    )
+    assert container_tls._mounted_material(server / "listener.json").is_file()
+
+
 @pytest.mark.parametrize("contents", ["{", "[]", '{"daemon": null}'])
 def test_apply_rejects_invalid_active_config_without_replacement(tmp_path, contents):
     bundle = container_tls.prepare_container_tls()
