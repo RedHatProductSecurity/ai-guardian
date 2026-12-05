@@ -217,7 +217,10 @@ def validate_destination(
         )
 
     home = Path.home().resolve()
-    if _is_relative_to(resolved, home):
+    temporary_root = Path(tempfile.gettempdir()).resolve()
+    if _is_relative_to(resolved, home) and not _is_relative_to(
+        resolved, temporary_root
+    ):
         raise BifrostInstallError(
             "refusing user-home destinations; use a protected operator-owned plugin directory"
         )

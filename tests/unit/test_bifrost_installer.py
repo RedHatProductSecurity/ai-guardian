@@ -122,6 +122,31 @@ def test_destination_must_be_absolute_and_outside_project(tmp_path, destination)
         )
 
 
+def test_os_temp_root_is_allowed_even_when_nested_under_user_home(
+    monkeypatch, tmp_path
+):
+    simulated_home = tmp_path / "home"
+    simulated_temp = simulated_home / "AppData" / "Local" / "Temp"
+    monkeypatch.setattr(
+        "ai_guardian.bifrost_installer.Path.home", lambda: simulated_home
+    )
+    monkeypatch.setattr(
+        "ai_guardian.bifrost_installer.tempfile.gettempdir",
+        lambda: str(simulated_temp),
+    )
+
+    assert (
+        validate_destination(
+            simulated_temp / "private-plugin-dir", project_dir=tmp_path / "project"
+        )
+        == simulated_temp / "private-plugin-dir"
+    )
+    with pytest.raises(BifrostInstallError, match="user-home destinations"):
+        validate_destination(
+            simulated_home / "plugins", project_dir=tmp_path / "project"
+        )
+
+
 def test_dry_run_verifies_assets_without_writing(tmp_path):
     installer, destination, _metadata = _installer(tmp_path)
 
