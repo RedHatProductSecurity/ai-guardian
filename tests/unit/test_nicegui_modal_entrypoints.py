@@ -31,6 +31,7 @@ def browser(monkeypatch):
     monkeypatch.setattr("ai_guardian.ui.modal._find_free_port", lambda: 43123)
     opener = Mock()
     monkeypatch.setattr("ai_guardian.desktop_utils.open_url", opener)
+    monkeypatch.setattr("ai_guardian.desktop_utils.open_url_after_startup", opener)
     return ui, app, opener, pages
 
 

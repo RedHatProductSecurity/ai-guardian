@@ -84,6 +84,117 @@ official
 and [plugin packaging](https://developers.openai.com/plugins/build/plugins.md)
 documentation for the upstream format.
 
+### Qwen Code: terminal, desktop, and backend scope
+
+The canonical integration key and executable are `qwen`; the display name is
+**Qwen Code**. The upstream review is pinned to **0.29.4**, commit
+[`b3a9f5dd83bc543abeb10c5343a2d123655130ae`](https://github.com/QwenLM/qwen-code/tree/b3a9f5dd83bc543abeb10c5343a2d123655130ae).
+Installed-version detection, source/protocol tests and configured CI lanes do
+not certify live behavior. See the [native CLI evidence ledger](REAL_AGENT_CLI_COVERAGE.md#qwen)
+and [pending manual evidence matrix](IDE_INTEGRATION_CHECKLIST.md#qwen-code-evidence-record-2966).
+
+Terminal CLI hooks are the initial integration surface. Desktop and local Web
+Shell use the shared Qwen backend architecture; this is not evidence that either
+actual UI has loaded the hook configuration or displays every block/warning.
+**Desktop and local Web Shell UI qualification is pending.** Record each UI's
+version, backend version, platform and effective configuration independently.
+
+For a remote Qwen backend, AI Guardian must be installed and configured in the
+backend execution environment, where Qwen starts its hook and local MCP
+processes. A local desktop installation or a tray connection alone does not
+install backend hooks, supply a remote interpreter, or make a local executable
+available remotely. Remote backend deployment qualification remains separate
+from terminal CLI protocol evidence.
+
+Qwen's built-in **SSH workspace**, **read-only agent-host** and
+**shell-execution sandbox** modes disable hooks and are excluded from this
+integration. SDK consumers and custom
+hosted/managed runtimes are unqualified. Normal Docker/Podman Qwen 0.29.4
+image/install, entrypoint, environment, selector and sandbox support is implemented;
+normal-image build/runtime CI and published-artifact verification remain pending,
+so this is **not product-runtime certification**. The smoke-only CI image is a
+distinct test target. OpenShell remains excluded from its selector/image. See the
+[runtime boundary](CLI_RUNTIME_CHECKLIST.md#current-qwen-code-boundary).
+
+The normal image pins `QWEN_VERSION=0.29.4`, verifies the executable/version and
+uses sandbox-owned `/sandbox/.qwen` through `QWEN_HOME`. Its startup path preserves
+hooks/MCP and unrelated settings while selecting the OpenAI provider when an API
+key is explicitly supplied; credentials are passed by environment-variable name,
+not embedded in argv or settings. Host Qwen state is not inherited automatically.
+These are implementation contracts, not evidence of a successful authenticated
+request or container lifecycle. Track each layer in the
+[Qwen completion evidence table](IDE_INTEGRATION_CHECKLIST.md#qwen-code-evidence-record-2966).
+
+Qwen transcript scanning and IDE conversation/session browsing are **unsupported
+initially**. A Qwen hook's transcript metadata does not establish Claude JSONL
+compatibility. Hook lifecycle identifiers are not a conversation-reader contract.
+Local-backend MCP checks are advisory and independent of hook enforcement;
+registration or a successful MCP call never proves that Qwen loaded its hooks.
+
+#### Setup and backend operations
+
+Run setup in an **operator terminal in the backend environment**, not merely on
+the desktop that connects to it. Qwen Code must already be installed there; check
+`qwen --version` against the reviewed 0.29.4 baseline. For a new AI Guardian
+installation, initialize the backend with:
+
+```bash
+uv tool install ai-guardian
+ai-guardian setup --ide qwen --create-config --install-scanner
+ai-guardian daemon start -b
+ai-guardian doctor
+```
+
+For an existing configured installation, use `ai-guardian setup --ide qwen`
+without reinitializing its AI Guardian configuration. Default setup manages
+user hooks and an independent `mcpServers.ai-guardian` entry in
+`~/.qwen/settings.json`, or `$QWEN_HOME/settings.json` when that direct directory
+override is selected. The backend process must inherit the intended home,
+configuration and executable environment. A desktop launcher may not inherit
+the same `PATH` or variables as an interactive terminal.
+
+Explicit project setup is separate:
+
+```bash
+ai-guardian setup --ide qwen --project /path/to/workspace
+```
+
+This targets that project's `.qwen/settings.json`; `QWEN_HOME` does not redirect
+project scope. Default setup does not silently convert discovery of project
+settings into permission to edit them. Qwen applies its own approval/trust rules
+to project hooks. Check reported disabled state and treat project approval/trust
+as a runtime prerequisite; configuration inspection cannot prove approval or
+infer every running backend's launch flags. Setup must not silently change
+upstream hook controls or approve repository code. System
+and system-default settings can also affect the effective Qwen configuration;
+local setup does not provision enterprise policy.
+
+Use `ai-guardian doctor` and the tray's **Check hooks/MCP installation...** action
+to inspect configuration health. In the actual interactive Qwen backend,
+`/hooks` shows the loaded hook inventory and reloads hook definitions; a
+headless `/hooks list` only reports that process's existing registry. Neither a
+healthy file nor `qwen --version` proves a callback ran. Qualify a clean operation,
+a denied operation and sanitized warning/error delivery through each actual UI.
+MCP connection health must be checked independently in that same backend.
+
+Fully restart Qwen and its desktop/Web Shell backend after setup or upgrades,
+especially when launch environment, hook controls, trust or MCP registration
+changes. Restart the AI Guardian daemon after upgrading its package, using the
+ordinary operator controls, then rerun Doctor and inspect the freshly loaded
+Qwen hooks. Upgrade AI Guardian with its original package manager in **each**
+backend installation; upgrading a local tray does not upgrade a remote backend.
+Re-run targeted setup after upgrades to reconcile managed entries without
+replacing unrelated user hooks, settings or MCP servers. Recheck any Qwen version
+change against the pinned protocol and native evidence rather than assuming
+pre-1.0 compatibility. Backend health checks do not certify desktop/Web Shell UI
+behavior, and restart alone is not a live qualification result.
+
+`ai-guardian setup --ide qwen --no-mcp` removes the owned advisory MCP entry;
+it is not a hook-uninstall command and does not remove hook enforcement. For
+intentional uninstall or package-first orphan recovery, follow the
+[operator-only recovery guide](UNINSTALL.md), including explicit scopes and
+preview. Setup does not rewrite `QWEN.md` or install a transcript reader.
+
 ## Supported Agents
 
 | Agent | Setup Command | Hooks | MCP | Status |
@@ -96,6 +207,7 @@ documentation for the upstream format.
 | ChatGPT desktop (regular mode) | `--ide chatgpt` | N/A | Desktop-only local plugin in the personal marketplace | **MCP-only advisory; ChatGPT installation/load is unverified** |
 | Windsurf | `--ide windsurf` | Full | N/A | **Complete** |
 | Gemini CLI | `--ide gemini` | Full | N/A | **Complete** |
+| Qwen Code | `--ide qwen` | Native command hooks | Local-backend `settings.json` (`mcpServers`) | **0.29.4 source/protocol contract; native CLI evidence separate; normal-container implementation pending build/runtime CI; desktop/Web Shell UI qualification pending; OpenShell excluded** |
 | Cline / ZooCode | `--ide cline` | Full | N/A | **Complete** |
 | Kiro (AWS) | `--ide kiro` | Full | N/A | **Complete** |
 | Augment Code | `--ide augment` | Full | N/A | **Complete** |
@@ -132,6 +244,7 @@ supports a relocated user home. With no variables set, defaults below apply.
 | Grok Build | `GROK_HOME` | Hooks: `<dir>/hooks/ai-guardian.json`; MCP: `<dir>/config.toml` | Project hooks/MCP remain under the selected project `.grok/` directory; no local transcript adapter |
 | Goose | Absolute `GOOSE_PATH_ROOT` (process root) | Hooks/MCP: `<root>/.agents/plugins/ai-guardian-goose/`; configuration: `<root>/config`; plugin settings: `<root>/.config/goose/settings.json` | Explicit project plugin shadows user copy when enabled; [defaults/limits](GOOSE.md#paths) |
 | Gemini CLI | `GEMINI_CLI_HOME` | The effective `.gemini` home is `<dir>/.gemini`; hooks/settings: `<dir>/.gemini/settings.json`; sessions: `<dir>/.gemini/tmp` | Project `.gemini/` paths are not redirected |
+| Qwen Code | `QWEN_HOME` selects the configuration directory directly | Hooks/settings/MCP: `<dir>/settings.json`, default `~/.qwen/settings.json`; `QWEN_RUNTIME_DIR` does not relocate settings | Project `.qwen/settings.json` remains project-local; transcript/session readers are unsupported |
 | Cline / ZooCode | `CLINE_DATA_DIR` for user MCP; `CLINE_STORAGE_DIR` remains a transcript/storage alias | MCP: `<dir>/mcp_settings.json` | Hook setup remains project-local at `.clinerules/hooks` |
 | Kiro | `KIRO_HOME` | MCP: `<dir>/settings/mcp.json`; CLI sessions: `<dir>/sessions/cli` | Hook setup remains project-local at `.kiro/hooks`; the historical no-env MCP default is retained |
 | Junie | `JUNIE_HOME` | MCP: `<dir>/mcp.json` | Guidelines remain project-local at `.junie/guidelines`; `JUNIE_CONFIG_LOCATION` is an additive upstream search path, not a replacement selected by AI Guardian |
@@ -202,8 +315,8 @@ relocation variable deliberately keep their existing defaults.
 ## Coverage-to-test matrix
 
 For actual CLI invocation coverage, see the separate [real-agent CLI coverage
-ledger](REAL_AGENT_CLI_COVERAGE.md). It includes all fourteen canonical host CLIs
-(including OMP, Goose, and Kilo), partial pre-tool lanes, explicit blockers and CI drift tests.
+ledger](REAL_AGENT_CLI_COVERAGE.md). It includes the canonical host CLIs
+(including Qwen Code, OMP, Goose, and Kilo), scoped lanes, explicit blockers and CI drift tests.
 This matrix's adapter/generated-bridge evidence does not establish native CLI
 execution, output containment or product-runtime qualification.
 
@@ -226,6 +339,7 @@ bridge contracts because their host SDKs are not repository dependencies.
 | `chatgpt` | Distinct no-hook adapter identity, desktop-only plugin package, personal marketplace merge/removal and source health | No local transcript/session adapter | Isolated plugin/MCP setup and verification; user installation/load remains unverified; advisory-only boundary |
 | `windsurf` | Dedicated adapter and nine managed command-hook events | Windsurf JSONL; browser session adapter | Isolated all-managed-event matrix; command-hook process I/O |
 | `gemini` | Dedicated adapter, SessionStart/BeforeAgent/BeforeTool/AfterTool mapping | Explicit-path JSONL; browser session adapter | Isolated all-managed-event matrix; command-hook health |
+| `qwen` | Dedicated Qwen adapter and native grouped command-hook setup; focused adapter/pipeline/UX tests and distinct response contract | Unsupported initially; no transcript reader or IDE conversation/session browser | Native-shaped all-managed-event/project/invalid E2E implementation, scoped prompt/pre-tool runner and MCP evidence tracked separately; actual native/E2E CI pending; normal-container implementation pending build/runtime CI; OpenShell excluded; UI/backend manual acceptance pending |
 | `cline` | Cline adapter and script-hook setup/reconciliation | Cline JSON-array transcript; shared Cline session adapter | Isolated script-event matrix; project-local hook scope |
 | `zoocode` | ZooCode key mapped to the shared Cline adapter and script contract | Shared Cline JSON-array/session evidence | Isolated script-event matrix; explicit alias and shared-layout coverage |
 | `kiro` | Dedicated Kiro adapter and script-hook setup/reconciliation | Kiro JSONL; browser session adapter | Isolated script-event matrix; project-local hook scope |
@@ -264,6 +378,7 @@ blocking, observation, context injection, and output transformation.
 | ChatGPT desktop (regular mode) | N/A | N/A | N/A | N/A | N/A | N/A | N/A |
 | Windsurf | N/A | Yes | Yes | Yes | Yes | N/A | N/A |
 | Gemini CLI | Yes | Yes (BeforeAgent) | Yes | Yes | N/A | N/A | N/A |
+| Qwen Code | Yes | Yes (`UserPromptSubmit`) | Yes | Yes (scan/feedback; containment unqualified) | N/A | Not managed | Yes |
 | Cline / ZooCode | N/A | Yes | Yes | Yes | N/A | N/A | N/A |
 | Kiro | N/A | Yes | Yes | Yes | N/A | N/A | N/A |
 | Augment Code | N/A | N/A | Yes | Yes | N/A | N/A | N/A |
@@ -294,7 +409,7 @@ of truth for host/version limitations and failure behavior.
 
 | Profile | Integrations |
 |---|---|
-| **Prompt control and pre-tool gate** | Claude Code; Cursor desktop/local CLI; Codex CLI and desktop Codex mode; Windsurf; Gemini CLI; Kiro IDE; AiderDesk; OpenCode V1/V2; Pi; OMP. OpenCode replaces the submitted draft with a fixed refusal rather than returning a native prompt denial; OMP gates the prompt without verified rewriting. |
+| **Prompt control and pre-tool gate** | Claude Code; Cursor desktop/local CLI; Codex CLI and desktop Codex mode; Windsurf; Gemini CLI; Qwen Code terminal command hooks (reviewed 0.29.4 contract; native qualification separate); Kiro IDE; AiderDesk; OpenCode V1/V2; Pi; OMP. OpenCode replaces the submitted draft with a fixed refusal rather than returning a native prompt denial; OMP gates the prompt without verified rewriting. |
 | **Pre-tool gate; prompt gate absent, advisory, conditional, or unverified** | Copilot command hooks; Grok Build; Antigravity CLI; Cline; Cursor Cloud Agent; Kiro CLI; OpenClaw; ZooCode; Augment; Crush; Kilo Code CLI (historical full-matrix pre-tool cases passed; current-candidate requalification is pending; prompt replacement does not cancel the model turn). Copilot's command prompt-hook output is ignored; Antigravity injects advice but does not terminate the model request. |
 | **MCP-only advisory checks** | Junie; ChatGPT desktop regular mode through its optional local plugin. MCP availability does not itself enforce a check; the agent must call and follow it. |
 
@@ -348,6 +463,7 @@ a guarantee that every installed version behaves identically.
 | `chatgpt` | Regular ChatGPT mode in the desktop app; separate from Codex mode | **Not installed**; no prompt hook | **Not installed**; no tool gate | **Not installed**; no result hook | Setup creates a root `plugin.json` and `mcp.json` local plugin source under `~/.agents/plugins/ai-guardian-chatgpt/` and merges one entry into `~/.agents/plugins/marketplace.json`, backing up changed existing files and preserving unrelated marketplace/plugin server entries. The MCP server is stdio and advisory; the user must install the plugin in ChatGPT's Plugins Directory and invoke its tools. Setup/Doctor cannot verify host installation or activation. `--no-mcp` removes the source and marketplace entry, not any host-cached copy. [Desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only.md); [plugin packaging](https://developers.openai.com/plugins/build/plugins.md). |
 | `windsurf` | Cascade hooks in the configured user/project scope | **Gate** through `pre_user_prompt` (exit 2). | **Gate** through installed pre-command, pre-read, pre-write, and pre-MCP events (exit 2). | **Observe only**; post-hooks cannot block or replace completed tool results. | Command receives event JSON on stdin; exit 2 blocks pre-hooks, other errors continue. AI Guardian does not set a timeout or `show_output`. Hook files must be present in the actual Cascade scope. [Cascade hooks](https://docs.windsurf.com/windsurf/cascade/hooks). |
 | `gemini` | Gemini CLI | **Gate** through `BeforeAgent`; no prompt rewrite. | **Gate** through `BeforeTool`. | **Withhold by refusal** on a sensitive result; Gemini replaces the model-visible result with a fixed refusal, not AI Guardian's sanitized copy. | Command hooks use JSON stdin/stdout. Host default timeout is 60s; exit 2 blocks, while other nonzero exits warn and continue. Requires the generated Gemini settings hook config to be loaded. [Hooks reference](https://geminicli.com/docs/hooks/reference/). |
+| `qwen` | Qwen Code 0.29.4 terminal CLI; desktop/local Web Shell share backend architecture but actual UI qualification is pending | **Gate** through `UserPromptSubmit`; no prompt replacement claim. Covers the host-delivered prompt, not every attachment or final model input. | **Gate** through `PreToolUse.permissionDecision`; clean responses preserve native permissions. No input replacement claim. | **Scan/feedback; no arbitrary sanitized-result replacement claim.** A suppression request is not a live containment certification. | Native JSON stdin/stdout command hooks; configured 60s timeout and `onFailure: block`. Upstream normally continues after hook failures; the installed failure policy is event-specific, not a universal output-withholding guarantee. `PostToolUse` failure blocking alone does not remove a successful result. Requires enabled hooks in the actual backend scope and upstream approval/trust for project hooks. Built-in SSH workspace and read-only agent-host disable hooks. MCP is independent/advisory. [Pinned hook contract](https://github.com/QwenLM/qwen-code/blob/b3a9f5dd83bc543abeb10c5343a2d123655130ae/docs/users/features/hooks.md); [scope and operations](#qwen-code-terminal-desktop-and-backend-scope). |
 | `antigravity` | Antigravity CLI (`agy`) | **Advice only** through `PreInvocation`, the closest equivalent; AI Guardian does not set the host's `terminationBehavior: terminate`. | **Gate** on explicit deny; a clean check returns `ask` to preserve the host permission flow. | **Observe only** for tool output: Antigravity's `PostToolUse` payload has no result content. | CamelCase JSON on stdin/stdout. AI Guardian configures 300s for `PreToolUse` and 60s for `PostToolUse`/`PreInvocation`. Requires `~/.gemini/config/hooks.json` (or the configured hook file) and `agy`. Host handling of hook process failure is not relied on; verify the target version. [Hooks reference](https://antigravity.google/docs/hooks/). |
 | `cline` | Cline file/script hooks | **Observe only**: the prompt event is delivered, but the documented file-hook response has no prompt-denial or rewrite field; AI Guardian's `cancel` response is not a prompt gate. | **Gate** using the documented `cancel: true` response. | **No verified result replacement**: AI Guardian emits `modifiedResult`, which is not in the documented file-hook output contract; treat the stage as observation-only. | File hooks receive JSON on stdin and return JSON on stdout. The cited file-hook contract does not specify a script timeout or failure default; AI Guardian pins neither. Enable hooks in the intended Cline scope; Cline documents that hooks are disabled in `--yolo` mode. CLI and IDE use different hook paths. Do not infer file-hook behavior from the separate SDK plugin-hook contract. [File hook reference and examples](https://github.com/cline/cline/blob/main/sdk/examples/hooks/README.md). |
 | `zoocode` | ZooCode using the shared Cline adapter and `.clinerules/hooks` scripts | **Unverified**: AI Guardian emits the Cline `cancel` response, but this host/version mapping is not independently qualified. | **Intended gate** using the shared Cline `cancel: true` response; verify the exact ZooCode runtime. | **Unverified**: no safe `modifiedResult` replacement is established. | The setup writes Cline-format event scripts; ZooCode's acceptance, timing, and failure semantics are not independently qualified by this integration. Do not rely on prompt denial or result replacement without host-specific verification. [ZooCode hooks](https://zcode.z.ai/en/docs/hooks). |
@@ -422,6 +538,7 @@ integration guides.
 | OpenAI Codex (CLI + Desktop) | Command hooks | UserPromptSubmit, PreToolUse, PostToolUse, PostCompact, SessionEnd | Supported (five managed events) |
 | Windsurf | Command hooks | UserPromptSubmit, BeforeReadFile, PreToolUse, PostToolUse | Supported |
 | Gemini CLI | Command hooks | SessionStart, BeforeAgent, BeforeTool, AfterTool | Supported |
+| Qwen Code | Native command hooks | SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd | Shared pipeline instrumentation; not proof of native hook activation or UI qualification |
 | Cline / ZooCode | Script hooks | UserPromptSubmit, PreToolUse, PostToolUse | Supported |
 | Kiro | Script hooks | UserPromptSubmit, PreToolUse, PostToolUse | Supported |
 | Augment Code | Command hooks | PreToolUse, PostToolUse | Supported |
@@ -482,27 +599,37 @@ withholding, or prompt denial is claimed. `secret_in_transcript`/`pii_in_transcr
 are unsupported. Images retain the same caution/coverage limits as other agents;
 remote image URLs receive pre-tool URL checks. See [Goose support](GOOSE.md).
 
-| Violation Type | Requires | Claude Code | Cursor | Copilot CLI | Antigravity | Junie (MCP) |
-|---|---|---|---|---|---|---|
-| secret_detected | Pre+Post | Enforce | Partial | Partial | Partial | Advisory |
-| suspected_password (opt-in experimental) | Prompt/Pre/Post where exposed | Unqualified* | Unqualified* | Unqualified* | No post output; unqualified* | Advisory only |
-| command_credential_detected (supported CLI subset) | Pre (Bash/Shell) or MCP `check_command` | Enforce | Enforce | Enforce | Enforce | Advisory |
-| secret_redaction | Post | Partial | Partial | No (PostToolUse not installed) | No (no tool output) | No |
-| pii_detected | Pre+Post+Prompt | Enforce | Enforce | Partial | Partial | Advisory |
-| directory_blocking | Pre | Enforce | Enforce | Enforce | Enforce | Advisory |
-| tool_permission | Pre | Enforce | Enforce | Enforce | Enforce | No |
-| prompt_injection | Pre+Prompt | Enforce | Enforce | Partial | Partial | Advisory |
-| jailbreak_detected | Pre+Prompt | Enforce | Enforce | Partial | Partial | Advisory |
-| ssrf_blocked | Pre | Enforce | Enforce | Enforce | Enforce | Advisory |
-| config_file_exfil | Pre | Enforce | Enforce | Enforce | Enforce | No |
-| secret_in_transcript | Prompt | Enforce | Enforce | Observe only | No | No |
-| pii_in_transcript | Prompt | Enforce | Enforce | Observe only | No | No |
-| image_secret | Pre | Caution | Caution | Caution | Caution | No |
-| image_pii | Pre | Caution | Caution | Caution | Caution | No |
-| offensive_language | Pre+Post | Enforce | Enforce | Partial | Partial | Advisory |
-| canary_detected | Pre+Post+Prompt | Enforce | Enforce | Partial | Partial | Advisory |
-| exfil_detection | Pre (Bash) | Enforce | Enforce | Partial | Enforce | Advisory |
-| topic_blocked | Pre+Post+Prompt | Enforce when opted in | Enforce when opted in | Partial | Partial | Advisory |
+**Qwen Code:** the Qwen column below describes the reviewed terminal command-hook
+contract, not live certification. Prompt/pre-tool scanners apply only where the
+normalized input exposes the relevant content; post-tool findings can be scanned
+and reported, but arbitrary sanitized-result delivery is not claimed. Native
+smoke has an explicitly narrower scope than this scanner inventory; its native
+Write cases are excluded, so full native Write content scanning is not qualified.
+Desktop,
+local Web Shell and remote backend qualification remain separate. Transcript
+findings and conversation/session browsing are unsupported initially.
+
+| Violation Type | Requires | Claude Code | Cursor | Copilot CLI | Antigravity | Junie (MCP) | Qwen Code (contract; live evidence separate) |
+|---|---|---|---|---|---|---|---|
+| secret_detected | Pre+Post | Enforce | Partial | Partial | Partial | Advisory | Partial; prompt/pre gate, post containment unqualified |
+| suspected_password (opt-in experimental) | Prompt/Pre/Post where exposed | Unqualified* | Unqualified* | Unqualified* | No post output; unqualified* | Advisory only | Unqualified* |
+| command_credential_detected (supported CLI subset) | Pre (Bash/Shell) or MCP `check_command` | Enforce | Enforce | Enforce | Enforce | Advisory | Pre-tool gate |
+| secret_redaction | Post | Partial | Partial | No (PostToolUse not installed) | No (no tool output) | No | No arbitrary sanitized-result delivery claimed |
+| pii_detected | Pre+Post+Prompt | Enforce | Enforce | Partial | Partial | Advisory | Partial; prompt/pre gate, post containment unqualified |
+| directory_blocking | Pre | Enforce | Enforce | Enforce | Enforce | Advisory | Pre-tool gate |
+| tool_permission | Pre | Enforce | Enforce | Enforce | Enforce | No | Pre-tool gate |
+| prompt_injection | Pre+Prompt | Enforce | Enforce | Partial | Partial | Advisory | Prompt/pre-tool gate |
+| jailbreak_detected | Pre+Prompt | Enforce | Enforce | Partial | Partial | Advisory | Prompt/pre-tool gate |
+| ssrf_blocked | Pre | Enforce | Enforce | Enforce | Enforce | Advisory | Pre-tool gate |
+| config_file_exfil | Pre | Enforce | Enforce | Enforce | Enforce | No | Pre-tool gate |
+| secret_in_transcript | Prompt | Enforce | Enforce | Observe only | No | No | No |
+| pii_in_transcript | Prompt | Enforce | Enforce | Observe only | No | No | No |
+| image_secret | Pre | Caution | Caution | Caution | Caution | No | Caution; no native image qualification |
+| image_pii | Pre | Caution | Caution | Caution | Caution | No | Caution; no native image qualification |
+| offensive_language | Pre+Post | Enforce | Enforce | Partial | Partial | Advisory | Partial; pre gate, post feedback |
+| canary_detected | Pre+Post+Prompt | Enforce | Enforce | Partial | Partial | Advisory | Partial; prompt/pre gate, post feedback |
+| exfil_detection | Pre (Bash) | Enforce | Enforce | Partial | Enforce | Advisory | Pre-tool gate |
+| topic_blocked | Pre+Post+Prompt | Enforce when opted in | Enforce when opted in | Partial | Partial | Advisory | Partial when opted in; prompt/pre gate |
 
 **Legend:**
 
@@ -514,6 +641,37 @@ remote image URLs receive pre-tool URL checks. See [Goose support](GOOSE.md).
 - **No** — not supported
 
 ## Known Limitations
+
+### Qwen Code - source contracts are not live certification
+
+Qwen 0.29.4 exposes successful post-tool output as
+`tool_response.llmContent` plus `returnDisplay`. The reviewed terminal and ACP
+consumers have an error-substitution path when the post-hook returns
+`decision: "deny"` or `"block"` together with `continue: false` and a sanitized
+`stopReason`. This is not an arbitrary sanitized-result mutation API. A deny
+alone, including `onFailure: block` on a failed post-hook, does not by itself
+remove the successful original result. No post-tool response can undo side
+effects. Source consumers are the
+[terminal scheduler](https://github.com/QwenLM/qwen-code/blob/b3a9f5dd83bc543abeb10c5343a2d123655130ae/packages/core/src/core/coreToolScheduler.ts#L7518-L7545)
+and [ACP session](https://github.com/QwenLM/qwen-code/blob/b3a9f5dd83bc543abeb10c5343a2d123655130ae/packages/cli/src/acp/Session.ts#L20625-L20706);
+live exact-version containment remains unqualified and excluded from the initial
+native smoke profile.
+
+Native `UserPromptSubmit` scans the prompt Qwen delivers to that event, with
+optional `submitted_prompt` provenance. This is not complete attachment/model-input
+DLP. Although upstream defines `updatedInput` as a whole-object pre-tool
+replacement, AI Guardian does not claim qualified input or prompt replacement.
+Sensitive prompts remain subject to the blocking contract.
+
+General synchronous pre/post `systemMessage` text is not a verified user-facing
+warning channel: the reviewed central handler logs it, and ACP hook-progress
+notifications carry lifecycle fields rather than that warning text. Sanitized
+`additionalContext` can provide model-facing feedback where consumed; it does
+not prove a visible user warning. Block/error channels and non-blocking warning
+channels must be tested independently in the actual terminal, desktop and Web
+Shell versions. See the
+[pinned handler](https://github.com/QwenLM/qwen-code/blob/b3a9f5dd83bc543abeb10c5343a2d123655130ae/packages/core/src/hooks/hookEventHandler.ts#L1397-L1400)
+and [ACP lifecycle forwarding](https://github.com/QwenLM/qwen-code/blob/b3a9f5dd83bc543abeb10c5343a2d123655130ae/packages/cli/src/acp/Session.ts#L2870-L2883).
 
 ### Gemini CLI — sensitive tool results are refused, not replaced
 
@@ -637,8 +795,10 @@ environment should provide `run_id` in their hook events when supported.
 | AiderDesk | Markdown | `.aider.chat.history.md` (project root) |
 | OpenClaw | JSONL | `~/.openclaw/transcripts/YYYY-MM-DD/{session}/transcript.jsonl` |
 | Pi | JSONL | `~/.pi/agent/sessions/**/*.jsonl` or `$PI_CODING_AGENT_SESSION_DIR` |
+| Qwen Code | Unsupported initially | No registered transcript reader or IDE conversation/session browser; do not apply the Claude JSONL reader |
 
-Agents not listed above do not have transcript scanning support.
+Agents not listed above, and rows explicitly marked unsupported, do not have
+transcript scanning support.
 
 ### OpenAI Codex (CLI + Desktop)
 
@@ -896,6 +1056,7 @@ Testing depth varies by agent. Confidence reflects how thoroughly the hook adapt
 | Grok Build | Low | Hook contract and isolated tests are covered; real host and passive-event behavior remain limited |
 | Goose | Low | Pinned v1.59.0 protocol, isolated tests, and CI mock smoke provided; live macOS/desktop/native Windows unqualified |
 | Gemini CLI | Medium | Current grouped settings format and hook enforcement covered by the local-mock real-agent smoke matrix; live provider qualification remains manual |
+| Qwen Code | Low | Reviewed 0.29.4 source/protocol contract; native matching-candidate evidence is separate; desktop/Web Shell UI and remote backend qualification pending |
 | Antigravity CLI | Low | Hook adapter implemented based on documentation; limited real-world testing |
 | Codex | Medium | Five managed hooks are set up and health-checked; the adapter also recognizes the remaining documented lifecycle events when configured by the user |
 | Windsurf | Low | Hook format implemented but limited testing |
@@ -939,6 +1100,13 @@ Grok Build maps `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
 payload uses camelCase fields including `toolName`, `toolInput`, `toolOutput`,
 `sessionId`, `toolUseId`, and `workspaceRoot`.
 
+Qwen Code's managed native events map directly: `SessionStart` to session start,
+`UserPromptSubmit` to prompt, `PreToolUse` to before-tool, `PostToolUse` to
+after-tool, and `SessionEnd` to session end. `BeforeReadFile` and `PostCompact`
+are not managed Qwen hooks. The native snake_case fields and optional
+`submitted_prompt` provenance do not imply complete attachment/model-input
+coverage or Claude transcript compatibility. See the [pinned Qwen hook reference](https://github.com/QwenLM/qwen-code/blob/b3a9f5dd83bc543abeb10c5343a2d123655130ae/docs/users/features/hooks.md).
+
 Cursor's default managed user-level setup installs these six events:
 `beforeSubmitPrompt`, `beforeReadFile`, `beforeShellExecution`, `preToolUse`,
 `afterShellExecution`, and `postToolUse`. The adapter recognizes additional
@@ -959,6 +1127,7 @@ JSON object so error payloads are not echoed.
 | Grok Build | JSON decision on PreToolUse | `{"decision": "deny", "reason": "..."}` |
 | Goose | JSON PreToolUse decision; installed failure policy blocks failed hooks | `{"decision": "block", "reason": "..."}`; passive events emit no decisions |
 | Gemini CLI | JSON `decision` field | `{"decision": "deny", "reason": "..."}` |
+| Qwen Code | Native event-specific JSON; not generic Claude formatting | Pre-tool: `hookSpecificOutput.permissionDecision: "deny"` and sanitized `permissionDecisionReason`; prompt: top-level `decision: "block"` and sanitized `reason` |
 | Cline | JSON `cancel` field | `{"cancel": true, "reason": "..."}` |
 | Kiro | Exit code 2 (PreToolUse) or 1 (other) + stderr | stderr = error message |
 | Windsurf | Exit code 2 + stderr | stderr = error message |
@@ -983,6 +1152,7 @@ When ai-guardian detects a non-blocking issue (warn/log mode) or injects securit
 | Crush | `systemMessage` | `hookSpecificOutput.additionalContext` | PreToolUse (incl. deny) | Best-effort (compatible format) |
 | Cursor | `user_message` | `agent_message` | All (incl. PreToolUse deny) | Confirmed |
 | Gemini CLI | `systemMessage` | `additionalContext` | Prompt, PostToolUse, PreToolUse deny (best-effort) | Confirmed |
+| Qwen Code | Block reason / `stopReason` or stderr where consumed; no verified general `systemMessage` warning display | Native sanitized reason and `hookSpecificOutput.additionalContext` where consumed | Prompt/pre/post command hooks | Source/protocol evidence only; general pre/post warning text is not forwarded by ACP lifecycle progress; actual UI block/warning qualification remains separate |
 | Cline | `errorMessage` (block) | `contextModification` | All (incl. block) | Confirmed |
 | Kiro | stderr (errors) | stdout | Prompt, PreToolUse | Confirmed (process I/O) |
 | Copilot | `permissionDecisionReason` (deny) | `additionalContext` | PreToolUse (incl. deny), PostToolUse | Best-effort (see bugs) |
@@ -1015,6 +1185,7 @@ hook_adapters/
 ├── codex.py             # OpenAI Codex (CLI + Desktop) (extends ClaudeCodeAdapter)
 ├── windsurf.py          # Windsurf (extends ClaudeCodeAdapter)
 ├── gemini.py            # Google Gemini CLI
+├── qwen.py              # Qwen Code; distinct native command-hook contract
 ├── cline.py             # Cline / ZooCode
 ├── kiro.py              # Kiro + AiderDesk + OpenClaw
 ├── antigravity.py       # Google Antigravity CLI
@@ -1032,6 +1203,7 @@ hook_adapters/
 3. Fall back to Claude Code adapter (handles PascalCase and all unknown formats)
 
 Detection priority checks unique fields:
+- Qwen command hooks use explicit `--ide qwen` identity; shared snake_case fields or `transcript_path` alone must not imply Claude/Gemini compatibility
 - `conversationId` + `workspacePaths` or `toolCall` → Antigravity CLI
 - `clineVersion` → Cline
 - `transcript_path` → Gemini CLI
@@ -1071,7 +1243,7 @@ Configure any supported integration (hooks or MCP-only, as applicable):
 ai-guardian setup --ide <agent-name>
 ```
 
-Agent names: `claude`, `cursor`, `copilot`, `grok`, `codex`, `chatgpt`, `windsurf`, `gemini`, `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`, `kilo`, `pi`, `omp`, `augment`, `crush`, `junie`, `goose`. Regular ChatGPT desktop mode installs only an advisory MCP plugin, not hooks.
+Agent names: `claude`, `cursor`, `copilot`, `grok`, `codex`, `chatgpt`, `windsurf`, `gemini`, `qwen`, `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`, `kilo`, `pi`, `omp`, `augment`, `crush`, `junie`, `goose`. Regular ChatGPT desktop mode installs only an advisory MCP plugin, not hooks.
 
 Running `ai-guardian setup` without `--ide` uses the same local installation
 evidence as tray health checks, verifies hook and MCP integrity, and excludes
@@ -1097,6 +1269,7 @@ configured.
 | OpenAI Codex (CLI + Desktop) | `~/.codex/hooks.json` |
 | Windsurf | `~/.codeium/windsurf/hooks.json` |
 | Gemini CLI | `~/.gemini/settings.json` |
+| Qwen Code | `~/.qwen/settings.json` for user hooks and MCP, or `$QWEN_HOME/settings.json`; project `.qwen/settings.json` is a separate layer |
 | Cline / ZooCode | `.clinerules/hooks/` (scripts) |
 | Kiro | `.kiro/hooks/` (scripts) |
 | Augment Code | `~/.augment/settings.json` |
@@ -1181,7 +1354,11 @@ Follow the applicable
 [CLI/Runtime Integration Checklist](CLI_RUNTIME_CHECKLIST.md). The first
 covers host integration surfaces; the second covers normal containers and
 OpenShell. Keep the capability tables in this document synchronized with the
-evidence collected by both checklists.
+evidence collected by both checklists. Require the
+[three separate completion gates and per-layer evidence table](IDE_INTEGRATION_CHECKLIST.md#three-separate-completion-gates),
+not one completion claim derived from registry parity, unrelated test totals or
+a workflow definition. Record implemented files/cases, local validation, actual
+matching-candidate CI/manual results, and pending/excluded layers separately.
 
 ## Adding a New Violation Type
 

@@ -148,6 +148,7 @@ web/ask_dialog_nicegui.py:_NiceGuiAskDialog.run 1
 """,
     "browser-dialog": """
 tray/proactive_prompt.py:ProactivePromptDialog._open_nicegui_snooze 1
+tray/sandbox_dialog.py:_render_nicegui_form.browse_image 1
 web/ask_dialog_nicegui.py:_show_nicegui_config_editor 1
 web/ask_dialog_nicegui.py:_show_nicegui_suppress_in_source 1
 web/ask_dialog_nicegui.py:_show_nicegui_ignore_file 1

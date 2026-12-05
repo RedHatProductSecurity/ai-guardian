@@ -939,13 +939,29 @@ class DaemonDiscovery:
 
             status = "stopped" if stopped_only else "unknown"
             error_message = None
+            container_tls = None
+            invalid_transport = False
+            target_url = service_url
+            if not is_openshell:
+                from ai_guardian.daemon.container_tls import container_tls_options
+                from ai_guardian.daemon.rest_transport import DaemonConnectionError
+
+                try:
+                    container_tls = container_tls_options(engine, container_id)
+                    if container_tls and host_port:
+                        target_url = f"https://127.0.0.1:{host_port}"
+                except DaemonConnectionError as exc:
+                    invalid_transport = True
+                    error_message = str(exc)
+                    if not stopped_only:
+                        status = "error"
             phase = (
                 openshell_phases.get(sandbox_name)
                 if is_openshell and not stopped_only
                 else None
             )
             phase_status = self._openshell_phase_status(phase)
-            if not stopped_only:
+            if not stopped_only and not invalid_transport:
                 if phase_status == "error":
                     # An OpenShell control-plane error is authoritative. Avoid
                     # probing a stale port and reporting a dead sandbox as live.
@@ -980,9 +996,13 @@ class DaemonDiscovery:
                     status = phase_status
                 elif service_url or host_port:
                     api_data = (
-                        self._probe_daemon(url=service_url)
-                        if service_url
-                        else self._probe_daemon(host_port)
+                        self._probe_daemon(url=target_url, tls=container_tls)
+                        if container_tls
+                        else (
+                            self._probe_daemon(url=service_url)
+                            if service_url
+                            else self._probe_daemon(host_port)
+                        )
                     )
                     if api_data:
                         status = "paused" if api_data.get("paused") else "running"
@@ -1005,7 +1025,9 @@ class DaemonDiscovery:
                 if exec_name:
                     name = exec_name
 
-            container_token = self._sdk_exec_auth_token(c)
+            container_token = (
+                None if invalid_transport else self._sdk_exec_auth_token(c)
+            )
 
             target = DaemonTarget(
                 name=name,
@@ -1013,11 +1035,12 @@ class DaemonDiscovery:
                 runtime_type=_OPEN_SHELL_RUNTIME if is_openshell else None,
                 status=status,
                 host=service_host or "127.0.0.1",
-                port=host_port,
+                port=0 if invalid_transport else host_port,
                 container_id=container_id,
                 container_engine=engine,
                 container_name=orig_container_name,
-                url=service_url,
+                url=target_url,
+                tls=container_tls or {},
                 auth_token=container_token,
                 last_seen=time.monotonic(),
                 error_message=error_message,
@@ -1203,7 +1226,7 @@ class DaemonDiscovery:
         return None
 
     @staticmethod
-    def _probe_daemon(port=None, host="127.0.0.1", timeout=1.0, url=None):
+    def _probe_daemon(port=None, host="127.0.0.1", timeout=1.0, url=None, tls=None):
         """Probe a daemon's REST API via /api/health (unauthenticated).
 
         Returns dict with at least {"status", "paused", "name"} or None
@@ -1254,9 +1277,16 @@ class DaemonDiscovery:
             health_url = health_url or f"http://{host}:{port}/api/health"
             if health_url.startswith("https://"):
                 from urllib.request import Request
-                from ai_guardian.daemon.rest_transport import open_daemon_request
+                from ai_guardian.daemon.rest_transport import (
+                    open_daemon_request,
+                    TLSOptions,
+                )
 
-                response = open_daemon_request(Request(health_url), timeout=timeout)
+                response = open_daemon_request(
+                    Request(health_url),
+                    timeout=timeout,
+                    **({"tls": TLSOptions.from_config(tls)} if tls is not None else {}),
+                )
             else:
                 response = urlopen(health_url, timeout=timeout)
             with response as resp:

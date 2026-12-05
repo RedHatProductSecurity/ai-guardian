@@ -452,6 +452,7 @@ def browser_widgets(monkeypatch):
     monkeypatch.setitem(sys.modules, "nicegui", SimpleNamespace(ui=ui, app=app))
     opener = Mock()
     monkeypatch.setattr("ai_guardian.desktop_utils.open_url", opener)
+    monkeypatch.setattr("ai_guardian.desktop_utils.open_url_after_startup", opener)
     monkeypatch.setattr("ai_guardian.ui.modal._find_free_port", lambda: 43123)
     return ui, app, opener, Element
 

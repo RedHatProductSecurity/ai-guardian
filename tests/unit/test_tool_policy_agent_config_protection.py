@@ -93,6 +93,94 @@ def test_grok_global_and_project_mutations_are_denied_when_permissions_disabled(
     assert "AI Agent Configuration Protection" in global_shell[1]
 
 
+@pytest.mark.parametrize("enabled", [True, None, "false", 0, {"value": False}])
+@pytest.mark.parametrize(
+    "tool_name,tool_input",
+    [
+        ("Write", {"file_path": ".qwen/settings.json"}),
+        ("Edit", {"file_path": ".qwen/settings.local.json"}),
+        ("Delete", {"path": "QWEN.md"}),
+        ("Move", {"source": ".qwen/settings.json", "destination": "backup.json"}),
+        ("Bash", {"command": "printf '%s' value > .qwen/settings.json"}),
+        ("Bash", {"command": "sed -i 's/old/new/' .qwen/settings.local.json"}),
+        ("Bash", {"command": "rm -rf .qwen/extensions/custom"}),
+        ("Bash", {"command": "mv QWEN.md QWEN.md.bak"}),
+        ("PowerShell", {"command": "Set-Content .qwen/settings.json value"}),
+    ],
+)
+def test_qwen_mutations_stay_protected_with_permissions_disabled(
+    tmp_path, enabled, tool_name, tool_input
+):
+    allowed, message, _ = _check(
+        tmp_path, tool_name, tool_input, enabled=enabled, permissions=False
+    )
+
+    assert allowed is False
+    assert message is not None
+    assert "AI Agent Configuration Protection" in message
+    assert ".qwen" not in message
+
+
+def test_qwen_relocated_global_shell_mutation_is_protected(monkeypatch, tmp_path):
+    monkeypatch.setenv("QWEN_HOME", str(tmp_path / "qwen-home"))
+    allowed, message, _ = _check(
+        tmp_path,
+        "Bash",
+        {"command": "printf '%s' value > \"$QWEN_HOME/settings.json\""},
+        permissions=False,
+    )
+    assert allowed is False
+    assert message is not None
+    assert "AI Agent Configuration Protection" in message
+
+
+@pytest.mark.parametrize("shell", [False, True])
+def test_qwen_external_hook_approval_mutations_are_protected(
+    monkeypatch, tmp_path, shell
+):
+    approvals = tmp_path / "approvals/custom.json"
+    monkeypatch.setenv("QWEN_CODE_HOOK_APPROVALS_PATH", str(approvals))
+    allowed, message, _ = _check(
+        tmp_path,
+        "Bash" if shell else "Write",
+        (
+            {"command": 'rm -f "$QWEN_CODE_HOOK_APPROVALS_PATH"'}
+            if shell
+            else {"file_path": str(approvals)}
+        ),
+        permissions=False,
+    )
+    assert allowed is False
+    assert message is not None
+    assert "AI Agent Configuration Protection" in message
+
+
+@pytest.mark.parametrize(
+    "tool_name,tool_input",
+    [
+        ("Write", {"file_path": "src/qwen.py"}),
+        ("Bash", {"command": "cat .qwen/settings.json"}),
+        ("Bash", {"command": "cat QWEN.md"}),
+    ],
+)
+def test_qwen_unrelated_files_and_reads_remain_allowed(tmp_path, tool_name, tool_input):
+    allowed, message, _ = _check(tmp_path, tool_name, tool_input, permissions=False)
+    assert allowed is True
+    assert message is None
+
+
+def test_qwen_explicit_config_protection_opt_out_is_separate(tmp_path):
+    allowed, message, _ = _check(
+        tmp_path,
+        "Write",
+        {"file_path": ".qwen/settings.local.json"},
+        enabled=False,
+        permissions=False,
+    )
+    assert allowed is True
+    assert message is None
+
+
 @pytest.mark.parametrize("action", ["warn", "log-only"])
 def test_protected_mutation_ignores_permission_action_modes(tmp_path, action):
     config = {

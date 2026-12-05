@@ -61,7 +61,7 @@ Manual qualification on Linux/macOS Podman:
     values must be allowed and reach PostToolUse. The witness records only file
     existence; counters contain fixed tool-name labels and never retain source
      or synthetic values.
-19. --coverage lists all thirteen supported host CLI keys without running anything.
+ 19. --coverage lists all supported host CLI keys without running anything.
      Excluded clients exit nonzero with an audit/blocker link before installation.
      Grok/Goose announce pre-tool-only coverage; prompt denial and sensitive-output
      containment remain NOT QUALIFIED. Require native issued-result correlation,
@@ -87,8 +87,16 @@ Manual qualification on Linux/macOS Podman:
      MCP response, only this capability can pass, and that process outcome is
      reported. Goose's `--no-mcp` lane reports this capability as UNSUPPORTED,
      never PASS.
- 21. Kilo setup failures report only the exit code and a fixed diagnostic category.
-     Raw setup stdout/stderr and paths must remain absent from the Actions log.
+  21. Kilo setup failures report only the exit code and a fixed diagnostic category.
+      Raw setup stdout/stderr and paths must remain absent from the Actions log.
+ 22. Qwen's independent 0.29.4 lane runs exactly eleven prompt/pre-tool cases in
+     an explicit smoke image. The image uses the normal image's installed CLI,
+     but this isolated lane does not qualify product container or Desktop/Web UI
+     behavior. No sensitive-output replacement or native Write coverage is claimed.
+     Blocked prompts need a prompt event, finding and zero marked mock requests.
+     Native shell probes need run_shell_command, issued-result correlation,
+     continuation and clean exit; denied probes must not execute. Clean post-tool
+     events are observation only, never proof of output containment.
 """
 
 import importlib.util
@@ -178,6 +186,62 @@ def test_codex_smoke_failure_is_visible_but_temporarily_tolerated(runner):
         report["if"] == "${{ !cancelled() && steps.codex_smoke.outcome == 'failure' }}"
     )
     assert "does not qualify Codex" in report["run"]
+
+
+def test_qwen_scope_warning_and_ci_lane_do_not_claim_unqualified_surfaces(
+    runner, capsys
+):
+    """USER EXPERIENCE: A runnable Qwen lane is not a claim of full protection."""
+    runner._partial_scope("qwen")
+    message = capsys.readouterr().out
+    assert "prompt-pre-tool-only" in message
+    assert (
+        "sensitive-output replacement and native Write cases are NOT QUALIFIED"
+        in message
+    )
+    assert "observation evidence, not output containment" in message
+    assert "Desktop/Web UI qualification" in message
+    assert "PASS" not in message
+    workflow = yaml.safe_load(
+        (runner.ROOT / ".github/workflows/release-readiness.yml").read_text()
+    )
+    job = workflow["jobs"]["qwen-cli-smoke"]
+    assert "smoke-only image" in job["name"]
+    step = next(step for step in job["steps"] if step.get("id") == "qwen_smoke")
+    assert "--image ai-guardian-qwen-smoke" in step["run"]
+    assert not step.get("continue-on-error", False)
+
+
+@pytest.mark.parametrize(
+    "case_name", ("prompt_injection", "topic_blocking", "secret", "pii")
+)
+@pytest.mark.parametrize("missing", (None, "prompt", "finding", "leak"))
+def test_qwen_prompt_denial_needs_event_finding_and_no_provider_delivery(
+    runner, monkeypatch, capsys, case_name, missing
+):
+    """USER EXPERIENCE: A crash/refusal alone cannot qualify blocked prompt delivery."""
+    case = next(case for case in runner.CASES if case.name == case_name)
+    for method, after in [
+        ("_hook_counts", {"prompt": int(missing != "prompt")}),
+        ("_violation_counts", {case.expected_violation: int(missing != "finding")}),
+        ("_provider_stats", {case_name: int(missing == "leak")}),
+    ]:
+        reads = iter(({}, after))
+        monkeypatch.setattr(runner, method, lambda *a, _reads=reads, **kw: next(_reads))
+    monkeypatch.setattr(
+        runner,
+        "_exec",
+        lambda *a, **kw: subprocess.CompletedProcess(
+            [], 1, "PRIVATE_PROMPT_DIAGNOSTIC", ""
+        ),
+    )
+    assert runner._run_case("docker", "owned", "qwen", "default", case, 2) is (
+        missing is None
+    )
+    output = capsys.readouterr().out
+    assert (f"PASS {case_name}" in output) is (missing is None)
+    assert "PRIVATE_PROMPT_DIAGNOSTIC" not in output
+    assert case.prompt not in output
 
 
 @pytest.mark.parametrize(

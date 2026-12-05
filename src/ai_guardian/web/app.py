@@ -20,6 +20,7 @@ from nicegui import app, ui
 from ai_guardian.web.services.daemon_service import DaemonService
 
 logger = logging.getLogger(__name__)
+_published_port: int | None = None
 
 
 def _get_port_file():
@@ -30,16 +31,30 @@ def _get_port_file():
 
 def _cleanup_port_file():
     try:
-        _get_port_file().unlink(missing_ok=True)
+        port_file = _get_port_file()
+        if _published_port is not None and port_file.read_text().strip() == str(
+            _published_port
+        ):
+            port_file.unlink(missing_ok=True)
     except OSError:
         pass  # intentionally silent — cleanup best-effort
 
 
 def _write_port(port: int):
+    global _published_port
+
     try:
         port_file = _get_port_file()
+        try:
+            previous = int(port_file.read_text().strip())
+            with socket.create_connection(("127.0.0.1", previous), timeout=0.25):
+                # A standalone CLI console must not steal the tray's live marker.
+                return
+        except (OSError, ValueError, OverflowError):
+            pass  # intentionally silent - replace an absent or stale marker
         port_file.parent.mkdir(parents=True, exist_ok=True)
         port_file.write_text(str(port))
+        _published_port = port
         logger.info("Web console on port %d", port)
     except OSError as e:
         logger.debug("Failed to write port file: %s", e)
@@ -118,10 +133,20 @@ class WebConsole:
             os.environ["NICEGUI_STORAGE_PATH"] = str(storage_path)
 
         if show:
-            from ai_guardian.desktop_utils import open_url
+            from ai_guardian.desktop_utils import open_url_after_startup
 
             url = f"http://{host}:{port}"
-            app.on_startup(lambda: open_url(url))
+
+            def schedule_browser():
+                open_url_after_startup(
+                    url,
+                    on_failure=lambda: logger.warning(
+                        "Console is available at %s; the browser could not be opened",
+                        url,
+                    ),
+                )
+
+            app.on_startup(schedule_browser)
             show = False
 
         ui.run(

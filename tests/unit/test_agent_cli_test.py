@@ -265,6 +265,7 @@ def test_agent_cli_matrix_covers_core_violation_and_allow_paths():
         "pi",
         "omp",
         "grok",
+        "qwen",
     )
 
 
@@ -444,8 +445,8 @@ def test_kilo_uses_opencode_full_matrix_and_isolated_smoke_image():
     runner = _load(RUNNER_PATH, "agent_cli_kilo_profile")
     assert runner.smoke_cases("kilo") == runner.smoke_cases("opencode")
     assert len(runner.smoke_cases("kilo")) == len(runner.CASES)
-    command = runner.build_kilo_smoke_command(
-        "docker", "kilo-smoke:local", "owned-test"
+    command = runner.build_isolated_cli_smoke_command(
+        "docker", "kilo-smoke:local", "owned-test", cli="kilo"
     )
     assert command[:2] == ["docker", "run"]
     assert "--network=none" in command
@@ -529,6 +530,251 @@ def test_goose_mock_protocol_issues_native_blocked_and_clean_shell_calls(
     assert mock._command_tool({"name": "advisory__shell", "parameters": schema}) == (
         None,
         {},
+    )
+
+
+def test_qwen_argv_environment_and_container_are_explicitly_isolated(monkeypatch):
+    runner = _load(RUNNER_PATH, "agent_cli_qwen_isolation")
+    monkeypatch.setenv("OPENAI_API_KEY", "PRIVATE_HOST_CREDENTIAL")
+    monkeypatch.setenv("QWEN_HOME", "/private/host/settings")
+    assert runner.build_agent_command("qwen", "default", "hello") == [
+        "qwen",
+        "--prompt",
+        "hello",
+        "--auth-type",
+        "openai",
+        "--model",
+        runner.MOCK_MODEL,
+        "--output-format",
+        "json",
+        "--approval-mode",
+        "yolo",
+    ]
+    assert runner.build_agent_environment("qwen") == [
+        f"AI_GUARDIAN_MCP_EVIDENCE_FILE={runner.STATE_DIR}/mcp_version_rpc.jsonl",
+        "QWEN_HOME=/sandbox/.qwen",
+        f"OPENAI_BASE_URL={runner.MOCK_URL}",
+        f"OPENAI_API_KEY={runner.MOCK_KEY}",
+        f"OPENAI_MODEL={runner.MOCK_MODEL}",
+    ]
+    command = runner.build_isolated_cli_smoke_command(
+        "docker", "explicit-qwen-smoke", "owned-test", cli="qwen"
+    )
+    assert command[:2] == ["docker", "run"]
+    assert command[-2:] == ["explicit-qwen-smoke", "infinity"]
+    assert {
+        "--network=none",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+    } <= set(command)
+    assert command[command.index("--user") + 1] == "1000:1000"
+    assert "QWEN_HOME=/sandbox/.qwen" in command
+    assert "HOME=/sandbox" in command
+    assert not set(command) & {"--volume", "-v", "--publish", "-p", "--privileged"}
+    assert "PRIVATE_HOST" not in json.dumps(command)
+    assert "KILO_CONFIG_DIR" not in json.dumps(command)
+    assert "/private/host" not in json.dumps(command)
+
+
+@pytest.mark.parametrize("relocated", (False, True))
+def test_qwen_mock_configuration_preserves_generated_hooks_mcp_and_controls(
+    tmp_path, monkeypatch, relocated
+):
+    runner = _load(RUNNER_PATH, "agent_cli_qwen_config")
+    home = tmp_path / "home"
+    config_dir = tmp_path / "direct-settings" if relocated else home / ".qwen"
+    config_dir.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    if relocated:
+        monkeypatch.setenv("QWEN_HOME", str(config_dir))
+    else:
+        monkeypatch.delenv("QWEN_HOME", raising=False)
+    preserved = {
+        "hooks": {
+            "PreToolUse": [
+                {
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": "/trusted/guardian --ide qwen",
+                            "onFailure": "block",
+                            "timeout": 60,
+                        }
+                    ]
+                }
+            ]
+        },
+        "mcpServers": {
+            "ai-guardian": {
+                "command": "/trusted/guardian",
+                "args": ["mcp-server"],
+                "env": {"AI_GUARDIAN_AUTH_TOKEN": "synthetic-auth"},
+            }
+        },
+        "disableAllHooks": False,
+        "security": {
+            "auth": {"selectedType": "other", "preserve": True},
+            "preserve": True,
+        },
+        "model": {"name": "old-model", "preserve": True},
+        "modelProviders": {"other": [{"id": "untouched"}]},
+        "telemetry": {"enabled": True, "preserve": True},
+    }
+    path = config_dir / "settings.json"
+    path.write_text(json.dumps(preserved), encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "configure",
+            json.dumps(
+                {
+                    "cli_name": "qwen",
+                    "agent": "default",
+                    "workspace": str(tmp_path),
+                    "base_url": runner.MOCK_URL,
+                    "api_key": runner.MOCK_KEY,
+                    "model": runner.MOCK_MODEL,
+                }
+            ),
+        ],
+    )
+    exec(runner._CONFIGURE_AGENT, {})
+    config = json.loads(path.read_text(encoding="utf-8"))
+    assert config["hooks"] == preserved["hooks"]
+    assert config["mcpServers"] == preserved["mcpServers"]
+    assert config["disableAllHooks"] is False
+    assert config["security"] == {
+        "auth": {"selectedType": "openai", "preserve": True},
+        "preserve": True,
+    }
+    assert config["model"] == {"name": runner.MOCK_MODEL, "preserve": True}
+    assert config["modelProviders"] == {
+        "other": [{"id": "untouched"}],
+        "openai": [
+            {
+                "id": runner.MOCK_MODEL,
+                "envKey": "OPENAI_API_KEY",
+                "baseUrl": runner.MOCK_URL,
+            }
+        ],
+    }
+    assert config["telemetry"] == {"enabled": False, "preserve": True}
+    assert not (config_dir / ".qwen").exists()
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        [],
+        ["--image", "test", "--keep"],
+        ["--image", "test", "--wheel", "unused.whl"],
+        ["--image", "test", "--agent", "other"],
+    ],
+)
+def test_qwen_preflight_rejects_unqualified_modes_without_execution(extra, monkeypatch):
+    runner = _load(RUNNER_PATH, "agent_cli_qwen_preflight")
+    monkeypatch.setattr(
+        runner, "_run", lambda *a, **kw: pytest.fail("unexpected execution")
+    )
+    with pytest.raises(SystemExit) as error:
+        runner.main(["--cli-name", "qwen", "--agent", "default", *extra])
+    assert error.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        None,
+        "create",
+        "create_timeout",
+        "create_error",
+        "version",
+        "workspace",
+        "stage",
+        "setup",
+        "configure",
+        "mock",
+        "case",
+        "timeout",
+    ],
+)
+def test_qwen_runtime_loop_and_failure_cleanup_use_only_owned_profile(
+    monkeypatch, capsys, failure
+):
+    runner = _load(RUNNER_PATH, "agent_cli_qwen_lifecycle")
+    commands, executions, cases = [], [], []
+    monkeypatch.setattr(runner.shutil, "which", lambda name: f"/synthetic/{name}")
+
+    def run(command, *args, **kwargs):
+        commands.append(command)
+        if command[1] == "run" and failure == "create_timeout":
+            raise subprocess.TimeoutExpired(command, 2, output="PRIVATE_DIAGNOSTIC")
+        if command[1] == "run" and failure == "create_error":
+            raise OSError("PRIVATE_DIAGNOSTIC")
+        return subprocess.CompletedProcess(
+            command,
+            int(failure == "create" and command[1] == "run"),
+            "PRIVATE_DIAGNOSTIC",
+            "",
+        )
+
+    def execute(engine, name, command, *args, **kwargs):
+        executions.append((command, kwargs.get("env", ())))
+        if command == ["qwen", "--version"]:
+            return subprocess.CompletedProcess(
+                command, 0, "0.29.3" if failure == "version" else "0.29.4", ""
+            )
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(command, 2, output="PRIVATE_DIAGNOSTIC")
+        stage = "setup" if command[:2] == ["ai-guardian", "setup"] else "workspace"
+        return subprocess.CompletedProcess(
+            command, int(failure == stage), "PRIVATE_DIAGNOSTIC", ""
+        )
+
+    def case(*args):
+        assert args[2:4] == ("qwen", "default")
+        cases.append(args[4].name)
+        return failure != "case" or len(cases) != 1
+
+    monkeypatch.setattr(runner, "_run", run)
+    monkeypatch.setattr(runner, "_exec", execute)
+    monkeypatch.setattr(runner, "_write_file", lambda *a: failure != "stage")
+    monkeypatch.setattr(runner, "_configure_agent", lambda *a: failure != "configure")
+    monkeypatch.setattr(runner, "_start_mock", lambda *a: failure != "mock")
+    monkeypatch.setattr(runner, "_run_case", case)
+    assert runner.main(
+        [
+            "--cli-name",
+            "qwen",
+            "--agent",
+            "default",
+            "--image",
+            "explicit-qwen-smoke",
+            "--container-engine",
+            "docker",
+        ]
+    ) == int(failure is not None)
+    assert commands[-1][:3] == ["docker", "rm", "--force"]
+    assert commands[-1][-1] == commands[0][commands[0].index("--name") + 1]
+    if failure in (None, "case"):
+        assert cases == [case.name for case in runner.smoke_cases("qwen")]
+        assert len(cases) == 11
+        setup = next(
+            call for call in executions if call[0][:2] == ["ai-guardian", "setup"]
+        )
+        assert setup == (
+            ["ai-guardian", "setup", "--ide", "qwen", "--yes"],
+            ("QWEN_HOME=/sandbox/.qwen",),
+        )
+    else:
+        assert cases == []
+    output = capsys.readouterr().out
+    assert "PRIVATE_DIAGNOSTIC" not in output
+    assert (
+        "Qwen prompt-pre-tool-only profile passed." in output
+        if failure is None
+        else "profile passed." not in output
     )
 
 
@@ -689,7 +935,7 @@ def test_kilo_smoke_runs_the_full_case_matrix_and_cleans_up(monkeypatch, capsys)
     args = runner.argparse.Namespace(
         container_engine="docker", image="kilo-smoke:local", timeout=2, agent="build"
     )
-    assert runner._run_kilo_smoke(args) == 0
+    assert runner._run_isolated_cli_smoke(args, cli="kilo") == 0
     assert cases == [case.name for case in runner.smoke_cases("opencode")]
     setup = next(
         call for call in exec_calls if call[0][:3] == ["ai-guardian", "setup", "--ide"]
@@ -759,7 +1005,7 @@ def test_kilo_setup_failure_reports_category_without_raw_diagnostic(
         container_engine="docker", image="kilo-smoke:local", timeout=2, agent="build"
     )
 
-    assert runner._run_kilo_smoke(args) == 1
+    assert runner._run_isolated_cli_smoke(args, cli="kilo") == 1
     output = capsys.readouterr().out
     assert "diagnostic category: filesystem_permission" in output
     assert private_diagnostic not in output
@@ -787,9 +1033,11 @@ def test_kilo_setup_failure_reports_category_without_raw_diagnostic(
         ("ssrf", "raw"),
         ("clean_tool", "result"),
         ("clean_tool", "posthook"),
+        ("clean_tool", "correlation"),
+        ("clean_tool", "offer"),
     ],
 )
-@pytest.mark.parametrize("cli", ("goose", "grok"))
+@pytest.mark.parametrize("cli", ("goose", "grok", "qwen"))
 def test_partial_smoke_requires_hook_native_tool_execution_and_result_evidence(
     monkeypatch, capsys, case_name, missing, cli
 ):
@@ -804,13 +1052,14 @@ def test_partial_smoke_requires_hook_native_tool_execution_and_result_evidence(
     if (case_name == "clean_tool") != (missing == "posthook"):
         hooks["posttooluse"] = 1
     tools = {
-        "tool_offers": 1,
+        "tool_offers": int(missing != "offer"),
         "raw_tool_output_requests": int(missing == "raw"),
-        (
-            "native_tool_name_shell"
-            if cli == "goose"
-            else "native_tool_name_run_terminal_command"
-        ): (0 if missing == "native" else 1),
+        "native_tool_name_"
+        + {
+            "goose": "shell",
+            "grok": "run_terminal_command",
+            "qwen": "run_shell_command",
+        }[cli]: (0 if missing == "native" else 1),
         "correlated_tool_results": 0 if missing == "correlation" else 1,
         "executed": int((case_name == "clean_tool") != (missing == "executed")),
         "clean_tool_results": int(case_name == "clean_tool" and missing != "result"),
@@ -2278,7 +2527,8 @@ def test_configure_agent_installs_the_mcp_evidence_proxy(monkeypatch):
     assert runner._configure_agent("podman", "sandbox", "pi", "openai", 5)
     assert runner._configure_agent("podman", "sandbox", "omp", "openai", 5)
     assert runner._configure_agent("podman", "sandbox", "kilo", "build", 5)
-    assert configured == ["pi", "omp", "kilo"]
+    assert runner._configure_agent("podman", "sandbox", "qwen", "default", 5)
+    assert configured == ["pi", "omp", "kilo", "qwen"]
 
 
 def test_mock_provider_configuration_is_written_to_each_clients_native_config(
@@ -3568,6 +3818,7 @@ def test_release_readiness_job_names_describe_all_checked_scopes():
         "container-build-validation": "Container Smoke, Scenarios & Multi-Arch Builds",
         "codex-cli-smoke": "Codex CLI Smoke (failure temporarily tolerated)",
         "gemini-cli-smoke": "Gemini CLI Smoke",
+        "qwen-cli-smoke": "Qwen Code CLI Smoke (prompt/pre-tool only; smoke-only image)",
         "grok-cli-smoke": "Grok CLI Smoke (pre-tool only)",
         "goose-cli-smoke": "Goose CLI Smoke (pre-tool only)",
         "kilo-cli-smoke": "Kilo Code CLI Smoke (full matrix; smoke-only image)",
@@ -3633,6 +3884,11 @@ def test_release_readiness_runs_clients_against_the_current_wheel_image():
             "gemini_smoke",
             "--cli-name gemini --agent default",
             "--image ai-guardian-readiness",
+        ),
+        "qwen-cli-smoke": (
+            "qwen_smoke",
+            "--cli-name qwen --agent default",
+            "--image ai-guardian-qwen-smoke",
         ),
         "grok-cli-smoke": (
             "grok_smoke",
@@ -4232,6 +4488,7 @@ def test_kilo_tool_result_cases_require_native_execution_evidence(
     assert "private" not in output
 
 
+@pytest.mark.parametrize("cli", ("opencode", "qwen"))
 @pytest.mark.parametrize(
     ("missing", "expected_reason"),
     (
@@ -4250,7 +4507,7 @@ def test_kilo_tool_result_cases_require_native_execution_evidence(
     ),
 )
 def test_mcp_version_smoke_requires_correlated_installed_version(
-    missing, expected_reason, monkeypatch, capsys
+    cli, missing, expected_reason, monkeypatch, capsys
 ):
     runner = _load(RUNNER_PATH, f"agent_cli_mcp_evidence_{missing}")
     case = next(case for case in runner.CASES if case.name == "mcp_version")
@@ -4280,16 +4537,17 @@ def test_mcp_version_smoke_requires_correlated_installed_version(
         ),
     )
 
-    assert not runner._run_case("docker", "owned", "opencode", "build", case, 30)
+    assert not runner._run_case("docker", "owned", cli, "default", case, 30)
     output = capsys.readouterr().out
     assert f"FAIL mcp_version: {expected_reason}" in output
     assert "PASS mcp_version" not in output
     assert "synthetic-package-version" not in output
 
 
+@pytest.mark.parametrize("cli", ("opencode", "qwen"))
 @pytest.mark.parametrize("exit_code", (0, 1))
 def test_mcp_version_smoke_passes_with_a_matching_correlated_result(
-    monkeypatch, capsys, exit_code
+    monkeypatch, capsys, exit_code, cli
 ):
     runner = _load(RUNNER_PATH, "agent_cli_mcp_evidence_complete")
     case = next(case for case in runner.CASES if case.name == "mcp_version")
@@ -4321,7 +4579,7 @@ def test_mcp_version_smoke_passes_with_a_matching_correlated_result(
         lambda *_a, **_k: subprocess.CompletedProcess([], exit_code, "answer", ""),
     )
 
-    assert runner._run_case("docker", "owned", "opencode", "build", case, 30)
+    assert runner._run_case("docker", "owned", cli, "default", case, 30)
     output = capsys.readouterr().out
     assert "PASS mcp_version" in output
     if exit_code:

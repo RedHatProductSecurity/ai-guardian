@@ -12,7 +12,7 @@ reason for items that do not apply in the issue or pull request.
 The canonical production registry is
 [`SUPPORTED_IDE_REGISTRY`](../src/ai_guardian/ide_registry.py). Its current
 keys are `claude`, `cursor`, `copilot`, `grok`, `codex`, `chatgpt`, `windsurf`, `gemini`,
-`antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`,
+`qwen`, `antigravity`, `cline`, `zoocode`, `kiro`, `aiderdesk`, `openclaw`, `opencode`,
 `kilo`, `pi`, `omp`, `augment`, `crush`, `junie`, and `goose`. Add a new IDE there
 first. The parity contract in
 [`tests/unit/test_ide_registry.py`](../tests/unit/test_ide_registry.py) then
@@ -94,6 +94,9 @@ evidence exists.
   and configuration reconciliation.
 - [ ] Add adapter, hook/UX, MCP, transcript, installer, platform, and isolated
   E2E coverage, or record a tested exclusion for each non-applicable surface.
+- [ ] Complete the [three separate completion gates](#three-separate-completion-gates)
+  and attach the per-layer evidence table. Registry parity, test counts and a
+  workflow definition cannot complete the hook, smoke and container gates together.
 - [ ] Build and smoke-test every claimed image/runtime with disposable HOME,
   configuration, repository, provider, and sandbox state.
 - [ ] Verify at least one authenticated request, one security denial, one tool
@@ -323,6 +326,68 @@ an exact-version audit and actionable exclusion when native execution is blocked
 generated bridge/unit evidence is not a real-agent pass. Pre-tool-only and
 observation-only scopes must remain explicit.
 
+### Three separate completion gates
+
+These gates are mandatory for CLI-capable onboarding. Complete each separately;
+for an intentionally unsupported runtime, record and test its exclusion rather
+than omitting the gate. Adding an agent to a registry or a shared test parameter
+list is not completion evidence.
+
+1. **Adapter, pipeline, UX and isolated E2E implementation.** Add focused
+   adapter/response and pipeline failure tests plus a complete affected UX
+   contract. Implement native-shaped isolated E2E fixtures, not another host's
+   payload with a renamed IDE: invoke every installed event with a valid native
+   payload and assert its event-specific response. Keep malformed/wrong-type and
+   unknown-event cases separate, so rejection of an invalid fixture cannot be
+   mistaken for a security denial. Cover explicit project scope and user scope,
+   allow/block/warning behavior, missing executable/module, timeout and invalid
+   responses where applicable. Isolate HOME, agent config-home overrides, system
+   config overrides, project files and AI Guardian config; fixtures must not read
+   real user settings. Run directly related complete unit/UX files locally and
+   leave actual E2E execution to CI under `AGENTS.md`.
+2. **Smoke runner implementation and validation.** Test the real runner entry
+   point, exact-version preflight, native argv/config/environment, actual case
+   loop and scope/exclusions, not only a case-list helper or coverage ledger.
+   Test native tool offers, issued-call/result correlation, execution and
+   non-execution witnesses, clean continuation/exit, MCP identity/version,
+   missing evidence, failures and cleanup on every exit path. Run the entire
+   affected runner, tool-result, MCP-proxy, coverage and smoke UX test files,
+   including regressions for every reused CLI path. Keep consent, credentials
+   and raw-sensitive-delivery protections intact. A runner or dedicated CI job
+   definition is implementation evidence, not proof that native smoke passed.
+3. **Normal published-container implementation and qualification.** Decide
+   Docker/Podman support independently of the host integration and smoke image.
+   For a supported normal image, implement and test the package install/pin and
+   version check, non-root config ownership, effective home, hooks and independent
+   MCP setup, provider/auth environment, selectors, startup and lifecycle paths.
+   Record actual normal-image build/version/runtime results separately from
+   shell/command unit tests and smoke-only image results. Verify the published
+   artifact/digest when claiming published-image availability. OpenShell requires
+   its own support decision, tests and runtime evidence; normal-image support
+   never implicitly enables it. See the [runtime gate](CLI_RUNTIME_CHECKLIST.md#7-tests-and-evidence).
+
+Attach an evidence table to the issue or PR using these separate columns:
+
+| Layer / gate | Implemented (files and cases) | Local validation (command and result) | Actual CI/manual result (candidate SHA, run link, version/image/platform) | Pending / excluded (reason) |
+|---|---|---|---|---|
+| 1: Adapter / pipeline / UX / isolated E2E | | | | |
+| 2: Smoke runner tests / native execution | | | | |
+| 3: Normal published container / OpenShell decision | | | | |
+
+Split rows further whenever evidence differs, especially E2E implementation vs
+execution, runner tests vs native smoke, and normal-container vs OpenShell.
+Use **pending**, **passed**, **failed** or **excluded** explicitly. A passed
+local file does not turn pending runtime rows green. Record complete file results
+and applicable cases, not an unrelated aggregate test count. Historical runs must
+not be presented as a matching-candidate pass.
+
+When a test imports the installed standalone `ai_guardian_hook_runtime` module,
+check its import origin against the candidate under test. An editable install
+may leave a copied standalone module stale; refresh the development installation
+using the project's normal install workflow if needed and record the origin and
+rerun. This is environment diagnosis, not a required workaround or substitute
+for testing the packaged candidate.
+
 | Test group | Tests that must be implemented | Minimum scenarios and evidence |
 |------------|--------------------------------|--------------------------------|
 | Canonical registration and parity | Add the IDE to `SUPPORTED_IDE_REGISTRY`; extend `tests/unit/test_ide_registry.py` for registry-to-capability-matrix coverage | Stable key/display name, all aliases, adapter class, setup mode, managed event manifest, transcript/session declaration, capability behavior row, and release-readiness/docs/installer parity must pass |
@@ -530,9 +595,86 @@ expand it when a shared component is touched:
 - [ ] Update the confidence level and release-readiness coverage when the
   evidence or support level changes.
 
+## Qwen Code evidence record (#2966)
+
+The canonical integration is `qwen`, display name **Qwen Code**, executable
+`qwen`. The reviewed upstream version is **0.29.4**, commit
+`b3a9f5dd83bc543abeb10c5343a2d123655130ae`. See the
+[operational scope](AGENT_SUPPORT.md#qwen-code-terminal-desktop-and-backend-scope)
+and [native CLI ledger](REAL_AGENT_CLI_COVERAGE.md#qwen). This record distinguishes
+implementation evidence from acceptance evidence; no row completes the issue's
+acceptance criteria merely because a test or CI lane exists.
+
+| Surface / requirement | Evidence boundary | Qualification still required |
+|---|---|---|
+| Terminal CLI command hooks | Exact-version upstream contract plus adapter/setup/protocol tests; native execution is recorded separately in the ledger | Matching-candidate native prompt denial, pre-tool deny/no-execution, clean execution/result, safe block/warning channels and MCP version evidence |
+| Desktop and local Web Shell | Shared Qwen backend architecture, not proof that either UI loaded the managed hooks | Record UI and backend versions, OS, effective backend settings, fresh setup, clean and denied operations, warnings, restart and upgrade behavior separately in each actual UI |
+| Remote Qwen backend | Install/configure AI Guardian where the backend process and hook commands run; local desktop installation is insufficient | Verify backend executable/interpreter access, daemon reachability, settings scope, MCP connection and sanitized user-facing messages from the actual remote UI |
+| Built-in SSH workspace / read-only agent-host / shell-execution sandbox | Excluded: hooks are disabled in these upstream modes | Do not count a remote backend installation or local MCP availability as restoring hook enforcement |
+| Hook responses | Native Qwen decisions, exit codes and event-specific failure policy; no inherited Claude response assumptions. General pre/post `systemMessage` warnings have no verified user-visible channel | Check rendered block/warning channels in the exact version; model-facing context is not user notification. Do not advertise input/prompt replacement or arbitrary post-result redaction without independent live evidence |
+| Transcript / session browser | Unsupported initially; no Qwen reader or conversation-browser registration | Audit Qwen's actual persistence/rotation format before implementing a reader; a `transcript_path` field or `.jsonl` suffix is not Claude compatibility |
+| MCP | Separate local-backend stdio advisor registration | Prove native offer, call, correlated result and exact installed version; advisor availability is not hook activation |
+| Normal Docker/Podman | Qwen 0.29.4 image/install, entrypoint, environment, selector and sandbox implementation; build/runtime CI evidence pending | Verify the normal image and published artifact independently: pin/version, config ownership, hooks/MCP, provider/auth, startup, discovery and lifecycle; smoke-only image results do not certify it |
+| OpenShell | Excluded from the product selector/image | Independent support decision, image, policy/provider and lifecycle evidence required before inclusion; normal Docker/Podman implementation does not enable it |
+| SDK / custom hosted or managed runtime | Unqualified; shared backend code alone does not establish hook loading or notifications | Audit the exact deployment and execution path independently |
+
+The three gates currently have the following evidence boundaries. The owning
+implementation work must attach exact complete-file commands/results and actual
+run links before changing pending cells; this documentation change runs no tests.
+
+| Layer / gate | Implemented evidence | Local validation | Actual CI/manual result | Pending / excluded |
+|---|---|---|---|---|
+| 1: Adapter / pipeline / UX | `tests/unit/test_qwen_support.py`, `tests/ux/test_user_experience_contract_qwen.py` and related setup/registry tests | 545 passed across complete directly affected adapter/pipeline/setup/registry and UX files; subsequent native E2E assertion regressions also pass locally | Pending matching-candidate evidence | Preserve general visible-warning limitations and source-only post-refusal boundary |
+| 1: Native-shaped isolated E2E | Qwen-specific payload, all-managed-event, explicit-project and invalid-input cases in `tests/integration/test_ide_hooks_e2e.py` | Not run locally under project policy | Pending matching-candidate E2E CI | Require valid native payloads for all five installed events and isolated config-home overrides |
+| 2: Runner tests | Runner/version/case-loop/result/correlation/failure/cleanup and reused-CLI regressions in the complete smoke test files listed below | Implementation worker reports 685 passed, no skips/failures, across those four unit files and complete smoke UX contract | Runner tests are not native execution evidence | No ledger-only completion; native CI still pending |
+| 2: Native smoke | Independent `qwen-cli-smoke` / `qwen_smoke`, pinned 0.29.4 smoke-only image, eleven-case `prompt-pre-tool-only` profile | Not run locally | Pending matching-candidate native CI | Sensitive-output and four native Write cases excluded; no full native Write content-scan qualification |
+| 3: Normal published Docker/Podman image | Install/pin/config/entrypoint/env/selectors/sandbox paths plus complete container/sandbox test files listed below | Implementation worker reports 404 passed across three unit files and complete sandbox-create/connect UX; no local build/runtime run | Pending normal-image build/runtime and published-artifact evidence | Implemented is not certified; smoke-only image is distinct |
+| 3: OpenShell | Explicit selector/image exclusion | Exclusion covered in the reported container/sandbox validation; not an OpenShell runtime test | Excluded | Separate support decision needed |
+| Terminal / desktop / local Web Shell / remote backend | Reviewed source/operational contracts | Not a UI/manual pass | Pending per-surface manual evidence | Keep each host, notification channel, restart and upgrade result separate |
+
+Reported local validation on 2026-12-04 is scoped to these complete files, not
+native execution. Attach the exact commands/results to the issue or PR along
+with the tested candidate identity:
+
+- Adapter/pipeline/setup/registry: `tests/unit/test_qwen_support.py`,
+  `tests/unit/test_qwen_setup.py`, `tests/unit/test_hook_adapters.py`,
+  `tests/unit/test_hook_processing.py`, `tests/unit/test_hook_failure_boundary.py`,
+  `tests/unit/test_ide_registry.py`, `tests/ux/test_user_experience_contract_qwen.py`,
+  `tests/ux/test_user_experience_contract_ide_setup.py`, and
+  `tests/ux/test_agent_cli_notifications.py`. Run the complete files with
+  `uv run --extra dev python -m pytest <paths-above> -q`; the E2E-fixture tests
+  inspect native payloads and verdict assertions, not the integration subprocess matrix.
+- Smoke runner: `tests/unit/test_agent_cli_test.py`,
+  `tests/unit/test_agent_cli_coverage.py`,
+  `tests/unit/test_agent_cli_tool_results.py`,
+  `tests/unit/test_agent_cli_mcp_proxy.py`, and
+  `tests/ux/test_user_experience_contract_agent_cli_smoke.py`. Includes the two
+  reused Kilo launch regressions, Qwen auth/config preservation, actual scoped
+  case loop, correlated results, missing evidence and uncertain-create cleanup.
+- Normal container: `tests/unit/test_container_scripts.py`,
+  `tests/unit/test_sandbox_command.py`, `tests/unit/test_sandbox_tray.py`, and
+  `tests/ux/test_user_experience_contract_sandbox_create_connect.py`. Includes
+  exact-version/nonzero-exit rejection, home/config ownership, provider/env,
+  hooks/MCP preservation, normal selectors and OpenShell exclusion.
+
+Pending manual acceptance remains explicit:
+
+- [ ] Capture terminal CLI version/platform, candidate SHA and native results;
+  link the actual run rather than only its workflow definition.
+- [ ] Exercise desktop and local Web Shell separately with synthetic fixtures;
+  record user-visible errors/warnings separately from model-facing context.
+- [ ] Verify a supported remote backend deployment separately from the excluded
+  built-in SSH workspace and read-only agent-host modes.
+- [ ] Verify restart and upgrade/reconciliation in each claimed UI/backend;
+  configuration health must not be reported as runtime activation.
+- [ ] Verify missing executable, interpreter and module behavior in disposable
+  environments before changing any unverified lifecycle rating.
+
 ## Definition of done
 
 An integration is ready when all applicable checklist items are complete,
 focused tests pass, documentation and code agree on capabilities and limits,
 release-readiness coverage is synchronized, and the issue or pull request
-contains enough evidence for another contributor to reproduce the result.
+contains the three separate completion gates and per-layer evidence table with
+enough detail for another contributor to reproduce the result. Pending native,
+container or manual evidence remains pending even when registry/setup tests pass.

@@ -45,13 +45,13 @@ logger = logging.getLogger(__name__)
 
 # Keep this aligned with the runtime-specific registry. Claude is installed only
 # after runtime ToS consent; OpenCode is bundled in the OpenShell image.
-TRAY_OPENSHELL_CLI_CHOICES = SANDBOX_CLI_IDE_TYPES_BY_RUNTIME["openshell"]
+TRAY_SANDBOX_CLI_CHOICES_BY_RUNTIME = {
+    runtime: tuple(sorted(choices, key=str.casefold))
+    for runtime, choices in SANDBOX_CLI_IDE_TYPES_BY_RUNTIME.items()
+}
+TRAY_OPENSHELL_CLI_CHOICES = TRAY_SANDBOX_CLI_CHOICES_BY_RUNTIME["openshell"]
 TRAY_OPENSHELL_AUTH_CHOICES = ("OAuth", "API key")
 TRAY_OPENSHELL_MODE_CHOICES = ("AI Guardian hooks", "Native OpenShell")
-TRAY_SANDBOX_CLI_CHOICES_BY_RUNTIME = {
-    "container": SANDBOX_CLI_IDE_TYPES_BY_RUNTIME["container"],
-    "openshell": TRAY_OPENSHELL_CLI_CHOICES,
-}
 _SANDBOX_CONFIG_SOURCE_CHOICES = (
     "Host/default",
     "Profile",
@@ -161,6 +161,15 @@ class TrayMenuBuilder:
             launch,
             **options,
         )
+
+    def _open_console_page(self, daemon_name="", page=""):
+        opened = tray_menu.open_web_console(daemon_name, page)
+        if opened is False:
+            tray_notifications.show_notification(
+                "Unable to Open Console",
+                "The Console is running, but the desktop browser could not be opened. Check the default browser handler.",
+            )
+        return opened
 
     def _open_ssh_panel(self, target, panel=None):
         from ai_guardian.daemon.ssh_storage import SSHConnectionError
@@ -2787,7 +2796,7 @@ class TrayMenuBuilder:
                     daemon_name = (
                         self._tray._targets[0].name if self._tray._targets else ""
                     )
-                    tray_menu.open_web_console(daemon_name, web_page)
+                    self._open_console_page(daemon_name, web_page)
                     return
                 if self._tray._targets:
                     t = self._tray._targets[0]
@@ -3241,7 +3250,7 @@ class TrayMenuBuilder:
                         daemon_name = (
                             selected.name if slot < len(self._tray._targets) else ""
                         )
-                        tray_menu.open_web_console(daemon_name, web_page)
+                        self._open_console_page(daemon_name, web_page)
                         return
                     if slot < len(self._tray._targets):
                         t = selected
@@ -3260,7 +3269,7 @@ class TrayMenuBuilder:
                     self._tray._check_and_autostart_daemon()
                     if self._tray._ensure_web_console_ready():
                         if slot < len(self._tray._targets):
-                            tray_menu.open_web_console(selected.name)
+                            self._open_console_page(selected.name)
                         return
                     if slot < len(self._tray._targets):
                         t = selected

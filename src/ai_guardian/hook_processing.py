@@ -1094,9 +1094,9 @@ def extract_tool_result(hook_data):
         tuple: (output: str or None, tool_name: str)
     """
     try:
-        goose_adapter = detect_adapter(hook_data)
-        if goose_adapter.agent_type == "goose":
-            normalized = goose_adapter.normalize_input(hook_data)
+        native_adapter = detect_adapter(hook_data)
+        if native_adapter.agent_type == "goose":
+            normalized = native_adapter.normalize_input(hook_data)
             goose_tool_name = normalized.tool_name or "unknown"
             if goose_tool_name in STATE_MODIFY_TOOLS:
                 return None, goose_tool_name
@@ -1135,6 +1135,9 @@ def extract_tool_result(hook_data):
         if not tool_name:
             tool_name = "unknown"
             logger.info("extract_tool_result: tool_name defaulted to 'unknown'")
+
+        if native_adapter.agent_type == "qwen":
+            tool_name = native_adapter.get_tool_name_map().get(tool_name, tool_name)
 
         # Augment Code: normalize tool names
         if tool_name in _AUGMENT_TOOL_MAP:
@@ -2902,7 +2905,10 @@ def _process_hook_data(hook_data, daemon_state=None):
             ):
                 # Extract file content for tools that read files
                 file_hook_data = hook_data
-                if agent_type in ("opencode", "kilo", "goose") and tool_name == "Read":
+                if (
+                    agent_type in ("opencode", "kilo", "goose", "qwen")
+                    and tool_name == "Read"
+                ):
                     # The native payload remains available for audit, but file
                     # checks must consume the same normalized target as policy,
                     # never re-extract a relative/conflicting native alias.
@@ -3422,6 +3428,8 @@ def _process_hook_data(hook_data, daemon_state=None):
             content_to_scan = hook_data.get(
                 "prompt", hook_data.get("userMessage", hook_data.get("message", ""))
             )
+            if agent_type == "qwen":
+                content_to_scan = normalized.prompt_text or ""
             content_to_scan = strip_system_tags(content_to_scan)
             filename = "user_prompt"
 

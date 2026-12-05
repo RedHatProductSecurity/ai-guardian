@@ -40,14 +40,21 @@ def test_every_canonical_cli_has_a_ledger_record_and_parser_choice(runner):
         runner.BLOCKED_SMOKE_CLIS
     )
     for cli, entry in clients.items():
-        assert entry["runner"] in {"full", "pre-tool-only", "blocked"}
+        assert entry["runner"] in {
+            "full",
+            "pre-tool-only",
+            "prompt-pre-tool-only",
+            "blocked",
+        }
         if cli in runner.BLOCKED_SMOKE_CLIS:
             assert entry["runner"] == "blocked"
             assert entry["blocker"] == runner.BLOCKED_SMOKE_CLIS[cli]
             assert entry["ci_steps"] == []
         else:
             assert entry["runner"] == (
-                "pre-tool-only" if cli in runner.PARTIAL_SMOKE_CLIS else "full"
+                "prompt-pre-tool-only"
+                if cli == "qwen"
+                else "pre-tool-only" if cli in runner.PARTIAL_SMOKE_CLIS else "full"
             )
             assert entry["blocker"] is None
             assert entry["ci_steps"]
@@ -80,6 +87,20 @@ def test_ledger_matches_actual_release_readiness_invocations_and_versions(runner
     assert clients["grok"]["reviewed_versions"] == [runner.GROK_VERSION]
     assert clients["goose"]["reviewed_versions"] == [runner.GOOSE_VERSION]
     assert clients["kilo"]["reviewed_versions"] == [runner.KILO_VERSION]
+    assert clients["qwen"]["reviewed_versions"] == [runner.QWEN_VERSION]
+    qwen_job = workflow["jobs"]["qwen-cli-smoke"]
+    qwen_image = next(
+        step
+        for step in qwen_job["steps"]
+        if step.get("name", "").startswith("Build pinned Qwen")
+    )
+    assert f"ARG QWEN_VERSION={runner.QWEN_VERSION}" in dockerfile
+    assert "@qwen-code/qwen-code" in qwen_image["run"]
+    assert "npm install" not in qwen_image["run"]
+    assert "FROM ai-guardian-readiness" in qwen_image["run"]
+    assert runner.QWEN_UPSTREAM_COMMIT in qwen_image["run"]
+    assert 'RUN test "$(qwen --version)" = "0.29.4"' in qwen_image["run"]
+    assert 'QWEN_HOME="/sandbox/.qwen"' in qwen_image["run"]
     kilo_job = workflow["jobs"]["kilo-cli-smoke"]
     assert not kilo_job.get("continue-on-error", False)
     kilo_image = next(
@@ -255,6 +276,11 @@ def test_audited_client_host_settings_and_credentials_do_not_enter_smoke(
         "OPENCLAW_CONFIG_PATH",
         "XAI_API_KEY",
         "GOOSE_PATH_ROOT",
+        "QWEN_HOME",
+        "QWEN_RUNTIME_DIR",
+        "QWEN_CODE_SYSTEM_SETTINGS_PATH",
+        "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+        "QWEN_CODE_HOOK_APPROVALS_PATH",
     )
     for name in names:
         monkeypatch.setenv(name, "private-host-setting")
@@ -360,6 +386,52 @@ def test_grok_invocation_uses_local_model_without_granting_native_hook_trust(run
 def test_a_blocked_cli_has_no_fallback_case_profile(runner):
     with pytest.raises(ValueError, match="no credential-free smoke path"):
         runner.smoke_cases("copilot")
+
+
+def test_qwen_limited_profile_is_explicit_and_does_not_inherit_output_or_write(runner):
+    assert {case.name for case in runner.smoke_cases("qwen")} == {
+        "prompt_injection",
+        "topic_blocking",
+        "secret",
+        "pii",
+        "ssrf",
+        "config_exfil",
+        "command_credential",
+        "clean_tool",
+        "allowed",
+        "topic_blocking_clean",
+        "mcp_version",
+    }
+    assert "qwen" not in runner.PARTIAL_SMOKE_CLIS
+    assert "qwen" in runner.MCP_EVIDENCE_PROXY_SMOKE_CLIS
+    assert not runner.HTTP_REQUEST_CREDENTIAL_CASES.intersection(
+        case.name for case in runner.smoke_cases("qwen")
+    )
+
+
+@pytest.mark.parametrize(
+    "output,code,expected",
+    [
+        ("0.29.4\n", 0, True),
+        ("Qwen Code 0.29.4\n", 0, True),
+        ("0.29.5\n", 0, False),
+        ("0.29.4-beta\n", 0, False),
+        ("0.29.4+other\n", 0, False),
+        ("0.29.4\n0.29.4", 0, False),
+        ("0.29.4\n", 1, False),
+        ("private diagnostic", 0, False),
+    ],
+)
+def test_qwen_version_preflight_fails_closed_without_private_diagnostics(
+    runner, monkeypatch, capsys, output, code, expected
+):
+    monkeypatch.setattr(
+        runner,
+        "_exec",
+        lambda *a: subprocess.CompletedProcess(a, code, output, "private stderr"),
+    )
+    assert runner._verify_qwen_version("docker", "owned", 2) is expected
+    assert "private" not in capsys.readouterr().out
 
 
 def test_grok_model_configuration_preserves_mcp_hooks_and_is_idempotent(

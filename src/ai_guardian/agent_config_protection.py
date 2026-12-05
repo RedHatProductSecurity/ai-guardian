@@ -11,6 +11,7 @@ import os
 import posixpath
 import re
 import shlex
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -170,6 +171,7 @@ _PROJECT_ARTIFACTS: Dict[str, Tuple[Tuple[str, bool], ...]] = {
     "codex": ((".codex", True),),
     "windsurf": ((".windsurf", True), (".codeium/windsurf", True)),
     "gemini": ((".gemini", True),),
+    "qwen": ((".qwen", True), (".mcp.json", False), ("QWEN.md", False)),
     "antigravity": ((".agents", True),),
     "cline": ((".clinerules", True),),
     "zoocode": ((".clinerules", True),),
@@ -205,6 +207,7 @@ _GLOBAL_ARTIFACT_ROOTS: Dict[str, Tuple[str, ...]] = {
     "codex": ("~/.codex",),
     "windsurf": ("~/.windsurf", "~/.codeium/windsurf"),
     "gemini": ("~/.gemini",),
+    "qwen": ("~/.qwen",),
     "antigravity": ("~/.gemini/config",),
     "cline": ("~/.cline",),
     "zoocode": ("~/.cline",),
@@ -588,6 +591,48 @@ def build_agent_config_inventory(
                 recursive=True,
                 kind="managed integration root",
             )
+        if key == "qwen":
+            _add_path(
+                paths,
+                seen,
+                os.environ.get("QWEN_CODE_HOOK_APPROVALS_PATH"),
+                key,
+                "global",
+                active_project,
+                kind="hook approval configuration",
+            )
+            _add_path(
+                paths,
+                seen,
+                "~/.agents/skills",
+                key,
+                "global",
+                active_project,
+                recursive=True,
+                kind="shared agent skills",
+            )
+            # Qwen Code v0.29.4 also loads system settings/defaults outside
+            # QWEN_HOME; defaults follow the selected system settings file.
+            system_settings = os.environ.get("QWEN_CODE_SYSTEM_SETTINGS_PATH") or {
+                "darwin": "/Library/Application Support/QwenCode/settings.json",
+                "win32": "C:/ProgramData/qwen-code/settings.json",
+            }.get(sys.platform, "/etc/qwen-code/settings.json")
+            system_defaults = os.environ.get(
+                "QWEN_CODE_SYSTEM_DEFAULTS_PATH"
+            ) or posixpath.join(
+                posixpath.dirname(system_settings.replace("\\", "/")),
+                "system-defaults.json",
+            )
+            for system_path in (system_settings, system_defaults):
+                _add_path(
+                    paths,
+                    seen,
+                    system_path,
+                    key,
+                    "system",
+                    active_project,
+                    kind="system configuration",
+                )
         try:
             setup_path = setup.get_config_path(key, scope="user")
         except (OSError, ValueError) as exc:

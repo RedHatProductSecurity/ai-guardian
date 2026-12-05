@@ -20,6 +20,7 @@ from ai_guardian.constants import (
     HookEvent,
     MANAGED_HOOK_EVENTS_BY_IDE,
     OMP_MANAGED_HOOK_EVENTS,
+    QWEN_MANAGED_HOOK_EVENTS,
 )
 from ai_guardian.cli_runtime import detect_cli_runtime, pre_1_0_cli_advisory
 from ai_guardian.ide_registry import get_ide_integration
@@ -186,7 +187,7 @@ def _hook_config_schema_error(
                     f"Invalid {format_name} schema in {config_path}: "
                     f"'{hook_path}.{event_name}' must be a list"
                 )
-        if ide_type == "gemini":
+        if ide_type in ("gemini", "qwen"):
             for event_name, entries in hooks.items():
                 if not isinstance(entries, list):
                     continue
@@ -607,6 +608,33 @@ class IDESetup:
                 }
             },
         },
+        "qwen": {
+            "name": "Qwen Code",
+            "mcp_client_name": "qwen",
+            "config_path": "~/.qwen/settings.json",
+            "config_dir_env_var": "QWEN_HOME",
+            "config_filename": "settings.json",
+            "hooks": {
+                event: [
+                    {
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": "ai-guardian",
+                                "timeout": 60,
+                                **(
+                                    {"onFailure": "block"}
+                                    if event
+                                    in ("UserPromptSubmit", "PreToolUse", "PostToolUse")
+                                    else {}
+                                ),
+                            }
+                        ]
+                    }
+                ]
+                for event in QWEN_MANAGED_HOOK_EVENTS
+            },
+        },
         "antigravity": {
             "name": "Antigravity CLI",
             "mcp_client_name": "antigravity",
@@ -931,6 +959,20 @@ class IDESetup:
 
             return str(goose_hook_path(scope, project_dir))
 
+        if ide_type == "qwen":
+            if scope == "project":
+                if not project_dir:
+                    raise ValueError(
+                        "Qwen Code project setup requires a project directory"
+                    )
+                return str(
+                    Path(project_dir).expanduser().absolute()
+                    / ".qwen"
+                    / "settings.json"
+                )
+            if scope not in ("user", "auto"):
+                raise ValueError("Qwen Code scope must be 'user', 'project', or 'auto'")
+
         if ide_type == "cursor" and scope == "project":
             # An explicit project target is already the workspace selected by
             # the caller. Do not walk arbitrary parents looking for a
@@ -1185,7 +1227,7 @@ class IDESetup:
 
         if ide_type == "goose" and integrity and scope == "user" and not project_dir:
             scope = "auto"
-        if ide_type in ("cursor", "pi", "goose"):
+        if ide_type in ("cursor", "pi", "goose", "qwen"):
             config_path_str = self.get_config_path(
                 ide_type, scope=scope, project_dir=project_dir
             )
@@ -1199,6 +1241,7 @@ class IDESetup:
             if self.check_hooks_configured(config_path, ide_type) and ide_type not in (
                 "opencode",
                 "goose",
+                "qwen",
             ):
                 return True, f"{ide_name}: configured"
             verification = self.verify_hooks_for_ide(
@@ -1652,6 +1695,32 @@ class IDESetup:
 
         installed_hooks = self._installed_hook_map(installed, ide_type)
 
+        expected_qwen = {}
+        if ide_type == "qwen":
+            result["hook_runtime_status"] = "unverified"
+            result["project_hook_approval"] = (
+                "unverified" if scope == "project" else "not-required"
+            )
+            if installed.get("disableAllHooks") is True:
+                result["diagnostics"].append(
+                    "Qwen Code hooks are disabled by disableAllHooks"
+                )
+            if scope == "project":
+                user_path = Path(
+                    self.get_config_path("qwen") or "~/.qwen/settings.json"
+                ).expanduser()
+                user_config, user_error = _load_cli_config(user_path)
+                if user_error:
+                    result["diagnostics"].append(user_error)
+                elif user_config and user_config.get("disableAllHooks") is True:
+                    result["diagnostics"].append(
+                        "Qwen Code user settings disable all hooks"
+                    )
+
+            expected_qwen = _substitute_command(
+                config["hooks"], _resolve_binary_path(), "qwen"
+            )
+
         for event_name in manifest:
             value = (
                 installed_hooks.get(event_name)
@@ -1664,6 +1733,22 @@ class IDESetup:
                 status = "healthy"
             else:
                 status = "changed"
+            if ide_type == "qwen" and status == "healthy":
+                owned_entries = []
+                for entry in value if isinstance(value, list) else []:
+                    if not isinstance(entry, dict) or not isinstance(
+                        entry.get("hooks"), list
+                    ):
+                        continue
+                    owned_handlers = [
+                        handler
+                        for handler in entry["hooks"]
+                        if self._contains_owned_command(handler)
+                    ]
+                    if owned_handlers:
+                        owned_entries.append({**entry, "hooks": owned_handlers})
+                if owned_entries != expected_qwen[event_name]:
+                    status = "changed"
             result["events"][event_name] = status
 
         if isinstance(installed_hooks, dict):
@@ -1897,7 +1982,9 @@ class IDESetup:
                 combined[key] = mcp[key]
         if mcp.get("mcp_diagnostic"):
             combined.setdefault("diagnostics", []).append(mcp["mcp_diagnostic"])
-        mcp_optional = ide_type == "pi" and combined.get("mcp_status") == "disabled"
+        mcp_optional = ide_type == "qwen" or (
+            ide_type == "pi" and combined.get("mcp_status") == "disabled"
+        )
         combined["healthy"] = combined["hooks_healthy"] and (
             mcp_optional or combined["mcp_installed"] is True
         )
@@ -2723,9 +2810,9 @@ class IDESetup:
 
             return existing_config, warnings
 
-        elif ide_type == "gemini":
+        elif ide_type in ("gemini", "qwen"):
             current_hooks = existing_config.get("hooks", {})
-            if isinstance(current_hooks, list):
+            if ide_type == "gemini" and isinstance(current_hooks, list):
                 # Migrate the former flat event/command entries while keeping
                 # unrelated command hooks intact in Gemini's current grouped
                 # event format.
@@ -2764,8 +2851,12 @@ class IDESetup:
                 current_hooks = {}
             existing_config["hooks"] = current_hooks
 
-            managed_events = set(self.expected_hook_manifest("gemini"))
-            template_hooks = ai_guardian_hooks.get("hooks", {})
+            managed_events = self.expected_hook_manifest(ide_type)
+            template_hooks = (
+                ai_guardian_hooks
+                if ide_type == "qwen"
+                else ai_guardian_hooks.get("hooks", {})
+            )
             if not isinstance(template_hooks, dict):
                 template_hooks = {}
             for event_name in managed_events:
@@ -3701,6 +3792,8 @@ class IDESetup:
         ide_config = self.IDE_CONFIGS.get(ide_type, {})
         if ide_type == "dummy-agent" or ide_config.get("mcp_only"):
             return False
+        if ide_type == "qwen":
+            return False
         if ide_type == "omp":
             hook = config_path / "ai-guardian.ts"
             if not hook.is_file():
@@ -3822,7 +3915,7 @@ class IDESetup:
             if ide_type not in self.IDE_CONFIGS:
                 return False, f"Unknown IDE type: {ide_type}"
 
-            if ide_type in ("cursor", "pi", "omp", "goose", "kilo"):
+            if ide_type in ("cursor", "pi", "omp", "goose", "kilo", "qwen"):
                 if project_dir and scope == "user":
                     scope = "project"
                 if scope not in ("user", "project"):
@@ -3845,7 +3938,7 @@ class IDESetup:
                         )
                     project_dir = str(
                         project_path.absolute()
-                        if ide_type == "kilo"
+                        if ide_type in ("kilo", "qwen")
                         else project_path.resolve()
                     )
                 else:
@@ -3871,6 +3964,12 @@ class IDESetup:
                 return False, f"Unknown IDE type: {ide_type}"
             config_path = Path(config_path_value).expanduser()
             ide_name = ide_config["name"]
+
+            if ide_type == "qwen" and scope == "project" and project_dir:
+                try:
+                    ensure_project_path_no_symlink(config_path, project_dir)
+                except ValueError as exc:
+                    return False, f"Refusing unsafe Qwen Code project path: {exc}"
 
             if ide_type == "kilo" and scope == "project" and project_dir:
                 try:
@@ -4053,7 +4152,7 @@ class IDESetup:
                 merged_config, hook_warnings = self.merge_hooks(
                     existing_config, resolved_hooks, ide_type
                 )
-            elif ide_type == "gemini":
+            elif ide_type in ("gemini", "qwen"):
                 merged_config, hook_warnings = self.merge_hooks(
                     existing_config, resolved_hooks, ide_type
                 )
@@ -4100,9 +4199,14 @@ class IDESetup:
             config_path.parent.mkdir(parents=True, exist_ok=True)
 
             # Write merged config
-            with open(config_path, "w", encoding="utf-8") as f:
-                json.dump(merged_config, f, indent=2)
-                f.write("\n")  # Add trailing newline
+            if ide_type == "qwen" and scope == "project" and project_dir:
+                write_project_text_no_symlink(
+                    config_path, json.dumps(merged_config, indent=2) + "\n", project_dir
+                )
+            else:
+                with open(config_path, "w", encoding="utf-8") as f:
+                    json.dump(merged_config, f, indent=2)
+                    f.write("\n")  # Add trailing newline
 
             # Generate VBS wrapper on Windows for fully hidden execution
             vbs_path = _create_vbs_wrapper(

@@ -653,6 +653,8 @@ _LAUNCHER_ACTIONS = {
     "uv": frozenset({"run", "tool"}),
     "yarn": frozenset({"dlx", "exec", "run"}),
 }
+# Package launchers can use a name different from the installed executable.
+_HOST_CLI_PACKAGES = {"qwen": ("@qwen-code/qwen-code",)}
 _OPTION_ARGUMENTS = frozenset(
     {
         "-c",
@@ -675,6 +677,7 @@ _OPTION_ARGUMENTS = frozenset(
         "--file",
         "--group",
         "--host",
+        "--package",
         "--project",
         "--prompt",
         "--python",
@@ -965,6 +968,9 @@ def _contains_target_cli_in_tokens(
     command = _command_basename(command_token)
     if command in target_executables:
         return True
+    launcher_stem = re.sub(r"\.(?:bat|cmd|exe)$", "", command)
+    if launcher_stem in _DIRECT_COMMAND_WRAPPERS or launcher_stem in _LAUNCHER_ACTIONS:
+        command = launcher_stem
 
     if _is_python_executable(command_token):
         script_index = _script_file_index(tokens, index + 1)
@@ -1014,21 +1020,25 @@ def _contains_target_cli_in_tokens(
             return _command_basename(tokens[script_index]) in target_executables
         return False
 
-    if command in _DIRECT_COMMAND_WRAPPERS:
+    if command in _DIRECT_COMMAND_WRAPPERS or command in _LAUNCHER_ACTIONS:
         child_index = _launcher_child_index(tokens, index + 1, command)
         if child_index is not None:
-            return _contains_target_cli_in_tokens(
-                tokens[child_index:],
-                target_executables,
-                module_prefixes,
-                depth + 1,
-                reject_opaque_powershell=reject_opaque_powershell,
-            )
-        return False
-
-    if command in _LAUNCHER_ACTIONS:
-        child_index = _launcher_child_index(tokens, index + 1, command)
-        if child_index is not None:
+            if (
+                child_index < len(tokens)
+                and command in {"npx", "bunx", "npm", "pnpm", "yarn"}
+                and "run" not in tokens[index + 1 : child_index]
+            ):
+                package = _clean_command_token(tokens[child_index])
+                for executable, packages in _HOST_CLI_PACKAGES.items():
+                    if executable in target_executables and any(
+                        package == name
+                        or (
+                            package.startswith(name + "@")
+                            and len(package) > len(name) + 1
+                        )
+                        for name in packages
+                    ):
+                        return True
             return _contains_target_cli_in_tokens(
                 tokens[child_index:],
                 target_executables,

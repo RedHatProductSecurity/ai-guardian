@@ -69,6 +69,78 @@ def _args(**overrides):
     return SimpleNamespace(**values)
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+def test_container_tls_is_provisioned_separately_from_host_identity(tmp_path, enabled):
+    from ai_guardian.sandbox import _container_create
+
+    host = {
+        "daemon": {
+            "rest_tls": {
+                "enabled": enabled,
+                "cert_file": "/host/certificate.pem",
+                "key_file": "/host/private.key",
+            }
+        }
+    }
+    source = tmp_path / "ai-guardian.json"
+    source.write_text(json.dumps(host), encoding="utf-8")
+    args = _args(sandbox_command="create", config_dir=str(tmp_path), cli="qwen")
+    bundle = tmp_path / "independent-identity"
+    with patch(
+        "ai_guardian.daemon.container_tls.prepare_container_tls", return_value=bundle
+    ) as prepare:
+        command, _ = _container_create(args)
+    assert prepare.call_count == int(enabled)
+    assert "/host/private.key" not in " ".join(command)
+    assert "AI_GUARDIAN_REST_HOST=0.0.0.0" not in command
+    assert source.read_text(encoding="utf-8") == json.dumps(host)
+    if enabled:
+        assert (
+            f"{bundle / 'server'}:/sandbox/.config/ai-guardian/container-tls:ro,z"
+            in command
+        )
+        assert (
+            "AI_GUARDIAN_CONTAINER_TLS_DIR=/sandbox/.config/ai-guardian/container-tls"
+            in command
+        )
+    else:
+        assert not hasattr(args, "_container_tls_bundle")
+
+
+@pytest.mark.parametrize("result", [0, 1])
+def test_container_trust_is_enrolled_only_for_successful_verified_creation(
+    tmp_path, result
+):
+    from ai_guardian.sandbox import _create
+
+    (tmp_path / "ai-guardian.json").write_text(
+        json.dumps({"daemon": {"rest_tls": {"enabled": True}}}), encoding="utf-8"
+    )
+    args = _args(sandbox_command="create", config_dir=str(tmp_path), cli="qwen")
+    bundle = tmp_path / "identity"
+    with (
+        patch(
+            "ai_guardian.daemon.container_tls.prepare_container_tls",
+            return_value=bundle,
+        ),
+        patch("ai_guardian.daemon.container_tls.enroll_container_tls") as enroll,
+        patch("ai_guardian.sandbox._run", return_value=result),
+        patch(
+            "ai_guardian.sandbox._run_capture",
+            return_value=subprocess.CompletedProcess([], 0, "a" * 64 + "\n", ""),
+        ) as inspect,
+    ):
+        assert _create(args, interactive=False) == result
+    if result == 0:
+        inspect.assert_called_once_with(
+            ["podman", "inspect", "--format", "{{.Id}}", "demo"]
+        )
+        enroll.assert_called_once_with(bundle, "podman", "a" * 64)
+    else:
+        inspect.assert_not_called()
+        enroll.assert_not_called()
+
+
 @pytest.fixture(autouse=True)
 def sandbox_names_are_available():
     """Keep command-construction tests independent of installed runtimes."""
@@ -84,12 +156,16 @@ def sandbox_names_are_available():
             "VERTEX_AI_REGION",
             "VERTEX_LOCATION",
             "OPENAI_API_KEY",
+            "OPENAI_BASE_URL",
+            "OPENAI_MODEL",
+            "OPENAI_WIRE_API",
             "OPENCODE_API_KEY",
             "GOOGLE_APPLICATION_CREDENTIALS",
         )
     }
     with (
         patch("ai_guardian.sandbox._sandbox_name_exists", return_value=False),
+        patch("ai_guardian.sandbox._container_id", return_value="0" * 64),
         patch.dict(os.environ, credential_environment, clear=False),
     ):
         yield
@@ -713,6 +789,63 @@ def test_container_create_is_detached_and_keeps_config_read_only(tmp_path):
     )
     assert f"{repo}:/sandbox/repo" in command
     assert command[-3:] == ["example/ai-guardian:test", "bash", "-l"]
+
+
+@pytest.mark.parametrize("engine", ["docker", "podman"])
+def test_normal_qwen_runtime_selects_local_home_and_provider_without_argv_secrets(
+    tmp_path, engine
+):
+    args = _args(
+        sandbox_command="create",
+        runtime="container",
+        container_engine=engine,
+        cli="qwen",
+        image="example/ai-guardian:qwen",
+        profile="@strict",
+        config_dir=str(tmp_path / "config"),
+        environment=[],
+    )
+    provider_environment = {
+        "QWEN_HOME": str(tmp_path / "host-qwen-private"),
+        "OPENAI_API_KEY": "synthetic-qwen-credential",
+        "OPENAI_BASE_URL": "http://mock-provider.invalid/v1",
+        "OPENAI_MODEL": "synthetic-qwen-model",
+        "OPENAI_WIRE_API": "responses",
+    }
+    with (
+        patch.dict(os.environ, provider_environment, clear=False),
+        patch(
+            "ai_guardian.sandbox.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 0),
+        ) as run,
+    ):
+        assert handle_sandbox_command(args) == 0
+    command = run.call_args.args[0]
+    assert command[0] == engine
+    assert "AI_GUARDIAN_AGENT=qwen" in command
+    assert "AI_GUARDIAN_PROFILE=@strict" in command
+    assert "QWEN_HOME=/sandbox/.qwen" in command
+    assert not any("host-qwen-private" in argument for argument in command)
+    for name in (
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "OPENAI_MODEL",
+        "OPENAI_WIRE_API",
+    ):
+        assert name in command
+        assert provider_environment[name] not in command
+        assert run.call_args.kwargs["env"][name] == provider_environment[name]
+    assert command[-3:] == ["example/ai-guardian:qwen", "bash", "-l"]
+
+
+def test_qwen_openshell_selection_fails_before_runtime_contact():
+    args = _args(sandbox_command="create", runtime="openshell", cli="qwen")
+    with patch("ai_guardian.sandbox.subprocess.run") as run:
+        with pytest.raises(
+            ValueError, match="CLI 'qwen' is not supported for openshell"
+        ):
+            _validate_create_options(args)
+    run.assert_not_called()
 
 
 def test_sandbox_create_rejects_container_network_for_openshell():

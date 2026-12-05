@@ -71,6 +71,28 @@ Docker/Podman sandbox. Replace `guardian-codex` with any unused sandbox name.
 Container sandboxes keep the host's Codex directory isolated. Complete the
 login inside the named sandbox.
 
+### Managed daemon TLS
+
+When `ai-guardian sandbox create --runtime container` stages a TLS-enabled host
+configuration or profile, it provisions an independent sandbox certificate,
+private key and bearer token. Host certificate paths are not valid container
+paths, and the host daemon's private key is never copied into the sandbox.
+The writable sandbox configuration keeps its security rules while its daemon
+uses the sandbox-specific identity. Invalid provisioning stops startup rather
+than falling back to plaintext.
+
+The tray verifies the certificate against host-owned trust enrolled for the exact
+engine/container ID. Discovery does not learn trust from container labels or
+accept arbitrary certificates. Keep the host's `container-tls` state directory
+between tray restarts; recreating a sandbox enrolls a new identity. Certificates
+last one year; renew the identity before expiry. TLS material in hand-written
+`podman run`/`docker run` deployments requires separate explicit provisioning.
+
+The daemon already detects Podman/Docker and chooses its container listener
+address automatically. The image and entrypoint do not need a forced bind-host
+environment override; explicitly configured listener addresses remain honored.
+Published host ports are separate from the internal listener port.
+
 ### Case 1 — Docker/Podman + Codex OAuth
 
 **Prerequisites**
@@ -146,6 +168,32 @@ sandbox remains available.
 
 The key is passed to the container because it is present in the environment
 when the sandbox is created. Do not commit it or copy it into the repository.
+
+## Qwen Code in container sandboxes
+
+Qwen Code `0.29.4` is bundled in the normal Docker/Podman image, not the
+OpenShell image. Use an image whose AI Guardian package includes Qwen setup.
+The sandbox uses its own `QWEN_HOME=/sandbox/.qwen`; host Qwen login and
+settings directories are not shared.
+
+Export `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `OPENAI_MODEL` for your
+OpenAI-compatible provider in the launching environment, then create:
+
+```bash
+ai-guardian sandbox create --runtime container --name guardian-qwen \
+    --cli qwen --profile @strict --repo .
+ai-guardian sandbox connect guardian-qwen
+# Inside the container:
+qwen
+```
+
+The key is forwarded by variable name, not placed in the runtime command or
+written into Qwen settings. It remains readable by processes inside the
+container. Without an exported key, use Qwen's `/auth` inside the container.
+Live image/provider and Desktop/Web Shell qualification remain separate from
+unit validation. See [Qwen container configuration](../container/README.md#qwen-code-in-the-normal-image)
+for the version/license, settings merge, hook-mode exclusions, and validation
+boundaries. `--runtime openshell --cli qwen` is rejected.
 
 ## OpenShell provider setup
 

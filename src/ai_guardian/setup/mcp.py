@@ -463,6 +463,12 @@ _MCP_IDE_CONFIGS: Dict[str, Dict[str, Any]] = {
         "config_key": "mcpServers",
         "skill_dir": ".gemini/skills",
     },
+    "qwen": {
+        "config_file": "~/.qwen/settings.json",
+        "config_key": "mcpServers",
+        "skill_dir": ".qwen/skills",
+        "mcp_client_name": "qwen",
+    },
     "antigravity": {
         "config_file": "~/.gemini/config/mcp_config.json",
         "config_key": "mcpServers",
@@ -1475,6 +1481,13 @@ def get_mcp_config_path(
         return goose_hook_path(scope, project_dir).parent.parent / ".mcp.json"
     if ide_type == "codex":
         return get_codex_mcp_config_path()
+    if ide_type == "qwen":
+        from ai_guardian.setup.hooks import IDESetup
+
+        path = IDESetup().get_config_path(
+            ide_type, scope=scope, project_dir=project_dir
+        )
+        return Path(path).expanduser() if path else None
 
     mcp_ide = _MCP_IDE_CONFIGS.get(ide_type)
     if not mcp_ide:
@@ -2016,7 +2029,7 @@ def _install_mcp_config(
     if config_path is None:
         return None
 
-    if ide_type == "kilo" and scope == "project":
+    if ide_type in ("kilo", "qwen") and scope == "project":
         if not project_dir:
             logger.warning("Kilo project MCP setup requires a project directory")
             return None
@@ -2085,9 +2098,9 @@ def _install_mcp_config(
             mcp_entry["enabled"] = True
     else:
         mcp_entry = dict(_MCP_SERVER_ENTRY)
-        if ide_type == "omp":
+        if ide_type in ("omp", "qwen"):
             command = _resolved_mcp_command()
-            if command[1:] == ["-m", "ai_guardian", "mcp-server"]:
+            if ide_type == "omp" and command[1:] == ["-m", "ai_guardian", "mcp-server"]:
                 # Match the signed owned runtime and retain its virtualenv.
                 command[0] = sys.executable
                 abs_path = f"{command[0]} -m ai_guardian"
@@ -2122,7 +2135,7 @@ def _install_mcp_config(
     if not _backup_before_write(setup, config_path, "MCP setup"):
         return None
     serialized_config = json.dumps(config, indent=2) + "\n"
-    if ide_type == "kilo" and scope == "project":
+    if ide_type in ("kilo", "qwen") and scope == "project":
         try:
             write_project_text_no_symlink(config_path, serialized_config, project_root)
         except (OSError, ValueError) as exc:
@@ -2357,7 +2370,7 @@ def _remove_mcp_config(
     if config_path is None:
         return None
 
-    if ide_type == "kilo" and scope == "project":
+    if ide_type in ("kilo", "qwen") and scope == "project":
         if not project_dir:
             logger.warning("Kilo project MCP removal requires a project directory")
             return None
@@ -2427,9 +2440,14 @@ def _remove_mcp_config(
             del config[key]
         if not _backup_before_write(setup, config_path, "MCP removal"):
             return None
-        with open(config_path, "w", encoding="utf-8") as f:
-            json.dump(config, f, indent=2)
-            f.write("\n")
+        if ide_type == "qwen" and scope == "project":
+            write_project_text_no_symlink(
+                config_path, json.dumps(config, indent=2) + "\n", project_root
+            )
+        else:
+            with open(config_path, "w", encoding="utf-8") as f:
+                json.dump(config, f, indent=2)
+                f.write("\n")
         print(f"  MCP: Removed ai-guardian MCP server from {config_path}")
     else:
         print("  MCP: ai-guardian MCP server not found in config")

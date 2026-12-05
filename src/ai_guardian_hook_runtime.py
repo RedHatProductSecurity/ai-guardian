@@ -155,6 +155,7 @@ _JSON_PROTOCOLS = {
     "cursor",
     "copilot",
     "gemini",
+    "qwen",
     "cline",
     "antigravity",
     "pi",
@@ -434,11 +435,12 @@ def build_failure_response(
     kind = _event_kind(hook_data)
     result: Dict[str, Any] = {"output": None, "exit_code": 0, "_hook_failure": True}
 
-    if protocol == "goose":
+    if protocol in {"goose", "qwen"}:
         # The installed Goose action promises fail-closed PreToolUse even when
         # the package cannot import or the global scan-error policy is allow.
-        # Return an undecided failure (nonzero), letting Goose's on_failure
-        # enforce that promise. Passive events and Stop have no such promise.
+        # Qwen likewise installs onFailure:block. Return an undecided failure
+        # so the host enforces its event-specific failure contract. Passive
+        # events do not gain result containment from this setting.
         result["exit_code"] = 1
         return result
     if protocol == "cursor":
@@ -533,6 +535,39 @@ def ensure_hook_response(
 
     if protocol == "goose" and response.get("_hook_failure"):
         return build_failure_response(hook_data, action)
+
+    if protocol == "qwen":
+        if response.get("_hook_failure") or exit_code != 0:
+            return build_failure_response(hook_data, action)
+        if kind == "lifecycle" and output is None:
+            normalized["output"] = output = "{}"
+        if not isinstance(output, (dict, str)):
+            return build_failure_response(hook_data, action)
+        try:
+            parsed_qwen = output if isinstance(output, dict) else json.loads(output)
+        except (TypeError, ValueError):
+            return build_failure_response(hook_data, action)
+        if not isinstance(parsed_qwen, dict):
+            return build_failure_response(hook_data, action)
+        specific = parsed_qwen.get("hookSpecificOutput", {})
+        if not isinstance(specific, dict):
+            return build_failure_response(hook_data, action)
+        if (
+            ("continue" in parsed_qwen and type(parsed_qwen["continue"]) is not bool)
+            or parsed_qwen.get("decision", "block") not in ("block", "allow", "deny")
+            or specific.get("permissionDecision", "deny")
+            not in ("allow", "deny", "ask")
+        ):
+            return build_failure_response(hook_data, action)
+        denied = (
+            specific.get("permissionDecision") == "deny"
+            and specific.get("hookEventName") == "PreToolUse"
+            if kind in {"pre", "read"}
+            else parsed_qwen.get("decision") in ("block", "deny")
+            and parsed_qwen.get("continue") is False
+        )
+        if response.get("_blocked") and not denied:
+            return build_failure_response(hook_data, action)
 
     if protocol == "goose" and kind == "pre":
         if isinstance(output, dict):

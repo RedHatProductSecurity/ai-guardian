@@ -7,13 +7,19 @@ import re
 import stat
 import subprocess
 import sys
+import sys
 import time
 from pathlib import Path
 
 import pytest
 import yaml
 
-from ai_guardian.ide_registry import SUPPORTED_CLI_IDE_TYPES, SUPPORTED_IDE_TYPES
+from ai_guardian.ide_registry import (
+    SUPPORTED_CLI_IDE_TYPES,
+    SUPPORTED_CONTAINER_CLI_IDE_TYPES,
+    SUPPORTED_IDE_TYPES,
+    SUPPORTED_OPENSHELL_CLI_IDE_TYPES,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Keep launcher coverage aligned with qualified image/runtime support.
@@ -157,6 +163,26 @@ def test_normal_image_precreates_writable_client_config_parents():
     assert "/sandbox/.config/ai-guardian/profiles" in dockerfile
     assert "chown -R sandbox:sandbox /sandbox/.claude /sandbox/.config" in normalized
     assert "/sandbox/.grok" in chown_clause
+    assert "/sandbox/.qwen" in chown_clause
+
+
+def test_qwen_is_pinned_and_executable_only_in_the_normal_image():
+    normal = DOCKERFILE.read_text(encoding="utf-8")
+    openshell = OPENSHELL_DOCKERFILE.read_text(encoding="utf-8")
+
+    assert normal.count("ARG QWEN_VERSION=0.29.4") == 2
+    assert '"@qwen-code/qwen-code@${QWEN_VERSION}"' in normal
+    assert "b3a9f5dd83bc543abeb10c5343a2d123655130ae" in normal
+    assert "Qwen Code is Apache-2.0" in normal
+    assert "'/opt/npm/lib/node_modules/@qwen-code/qwen-code'" in normal
+    assert "test -x /opt/npm/bin/qwen" in normal
+    assert "test -x /usr/local/bin/qwen" in normal
+    assert 'QWEN_INSTALLED_VERSION="$(qwen --version)"' in normal
+    assert normal.count('test "$QWEN_INSTALLED_VERSION" = "${QWEN_VERSION}"') == 2
+    assert "ENV QWEN_HOME=/sandbox/.qwen" in normal
+    assert "qwen" in SUPPORTED_CONTAINER_CLI_IDE_TYPES
+    assert "qwen" not in SUPPORTED_OPENSHELL_CLI_IDE_TYPES
+    assert "qwen" not in openshell.lower()
 
 
 def test_docs_requirements_pin_mkdocstrings_compatible_pymdown_extensions():
@@ -178,6 +204,85 @@ class TestContainerLaunchers:
             )
             assert result.returncode == 0, result.stderr
             assert os.access(script, os.X_OK), f"{script} must be executable"
+
+    @pytest.mark.parametrize(
+        ("version", "exit_code", "allowed"),
+        [("0.29.4", "0", True), ("0.29.5", "0", False), ("0.29.4", "1", False)],
+    )
+    def test_qwen_image_version_gate_requires_success_and_exact_pin(
+        self, tmp_path, version, exit_code, allowed
+    ):
+        dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+        version_check = re.search(
+            r'QWEN_INSTALLED_VERSION="\$\(qwen --version\)" \\\n'
+            r'\s*&& test "\$QWEN_INSTALLED_VERSION" = "\$\{QWEN_VERSION\}"',
+            dockerfile,
+        )
+        assert version_check
+        _executable_script(
+            tmp_path / "qwen",
+            '#!/usr/bin/env bash\nprintf "%s\\n" "$MOCK_VERSION"\nexit "$MOCK_STATUS"\n',
+        )
+        result = subprocess.run(
+            ["bash", "-c", version_check.group(0)],
+            env={
+                "PATH": f"{tmp_path}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                "QWEN_VERSION": "0.29.4",
+                "MOCK_VERSION": version,
+                "MOCK_STATUS": exit_code,
+            },
+            capture_output=True,
+            text=True,
+        )
+        assert (result.returncode == 0) is allowed
+
+    @pytest.mark.parametrize("engine_name", ["docker", "podman"])
+    def test_qwen_launcher_forwards_openai_by_name_and_isolates_home(
+        self, tmp_path, engine_name
+    ):
+        capture = tmp_path / "run.args"
+        engine = _capture_script(tmp_path / engine_name)
+        env = _launcher_env(tmp_path, engine, capture)
+        env.update(
+            QWEN_HOME=str(tmp_path / "host-private-qwen"),
+            OPENAI_API_KEY="synthetic-qwen-credential",
+            OPENAI_BASE_URL="http://mock-provider.invalid/v1",
+            OPENAI_MODEL="synthetic-qwen-model",
+            OPENAI_WIRE_API="responses",
+        )
+        result = subprocess.run(
+            ["bash", str(RUN_SCRIPT), "--agent", "qwen", "--profile", "@strict"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+        assert result.returncode == 0, result.stderr
+        args = _captured_args(capture)
+        values = _env_values(args, "-e")
+        assert args[-1] == "qwen"
+        assert "AI_GUARDIAN_AGENT=qwen" in values
+        assert "AI_GUARDIAN_PROFILE=@strict" in values
+        assert "QWEN_HOME=/sandbox/.qwen" in values
+        for name in (
+            "OPENAI_API_KEY",
+            "OPENAI_BASE_URL",
+            "OPENAI_MODEL",
+            "OPENAI_WIRE_API",
+        ):
+            assert name in values
+            assert env[name] not in args
+        assert not _volume_values(args)
+        assert env["QWEN_HOME"] not in "\n".join(args)
+        assert env["OPENAI_API_KEY"] not in result.stdout + result.stderr
+        assert "Auth:     OpenAI-compatible API key" in result.stdout
+
+    def test_help_advertises_qwen_in_normal_launcher(self):
+        result = subprocess.run(
+            ["bash", str(RUN_SCRIPT), "--help"], capture_output=True, text=True
+        )
+        assert result.returncode == 0
+        assert "qwen" in result.stdout.split("Supported agents:", 1)[1].split()
 
     def test_normal_image_keeps_normal_runtime_layout(self):
         dockerfile = DOCKERFILE.read_text(encoding="utf-8")
@@ -349,6 +454,7 @@ class TestContainerLaunchers:
         assert "CLI_AGENT_IDES=(codex claude opencode)" in openshell_runtime
         assert "    claude" in openshell_runtime
         assert "    opencode" in openshell_runtime
+        assert "qwen" not in openshell_runtime
 
     def test_fedora_openshell_selinux_guidance_preserves_host_hardening(self):
         troubleshooting = TROUBLESHOOTING_DOC.read_text(encoding="utf-8")
@@ -960,6 +1066,509 @@ class TestContainerLaunchers:
         assert f"AI_GUARDIAN_AGENT={agent}" in _env_values(
             _captured_args(capture), "-e"
         )
+
+
+@pytest.fixture
+def qwen_entrypoint_env(tmp_path):
+    """Isolate setup and execution from real CLIs, homes, daemons and credentials."""
+    _executable_script(
+        tmp_path / "ai-guardian",
+        """#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$FAKE_LOG"
+if [[ "${1:-}" = "setup" && "${2:-}" = "--help" ]]; then
+    printf 'usage: ai-guardian setup --ide {%s}\n' "${FAKE_CHOICES:-codex,qwen}"
+    exit 0
+fi
+if [[ "${1:-}" = "setup" && " $* " = *" --create-config "* ]]; then
+    mkdir -p "$AI_GUARDIAN_CONFIG_DIR"
+    printf '{}\n' > "$AI_GUARDIAN_CONFIG_DIR/ai-guardian.json"
+fi
+""",
+    )
+    _executable_script(
+        tmp_path / "qwen",
+        """#!/usr/bin/env bash
+printf '%s\n' "$@" > "$CAPTURE"
+printf '%s\n' "$QWEN_HOME" "${OPENAI_API_KEY:+key-present}" > "$QWEN_STATE"
+""",
+    )
+    return {
+        "PATH": f"{tmp_path}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        "HOME": str(tmp_path / "home"),
+        "QWEN_HOME": str(tmp_path / "qwen-home"),
+        "AI_GUARDIAN_CONFIG_DIR": str(tmp_path / "guardian"),
+        "AI_GUARDIAN_HOST_CONFIG_MOUNTED": "false",
+        "FAKE_LOG": str(tmp_path / "setup.log"),
+        "CAPTURE": str(tmp_path / "qwen.args"),
+        "QWEN_STATE": str(tmp_path / "qwen.state"),
+    }
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+@pytest.mark.parametrize("scope", ["selected", "cli", "all"])
+def test_qwen_entrypoint_infers_cli_and_preserves_settings(qwen_entrypoint_env, scope):
+    env = qwen_entrypoint_env
+    settings_path = Path(env["QWEN_HOME"]) / "settings.json"
+    settings_path.parent.mkdir()
+    original = {
+        "hooks": {"PreToolUse": [{"hooks": [{"command": "owned-hook"}]}]},
+        "mcpServers": {"ai-guardian": {"command": "owned-mcp"}},
+        "security": {"auth": {"other": "kept"}},
+        "modelProviders": {"openai": [{"id": "other-model"}]},
+    }
+    settings_path.write_text(json.dumps(original), encoding="utf-8")
+    env.update(
+        OPENAI_API_KEY="synthetic-qwen-credential",
+        OPENAI_BASE_URL="http://mock-provider.invalid/v1",
+        OPENAI_MODEL="synthetic-qwen-model",
+        AI_GUARDIAN_SETUP_SCOPE=scope,
+        AI_GUARDIAN_PROFILE="@strict",
+    )
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT_SCRIPT), "qwen", "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _captured_args(Path(env["CAPTURE"])) == ["--version"]
+    assert Path(env["QWEN_STATE"]).read_text(encoding="utf-8").splitlines() == [
+        env["QWEN_HOME"],
+        "key-present",
+    ]
+    assert "Auth:         OpenAI-compatible API key" in result.stdout
+    calls = Path(env["FAKE_LOG"]).read_text(encoding="utf-8")
+    assert "setup --ide qwen --create-config --profile @strict --force --yes" in calls
+    assert "daemon start --background" in calls
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert settings["hooks"] == original["hooks"]
+    assert settings["mcpServers"] == original["mcpServers"]
+    assert settings["security"]["auth"] == {"other": "kept", "selectedType": "openai"}
+    assert settings["model"] == {
+        "name": env["OPENAI_MODEL"],
+        "baseUrl": env["OPENAI_BASE_URL"],
+    }
+    assert settings["modelProviders"]["openai"] == [
+        {"id": "other-model"},
+        {
+            "id": env["OPENAI_MODEL"],
+            "envKey": "OPENAI_API_KEY",
+            "baseUrl": env["OPENAI_BASE_URL"],
+        },
+    ]
+    if os.name != "nt":
+        assert stat.S_IMODE(settings_path.stat().st_mode) == 0o600
+    assert env["OPENAI_API_KEY"] not in settings_path.read_text(encoding="utf-8")
+    assert env["OPENAI_API_KEY"] not in result.stdout + result.stderr + calls
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+def test_qwen_entrypoint_persists_responses_wire_api(qwen_entrypoint_env):
+    env = qwen_entrypoint_env
+    env.update(
+        OPENAI_API_KEY="synthetic-qwen-credential",
+        OPENAI_BASE_URL="http://mock-responses.invalid/v1",
+        OPENAI_MODEL="synthetic-qwen-model",
+        OPENAI_WIRE_API="responses",
+        AI_GUARDIAN_PROFILE="@strict",
+    )
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT_SCRIPT), "qwen", "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    settings_path = Path(env["QWEN_HOME"]) / "settings.json"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert settings["security"]["auth"]["selectedType"] == "openai-responses"
+    assert settings["providerProtocol"]["openai"] == "openai-responses"
+    provider = settings["modelProviders"]["openai"][0]
+    assert provider["wireApi"] == "responses"
+    assert provider["baseUrl"] == env["OPENAI_BASE_URL"]
+    assert provider["envKey"] == "OPENAI_API_KEY"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+def test_qwen_entrypoint_duplicate_models_match_by_base_url(qwen_entrypoint_env):
+    env = qwen_entrypoint_env
+    settings_path = Path(env["QWEN_HOME"]) / "settings.json"
+    settings_path.parent.mkdir()
+    original = {
+        "modelProviders": {
+            "openai": [
+                {"id": "shared-model", "baseUrl": "http://stale.invalid/v1"},
+                {"id": "shared-model", "baseUrl": "http://intended.invalid/v1"},
+            ]
+        }
+    }
+    settings_path.write_text(json.dumps(original), encoding="utf-8")
+    env.update(
+        OPENAI_API_KEY="synthetic-qwen-credential",
+        OPENAI_BASE_URL="http://intended.invalid/v1",
+        OPENAI_MODEL="shared-model",
+        AI_GUARDIAN_PROFILE="@strict",
+    )
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT_SCRIPT), "qwen", "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    providers = settings["modelProviders"]["openai"]
+    assert len(providers) == 2
+    target = next(p for p in providers if p.get("baseUrl") == env["OPENAI_BASE_URL"])
+    assert target["id"] == "shared-model"
+    assert target["envKey"] == "OPENAI_API_KEY"
+    assert target["baseUrl"] == env["OPENAI_BASE_URL"]
+    assert providers[0]["baseUrl"] == "http://stale.invalid/v1"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+@pytest.mark.parametrize("runtime", ["container", "openshell"])
+def test_qwen_entrypoint_rejects_unavailable_runtime_or_old_package(
+    qwen_entrypoint_env, runtime
+):
+    env = qwen_entrypoint_env
+    env.update(AI_GUARDIAN_AGENT="qwen", AI_GUARDIAN_RUNTIME=runtime)
+    if runtime == "container":
+        env["FAKE_CHOICES"] = "codex"
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT_SCRIPT), "qwen"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    if runtime == "container":
+        assert "installed ai-guardian does not support agent 'qwen'" in result.stdout
+    else:
+        assert "unsupported IDE 'qwen'" in result.stdout
+    assert not Path(env["CAPTURE"]).exists()
+    assert not Path(env["AI_GUARDIAN_CONFIG_DIR"]).exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+@pytest.mark.parametrize("settings_text", [None, "{invalid", '{"security":[]}'])
+def test_qwen_entrypoint_handles_missing_or_invalid_provider_settings(
+    qwen_entrypoint_env, settings_text
+):
+    env = qwen_entrypoint_env
+    env.update(AI_GUARDIAN_AGENT="qwen", OPENAI_API_KEY="synthetic-qwen-credential")
+    settings_path = Path(env["QWEN_HOME"]) / "settings.json"
+    if settings_text is not None:
+        settings_path.parent.mkdir()
+        settings_path.write_text(settings_text, encoding="utf-8")
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT_SCRIPT), "qwen"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if settings_text is None:
+        assert result.returncode == 0, result.stderr
+        assert json.loads(settings_path.read_text(encoding="utf-8")) == {
+            "security": {"auth": {"selectedType": "openai"}}
+        }
+    else:
+        assert result.returncode == 1
+        assert "Unable to configure Qwen OpenAI-compatible settings" in result.stderr
+        assert settings_path.read_text(encoding="utf-8") == settings_text
+        assert not Path(env["CAPTURE"]).exists()
+    assert env["OPENAI_API_KEY"] not in result.stdout + result.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+def test_qwen_entrypoint_without_api_key_leaves_interactive_auth_alone(
+    qwen_entrypoint_env,
+):
+    env = qwen_entrypoint_env
+    env.pop("QWEN_HOME")
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT_SCRIPT), "qwen"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert Path(env["CAPTURE"]).exists()
+    assert Path(env["QWEN_STATE"]).read_text(encoding="utf-8").splitlines()[0] == str(
+        Path(env["HOME"]) / ".qwen"
+    )
+    assert not (Path(env["HOME"]) / ".qwen" / "settings.json").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+def test_qwen_provider_merge_is_idempotent_and_preserves_model_metadata(
+    qwen_entrypoint_env,
+):
+    env = qwen_entrypoint_env
+    env.update(OPENAI_API_KEY="synthetic-credential", OPENAI_MODEL="mock-model")
+    settings_path = Path(env["QWEN_HOME"]) / "settings.json"
+    settings_path.parent.mkdir()
+    settings_path.write_text(
+        json.dumps(
+            {
+                "disableAllHooks": True,
+                "modelProviders": {
+                    "openai": [{"id": "mock-model", "capabilities": {"vision": False}}]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    for _ in range(2):
+        result = subprocess.run(
+            ["bash", str(ENTRYPOINT_SCRIPT), "qwen"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert settings["disableAllHooks"] is True
+    assert settings["modelProviders"]["openai"] == [
+        {
+            "id": "mock-model",
+            "capabilities": {"vision": False},
+            "envKey": "OPENAI_API_KEY",
+        }
+    ]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+@pytest.mark.parametrize("target_exists", [False, True])
+@pytest.mark.parametrize("explicit_model", [False, True])
+@pytest.mark.parametrize("wire_api", [None, "chat-completions", "responses"])
+def test_qwen_explicit_endpoint_binds_duplicate_model_selection_and_wire(
+    qwen_entrypoint_env, target_exists, explicit_model, wire_api
+):
+    """Pinned Qwen selects the provider by model.name plus model.baseUrl."""
+    env = qwen_entrypoint_env
+    env.update(
+        OPENAI_API_KEY="synthetic-route-credential",
+        OPENAI_BASE_URL="https://intended.invalid/v1",
+    )
+    if explicit_model:
+        env["OPENAI_MODEL"] = "shared"
+    if wire_api:
+        env["OPENAI_WIRE_API"] = wire_api
+    unrelated = [
+        {"id": "shared", "baseUrl": "https://first.invalid/v1", "name": "First"},
+        {"id": "shared", "baseUrl": "https://stale.invalid/v1", "name": "Stale"},
+    ]
+    original = {
+        "security": {"auth": {"selectedType": "openai", "other": "kept"}},
+        "model": {"name": "shared", "baseUrl": "https://stale.invalid/v1"},
+        "modelProviders": {"openai": list(unrelated)},
+    }
+    target = {
+        "id": "shared",
+        "baseUrl": env["OPENAI_BASE_URL"],
+        "envKey": "OPENAI_API_KEY",
+    }
+    if target_exists:
+        target.update(wireApi="responses", generationConfig={"maxRetries": 2})
+        original["modelProviders"]["openai"].append(dict(target))
+    settings_path = Path(env["QWEN_HOME"]) / "settings.json"
+    settings_path.parent.mkdir()
+    settings_path.write_text(json.dumps(original), encoding="utf-8")
+
+    for _ in range(2):
+        result = subprocess.run(
+            ["bash", str(ENTRYPOINT_SCRIPT), "qwen"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert settings["model"] == {"name": "shared", "baseUrl": env["OPENAI_BASE_URL"]}
+    if wire_api:
+        target["wireApi"] = wire_api
+    assert settings["modelProviders"]["openai"] == unrelated + [target]
+    selected = next(
+        provider
+        for provider in settings["modelProviders"]["openai"]
+        if provider["id"] == settings["model"]["name"]
+        and provider["baseUrl"] == settings["model"]["baseUrl"]
+    )
+    expected_wire = wire_api or ("responses" if target_exists else "chat-completions")
+    assert selected.get("wireApi", "chat-completions") == expected_wire
+    assert settings["security"]["auth"] == {
+        "other": "kept",
+        "selectedType": (
+            "openai-responses" if expected_wire == "responses" else "openai"
+        ),
+    }
+    assert env["OPENAI_API_KEY"] not in (
+        settings_path.read_text(encoding="utf-8")
+        + result.stdout
+        + result.stderr
+        + Path(env["FAKE_LOG"]).read_text(encoding="utf-8")
+    )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+@pytest.mark.parametrize("explicit_model", [False, True])
+def test_qwen_no_endpoint_or_wire_override_preserves_effective_selection(
+    qwen_entrypoint_env, explicit_model
+):
+    env = qwen_entrypoint_env
+    env["OPENAI_API_KEY"] = "synthetic-route-credential"
+    if explicit_model:
+        env["OPENAI_MODEL"] = "shared"
+    original = {
+        "security": {"auth": {"selectedType": "openai-responses"}},
+        "model": {"name": "shared", "baseUrl": "https://selected.invalid/v1"},
+        "modelProviders": {
+            "openai": [
+                {"id": "shared", "baseUrl": "https://first.invalid/v1"},
+                {
+                    "id": "shared",
+                    "baseUrl": "https://selected.invalid/v1",
+                    "wireApi": "responses",
+                    "generationConfig": {"maxRetries": 2},
+                },
+            ]
+        },
+    }
+    settings_path = Path(env["QWEN_HOME"]) / "settings.json"
+    settings_path.parent.mkdir()
+    settings_path.write_text(json.dumps(original), encoding="utf-8")
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT_SCRIPT), "qwen"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    if explicit_model:
+        original["modelProviders"]["openai"][1]["envKey"] = "OPENAI_API_KEY"
+    assert json.loads(settings_path.read_text(encoding="utf-8")) == original
+
+
+@pytest.fixture
+def isolated_tls_entrypoint(tmp_path):
+    """Model the image's fixed uv-tool path using the installed test environment."""
+    source = ENTRYPOINT_SCRIPT.read_text(encoding="utf-8")
+    interpreter = "/opt/uv-tools/ai-guardian/bin/python"
+    assert source.count(interpreter) == 1
+    script = tmp_path / "tls-entrypoint.sh"
+    script.write_text(source.replace(interpreter, sys.executable), encoding="utf-8")
+    return script
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+def test_invalid_managed_tls_stops_before_daemon_start(
+    qwen_entrypoint_env, tmp_path, isolated_tls_entrypoint
+):
+    env = qwen_entrypoint_env
+    env["AI_GUARDIAN_CONTAINER_TLS_DIR"] = str(tmp_path / "missing-identity")
+    python = tmp_path / "python3"
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(isolated_tls_entrypoint), "qwen"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert (
+        "Unable to initialize the sandbox-specific TLS identity; daemon was not started."
+        in result.stderr
+    )
+    assert "daemon start" not in Path(env["FAKE_LOG"]).read_text(encoding="utf-8")
+    assert "Traceback" not in result.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The entrypoint is POSIX-only")
+def test_managed_tls_uses_package_interpreter_when_system_python_cannot_import_it(
+    qwen_entrypoint_env, tmp_path, isolated_tls_entrypoint
+):
+    from ai_guardian.daemon.container_tls import prepare_container_tls
+
+    env = qwen_entrypoint_env
+    bundle = prepare_container_tls()
+    env["AI_GUARDIAN_CONTAINER_TLS_DIR"] = str(bundle / "server")
+    config = Path(env["AI_GUARDIAN_CONFIG_DIR"]) / "ai-guardian.json"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        json.dumps({"secret_scanning": {"enabled": True}}), encoding="utf-8"
+    )
+    config.chmod(0o600)
+    python = tmp_path / "python3"
+    python.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "source = sys.stdin.read()\n"
+        "if 'from ai_guardian.daemon.container_tls import' in source:\n"
+        "    raise SystemExit(99)\n"
+        "sys.argv.pop(0)\n"
+        "exec(compile(source, '<container-system-python>', 'exec'))\n",
+        encoding="utf-8",
+    )
+    python.chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(isolated_tls_entrypoint), "qwen", "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    settings = json.loads(config.read_text(encoding="utf-8"))
+    assert settings["secret_scanning"] == {"enabled": True}
+    assert settings["daemon"]["rest_tls"]["enabled"] is True
+    assert "daemon start --background" in Path(env["FAKE_LOG"]).read_text(
+        encoding="utf-8"
+    )
+    assert "Unable to initialize" not in result.stderr
+
+
+@pytest.mark.parametrize("target_base_url", [None, "https://next.invalid/v1"])
+def test_qwen_model_switch_pairs_base_url_or_tombstone(
+    qwen_entrypoint_env, target_base_url
+):
+    """Switching to a new model clears baseUrl unless explicitly provided."""
+    env = qwen_entrypoint_env
+    env.update(OPENAI_API_KEY="synthetic-route-credential", OPENAI_MODEL="next")
+    provider = {"id": "next", "envKey": "OPENAI_API_KEY"}
+    if target_base_url:
+        provider["baseUrl"] = target_base_url
+    settings_path = Path(env["QWEN_HOME"]) / "settings.json"
+    settings_path.parent.mkdir()
+    settings_path.write_text(
+        json.dumps(
+            {
+                "model": {"name": "old", "baseUrl": "https://stale.invalid/v1"},
+                "modelProviders": {"openai": [provider]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT_SCRIPT), "qwen"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    # When switching models without explicit baseUrl, baseUrl is cleared
+    expected_base_url = target_base_url if target_base_url else ""
+    assert settings["model"] == {"name": "next", "baseUrl": expected_base_url}
+    # The matched provider (by id) is updated with envKey; baseUrl preserved if present
+    expected_provider = {"id": "next", "envKey": "OPENAI_API_KEY"}
+    if target_base_url:
+        expected_provider["baseUrl"] = target_base_url
+    assert settings["modelProviders"]["openai"] == [expected_provider]
 
 
 @pytest.mark.skipif(

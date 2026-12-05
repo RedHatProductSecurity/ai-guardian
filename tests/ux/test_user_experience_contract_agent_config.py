@@ -70,6 +70,39 @@ def test_agent_configuration_protection_stays_active_when_permissions_are_disabl
     assert response["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
+@pytest.mark.parametrize(
+    "tool_name,tool_input",
+    [
+        ("Write", {"file_path": ".qwen/settings.json", "content": "{}"}),
+        ("Edit", {"file_path": ".qwen/settings.local.json"}),
+        ("Bash", {"command": "rm -f .qwen/settings.json"}),
+        ("Bash", {"command": "mv QWEN.md QWEN.md.bak"}),
+    ],
+)
+def test_qwen_configuration_mutations_are_denied_without_permission_rules(
+    tool_name, tool_input
+):
+    """USER EXPERIENCE: Qwen settings/context mutation is denied before execution.
+
+    This is the shared policy contract, not Qwen-native UI qualification.
+    Manually attempt each operation through a supported hooked host with
+    ordinary permissions disabled; the operation must not reach the filesystem.
+    """
+    response = json.loads(
+        _run_hook(
+            permissions_enabled=False,
+            hook_data=create_hook_data(tool_name=tool_name, tool_input=tool_input),
+        )["output"]
+    )
+
+    assert response["hookSpecificOutput"]["permissionDecision"] == "deny"
+    message = response["systemMessage"]
+    assert "AI Agent Configuration Protection" in message
+    assert ".qwen" not in message
+    assert "allowlist" not in message.lower()
+    assert "bypass" not in message.lower()
+
+
 @pytest.mark.parametrize("permissions_enabled", [False, True])
 @pytest.mark.parametrize("tool_name", ["write_file", "search_replace"])
 @pytest.mark.parametrize("path_key", ["path", "filePath", "file_path"])

@@ -68,10 +68,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 SUPPORTED_AGENT_IDES=(
-  claude cursor copilot grok codex windsurf gemini cline zoocode kiro
+  claude cursor copilot grok codex windsurf gemini qwen cline zoocode kiro
   aiderdesk openclaw opencode pi omp augment crush junie antigravity
 )
-CLI_AGENT_IDES=(claude copilot grok codex gemini kiro openclaw opencode pi omp crush antigravity)
+CLI_AGENT_IDES=(claude copilot grok codex gemini qwen kiro openclaw opencode pi omp crush antigravity)
 
 # The normal support image bundles Grok, while the separate OpenShell image
 # bundles Codex and OpenCode and installs Claude Code only after runtime ToS
@@ -176,6 +176,10 @@ if ! _is_installed_setup_ide "$IDE"; then
     echo "Error: installed ai-guardian does not support agent '$IDE'"
     echo "Install a release containing this integration or select a supported agent"
     exit 1
+fi
+
+if [ "$IDE" = "qwen" ]; then
+  export QWEN_HOME="${QWEN_HOME:-${HOME}/.qwen}"
 fi
 
 case "$SETUP_SCOPE" in
@@ -354,8 +358,30 @@ if ! _configure_pi_settings; then
   exit 1
 fi
 
+_configure_container_tls() {
+    if [ -z "${AI_GUARDIAN_CONTAINER_TLS_DIR:-}" ]; then
+        return 0
+    fi
+    if ! "/opt/uv-tools/ai-guardian/bin/python" - "$CONFIG_PATH" "$AI_GUARDIAN_CONTAINER_TLS_DIR" <<'PY'
+import sys
+from pathlib import Path
+
+try:
+    from ai_guardian.daemon.container_tls import apply_container_tls
+
+    apply_container_tls(Path(sys.argv[1]), Path(sys.argv[2]))
+except Exception:
+    raise SystemExit(1)
+PY
+    then
+        echo "Unable to initialize the sandbox-specific TLS identity; daemon was not started." >&2
+        return 1
+    fi
+}
+
 # dummy-agent: no API key required — launch REPL directly
 if [ "$IDE" = "dummy-agent" ]; then
+    _configure_container_tls || exit 1
     echo "Starting ai-guardian daemon..."
     ai-guardian daemon start --background 2>/dev/null || true
     REST_PORT="${AI_GUARDIAN_REST_PORT:-63152}"
@@ -668,6 +694,113 @@ fi
 export AI_GUARDIAN_CONFIG_SOURCE="$CONFIG_SOURCE"
 export AI_GUARDIAN_CONFIG_READ_ONLY="$CONFIG_READ_ONLY"
 
+# Select OpenAI-compatible auth only when a key was explicitly supplied. Keep
+# credentials in the process environment and preserve setup's hooks/MCP entries.
+if [ "$IDE" = "qwen" ] && [ -n "${OPENAI_API_KEY:-}" ]; then
+  if ! python3 - <<'PY'
+import json
+import os
+import sys
+import tempfile
+
+settings_path = os.path.join(os.environ["QWEN_HOME"], "settings.json")
+temporary_path = None
+try:
+    try:
+        with open(settings_path, encoding="utf-8") as stream:
+            settings = json.load(stream)
+    except FileNotFoundError:
+        settings = {}
+    if not isinstance(settings, dict):
+        raise ValueError("settings must be an object")
+    security = settings.setdefault("security", {})
+    auth = security.setdefault("auth", {})
+    wire_api = os.environ.get("OPENAI_WIRE_API", "").strip().lower()
+    base_url = os.environ.get("OPENAI_BASE_URL", "").strip()
+    previous_model = settings.get("model", {})
+    model = os.environ.get("OPENAI_MODEL") or previous_model.get("name")
+    if not base_url and model == previous_model.get("name"):
+        base_url = previous_model.get("baseUrl", "")
+    providers = settings.get("modelProviders", {}).get("openai", [])
+    if not isinstance(providers, list) or any(
+        not isinstance(p, dict) for p in providers
+    ):
+        raise ValueError("model providers must be objects")
+
+    # A model ID alone is ambiguous when providers share the same model name.
+    matched_provider = None
+    if model:
+        matched_provider = next(
+            (
+                p
+                for p in providers
+                if p.get("id") == model
+                and (not base_url or p.get("baseUrl", "").strip() == base_url)
+            ),
+            None,
+        )
+
+    if model:
+        settings.setdefault("model", {})["name"] = model
+        settings["model"]["baseUrl"] = base_url or (
+            matched_provider.get("baseUrl", "") if matched_provider else ""
+        )
+    elif base_url:
+        settings.setdefault("model", {})["baseUrl"] = base_url
+
+    # Determine selectedType: explicit wire_api > matched provider's wireApi > existing > default
+    effective_wire = wire_api
+    if not effective_wire and matched_provider:
+        effective_wire = matched_provider.get("wireApi", "").strip().lower()
+
+    if effective_wire:
+        selected_type = "openai-responses" if effective_wire == "responses" else "openai"
+        auth["selectedType"] = selected_type
+    elif "selectedType" not in auth:
+        auth["selectedType"] = "openai"
+
+    if model and (os.environ.get("OPENAI_MODEL") or os.environ.get("OPENAI_BASE_URL") or wire_api):
+        if matched_provider is None:
+            matched_provider = {"id": model}
+            providers = settings.setdefault("modelProviders", {}).setdefault("openai", [])
+            providers.append(matched_provider)
+        matched_provider["envKey"] = "OPENAI_API_KEY"
+        if base_url:
+            matched_provider["baseUrl"] = base_url
+        if effective_wire == "responses":
+            matched_provider["wireApi"] = "responses"
+        elif effective_wire == "chat-completions":
+            matched_provider["wireApi"] = "chat-completions"
+
+        # Update providerProtocol only when wire_api is explicitly provided
+        if wire_api:
+            providerProtocol = settings.setdefault("providerProtocol", {})
+            providerProtocol["openai"] = "openai-responses" if wire_api == "responses" else "openai"
+
+    os.makedirs(os.path.dirname(settings_path), exist_ok=True)
+    descriptor, temporary_path = tempfile.mkstemp(
+        prefix=".settings.", suffix=".tmp", dir=os.path.dirname(settings_path)
+    )
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        json.dump(settings, stream, indent=2)
+        stream.write("\n")
+    os.chmod(temporary_path, 0o600)
+    os.replace(temporary_path, settings_path)
+except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
+    if temporary_path is not None:
+        try:
+            os.unlink(temporary_path)
+        except OSError:
+            # intentionally silent - cleanup of the temporary settings file
+            pass
+    print("Unable to configure Qwen OpenAI-compatible settings", file=sys.stderr)
+    raise SystemExit(1)
+PY
+  then
+    exit 1
+  fi
+fi
+
 # OpenShell is already the outer sandbox. Configure Codex to use its full
 # access mode inside that outer boundary so Codex does not start a nested
 # bubblewrap sandbox/user namespace. The setting is written only to the
@@ -875,6 +1008,7 @@ if [ -z "${AI_GUARDIAN_CODEX_SANDBOX_MODE:-}" ] &&
 fi
 
 echo "Starting ai-guardian daemon..."
+_configure_container_tls || exit 1
 ai-guardian daemon start --background 2>/dev/null || true
 
 REST_PORT="${AI_GUARDIAN_REST_PORT:-63152}"
@@ -894,7 +1028,9 @@ fi
 echo "  Profile:      ${PROFILE:-none (host/default config)}"
 echo "  Config:       $CONFIG_PATH"
 echo "  Config source: $CONFIG_SOURCE"
-if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+if [ "$IDE" = "qwen" ] && [ -n "${OPENAI_API_KEY:-}" ]; then
+    echo "  Auth:         OpenAI-compatible API key"
+elif [ -n "${ANTHROPIC_API_KEY:-}" ]; then
     echo "  Auth:         Anthropic API key"
 elif [ -n "${ANTHROPIC_VERTEX_PROJECT_ID:-}" ]; then
     echo "  Auth:         Vertex AI"

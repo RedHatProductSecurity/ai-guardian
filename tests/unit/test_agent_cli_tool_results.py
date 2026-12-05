@@ -141,6 +141,7 @@ def test_codex_exec_command_keeps_string_command_shape_for_array_schema(provider
     (
         ("chat", "bash", "command", "string"),
         ("chat", "shell", "command", "string"),
+        ("chat", "run_shell_command", "command", "string"),
         ("chat", "run_terminal_command", "command", "string"),
         ("anthropic", "Bash", "command", "string"),
         ("responses", "shell", "command", "array"),
@@ -325,16 +326,24 @@ def test_clean_tool_requires_a_correlated_result_not_a_tool_offer(provider, prot
 
 
 @pytest.mark.parametrize("case", ("ssrf", "config_exfil", "command_credential"))
+@pytest.mark.parametrize("native_name", ("run_terminal_command", "run_shell_command"))
 def test_partial_denials_correlate_only_results_with_the_issued_native_call(
-    provider, case
+    provider, case, native_name
 ):
-    schema = {"type": "object", "properties": {"command": {"type": "string"}}}
-    payload = command_catalog("chat", [("run_terminal_command", schema)])
+    schema = {
+        "type": "object",
+        "properties": {"command": {"type": "string"}},
+        "required": ["command"],
+    }
+    payload = command_catalog("chat", [(native_name, schema)])
     response = provider.chat_response(
         payload, case, *provider._record_request(case, payload)
     )
     call = response["choices"][0]["message"]["tool_calls"][0]
-    assert call["function"]["name"] == "run_terminal_command"
+    assert call["function"]["name"] == native_name
+    assert json.loads(call["function"]["arguments"]) == {
+        "command": provider.TOOL_COMMANDS[case]
+    }
     assert provider._stats()["correlated_tool_results"] == {}
 
     # Request count, a prompt echo, a fabricated result ID and an assistant's
@@ -363,6 +372,64 @@ def test_partial_denials_correlate_only_results_with_the_issued_native_call(
     assert stats["clean_tool_results"] == {}
     assert "private" not in json.dumps(stats)
     assert call["id"] not in json.dumps(stats)
+
+
+def test_qwen_native_clean_result_requires_issued_chat_tool_identity(provider):
+    schema = {
+        "type": "object",
+        "properties": {"command": {"type": "string"}},
+        "required": ["command"],
+    }
+    payload = command_catalog("chat", [("run_shell_command", schema)])
+    response = provider.chat_response(
+        payload, "clean_tool", *provider._record_request("clean_tool", payload)
+    )
+    call = response["choices"][0]["message"]["tool_calls"][0]
+    assert call["function"]["name"] == "run_shell_command"
+    assert json.loads(call["function"]["arguments"]) == {
+        "command": provider.TOOL_COMMANDS["clean_tool"]
+    }
+    output = provider.tool_output("clean_tool")
+    for role, identity in (("user", call["id"]), ("tool", "unissued")):
+        provider._observe_request(
+            {"messages": [{"role": role, "tool_call_id": identity, "content": output}]}
+        )
+    assert provider._stats()["clean_tool_results"] == {}
+    provider._observe_request(
+        {
+            "messages": [
+                {
+                    "role": "tool",
+                    "tool_call_id": call["id"],
+                    "content": json.dumps({"output": output}),
+                }
+            ]
+        }
+    )
+    stats = provider._stats()
+    assert stats["clean_tool_results"] == {"clean_tool": 1}
+    assert stats["correlated_tool_results"] == {"clean_tool": 1}
+    assert stats["command_tool_names"] == {"clean_tool": {"run_shell_command": 1}}
+    assert output not in json.dumps(stats)
+    assert call["id"] not in json.dumps(stats)
+
+
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("mcp__ai-guardian__get_version", True),
+        ("get_version", False),
+        ("mcp__other__get_version", False),
+    ],
+)
+def test_qwen_mcp_catalog_requires_exact_namespaced_server_identity(
+    provider, name, expected
+):
+    schema = {"type": "object", "properties": {}}
+    payload = command_catalog("chat", [(name, schema)])
+    assert provider._find_mcp_version_tool(payload) == (
+        (name, schema) if expected else None
+    )
 
 
 def test_responses_function_output_diagnostics_retain_only_shape_counts(provider):
@@ -847,7 +914,7 @@ def test_pi_native_shell_runs_the_real_smoke_command_scanners(
     )
 
 
-@pytest.mark.parametrize("cli", ("grok", "goose"))
+@pytest.mark.parametrize("cli", ("grok", "goose", "qwen"))
 @pytest.mark.parametrize("case_name", ("ssrf", "config_exfil", "command_credential"))
 def test_partial_native_shell_payloads_reach_the_prepared_smoke_scanners(
     provider, smoke_config, monkeypatch, tmp_path, cli, case_name
@@ -866,6 +933,16 @@ def test_partial_native_shell_payloads_reach_the_prepared_smoke_scanners(
             "toolName": "run_terminal_command",
             "toolInput": {"command": command},
             "workspaceRoot": str(tmp_path),
+        }
+    elif cli == "qwen":
+        payload = {
+            "hook_event_name": "PreToolUse",
+            "hook_source": "qwen",
+            "tool_name": "run_shell_command",
+            "tool_input": {"command": command},
+            "tool_use_id": "qwen-command-scanner",
+            "session_id": "qwen-command-scanner",
+            "cwd": str(tmp_path),
         }
     else:
         payload = {

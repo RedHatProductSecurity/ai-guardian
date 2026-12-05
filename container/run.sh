@@ -32,7 +32,7 @@ EXTRA_ARGS=()
 SETUP_SCOPE="${AI_GUARDIAN_SETUP_SCOPE:-selected}"
 
 SUPPORTED_AGENTS=(
-    claude cursor copilot grok codex windsurf gemini cline zoocode kiro
+    claude cursor copilot grok codex windsurf gemini qwen cline zoocode kiro
     aiderdesk openclaw opencode pi omp augment crush junie antigravity dummy-agent
 )
 
@@ -137,7 +137,7 @@ HOST_HOME="${HOME:-}"
 if [[ -z "$HOST_HOME" ]]; then
     for agent_home_var in \
          CODEX_HOME CLAUDE_CONFIG_DIR CURSOR_CONFIG_DIR COPILOT_HOME \
-         GEMINI_CLI_HOME GROK_HOME CLINE_DATA_DIR KIRO_HOME JUNIE_HOME \
+         GEMINI_CLI_HOME QWEN_HOME GROK_HOME CLINE_DATA_DIR KIRO_HOME JUNIE_HOME \
          AIDER_DESK_DIR AIDER_DESK_HOME_DIR OPENCLAW_STATE_DIR OPENCLAW_HOME \
          OPENCODE_CONFIG_DIR PI_CODING_AGENT_DIR; do
         agent_home="${!agent_home_var:-}"
@@ -181,11 +181,14 @@ env_args=(
     -e "AI_GUARDIAN_AGENT=${IDE}"
     -e "AI_GUARDIAN_IDE=${IDE}"
     -e "AI_GUARDIAN_REST_PORT=${REST_PORT}"
-    -e "AI_GUARDIAN_REST_HOST=0.0.0.0"
     -e "AI_GUARDIAN_CONFIG_DIR=${CONTAINER_CONFIG_DIR}"
     -e "AI_GUARDIAN_HOME=${CONTAINER_CONFIG_DIR}"
     -e "AI_GUARDIAN_SETUP_SCOPE=${SETUP_SCOPE}"
 )
+if [[ "$IDE" = "qwen" ]]; then
+    # QWEN_HOME is the config directory itself, never the host credential home.
+    env_args+=(-e "QWEN_HOME=/sandbox/.qwen")
+fi
 
 if [[ -n "$PROFILE" ]]; then
     CONFIG_SOURCE="profile"
@@ -293,6 +296,12 @@ for common_env_name in \
     _forward_env "$common_env_name"
 done
 
+if [[ "$IDE" = "qwen" ]]; then
+    for qwen_env_name in OPENAI_BASE_URL OPENAI_MODEL OPENAI_WIRE_API; do
+        _forward_env "$qwen_env_name"
+    done
+fi
+
 # --- Proprietary CLI ToS bypass (forward from host if set) ---
 [[ -n "${ACCEPT_PROPRIETARY_TOS:-}" ]] && env_args+=(-e "ACCEPT_PROPRIETARY_TOS")
 
@@ -315,7 +324,9 @@ echo "  Profile:  ${PROFILE:-none (host/default config)}"
 echo "  Config:   ${CONFIG_SOURCE}"
 echo "  Port:     ${REST_PORT}"
 [[ -n "$REPO_PATH" ]] && echo "  Repo:     ${REPO_PATH}"
-if [[ "$API_KEY_FROM_FLAG" = "true" || ( -n "$API_KEY" && -z "$VERTEX_PROJECT" ) ]]; then
+if [[ "$IDE" = "qwen" && -n "${OPENAI_API_KEY:-}" ]]; then
+    echo "  Auth:     OpenAI-compatible API key"
+elif [[ "$API_KEY_FROM_FLAG" = "true" || ( -n "$API_KEY" && -z "$VERTEX_PROJECT" ) ]]; then
     echo "  Auth:     Anthropic API key"
 elif [[ -n "$VERTEX_PROJECT" ]]; then
     echo "  Auth:     Vertex AI"

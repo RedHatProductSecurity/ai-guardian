@@ -1,6 +1,7 @@
 """Unit tests for desktop_utils module."""
 
 import subprocess
+import webbrowser
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -112,11 +113,12 @@ class TestOpenUrl(unittest.TestCase):
 
     @patch("ai_guardian.desktop_utils._raise_browser_window")
     @patch("ai_guardian.desktop_utils.webbrowser")
+    @patch("ai_guardian.desktop_utils.subprocess.run", side_effect=FileNotFoundError)
     @patch("ai_guardian.desktop_utils.subprocess.Popen")
     @patch("ai_guardian.desktop_utils._get_default_browser", return_value="firefox")
     @patch("ai_guardian.desktop_utils.platform")
     def test_linux_launches_browser_and_raises(
-        self, mock_platform, mock_get_browser, mock_popen, mock_wb, mock_raise
+        self, mock_platform, mock_get_browser, mock_popen, mock_run, mock_wb, mock_raise
     ):
         mock_platform.system.return_value = "Linux"
         open_url("http://localhost:8080")
@@ -126,10 +128,11 @@ class TestOpenUrl(unittest.TestCase):
 
     @patch("ai_guardian.desktop_utils._raise_browser_window")
     @patch("ai_guardian.desktop_utils.webbrowser")
+    @patch("ai_guardian.desktop_utils.subprocess.run", side_effect=FileNotFoundError)
     @patch("ai_guardian.desktop_utils._get_default_browser", return_value=None)
     @patch("ai_guardian.desktop_utils.platform")
     def test_linux_falls_back_when_browser_unknown(
-        self, mock_platform, mock_get_browser, mock_wb, mock_raise
+        self, mock_platform, mock_get_browser, mock_run, mock_wb, mock_raise
     ):
         mock_platform.system.return_value = "Linux"
         open_url("http://localhost:8080")
@@ -138,16 +141,98 @@ class TestOpenUrl(unittest.TestCase):
 
     @patch("ai_guardian.desktop_utils._raise_browser_window")
     @patch("ai_guardian.desktop_utils.webbrowser")
+    @patch("ai_guardian.desktop_utils.subprocess.run", side_effect=FileNotFoundError)
     @patch("ai_guardian.desktop_utils.subprocess.Popen", side_effect=OSError)
     @patch("ai_guardian.desktop_utils._get_default_browser", return_value="firefox")
     @patch("ai_guardian.desktop_utils.platform")
     def test_linux_falls_back_on_launch_failure(
-        self, mock_platform, mock_get_browser, mock_popen, mock_wb, mock_raise
+        self, mock_platform, mock_get_browser, mock_popen, mock_run, mock_wb, mock_raise
     ):
         mock_platform.system.return_value = "Linux"
         open_url("http://localhost:8080")
         mock_wb.open.assert_called_once_with("http://localhost:8080")
         mock_raise.assert_called_once()
+
+
+def test_gio_launches_registered_desktop_handler_without_executable_name_guessing():
+    url = "http://127.0.0.1:35931/daemon-name/health-check"
+    with (
+        patch("ai_guardian.desktop_utils.platform.system", return_value="Linux"),
+        patch(
+            "ai_guardian.desktop_utils.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 0),
+        ) as run,
+        patch("ai_guardian.desktop_utils._get_default_browser") as browser,
+        patch("ai_guardian.desktop_utils.webbrowser.open") as fallback,
+        patch("ai_guardian.desktop_utils._raise_browser_window") as raise_window,
+    ):
+        assert open_url(url) is True
+    run.assert_called_once_with(["gio", "open", url], capture_output=True, timeout=5)
+    browser.assert_not_called()
+    fallback.assert_not_called()
+    raise_window.assert_called_once()
+
+
+def test_gio_nonzero_uses_native_browser_without_shell_or_raw_diagnostics(capsys):
+    url = "http://127.0.0.1:35931/"
+    with (
+        patch("ai_guardian.desktop_utils.platform.system", return_value="Linux"),
+        patch(
+            "ai_guardian.desktop_utils.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 1, b"", b"private diagnostic"),
+        ),
+        patch("ai_guardian.desktop_utils._get_default_browser", return_value="firefox"),
+        patch("ai_guardian.desktop_utils.subprocess.Popen") as launch,
+        patch("ai_guardian.desktop_utils._raise_browser_window"),
+    ):
+        assert open_url(url) is True
+    launch.assert_called_once_with(["firefox", url])
+    assert capsys.readouterr().err == ""
+
+
+def test_gio_timeout_does_not_start_a_second_browser(caplog):
+    url = "http://127.0.0.1:35931/private-route"
+    with (
+        patch("ai_guardian.desktop_utils.platform.system", return_value="Linux"),
+        patch(
+            "ai_guardian.desktop_utils.subprocess.run",
+            side_effect=subprocess.TimeoutExpired(["gio", "open", url], 5),
+        ),
+        patch("ai_guardian.desktop_utils._get_default_browser") as browser,
+        patch("ai_guardian.desktop_utils.webbrowser.open") as fallback,
+        patch("ai_guardian.desktop_utils._raise_browser_window") as raise_window,
+    ):
+        assert open_url(url) is False
+    browser.assert_not_called()
+    fallback.assert_not_called()
+    raise_window.assert_not_called()
+    assert url not in caplog.text
+
+
+def test_linux_all_launchers_decline_reports_failure_without_raising():
+    with (
+        patch("ai_guardian.desktop_utils.platform.system", return_value="Linux"),
+        patch(
+            "ai_guardian.desktop_utils.subprocess.run", side_effect=FileNotFoundError
+        ),
+        patch("ai_guardian.desktop_utils._get_default_browser", return_value=None),
+        patch("ai_guardian.desktop_utils.webbrowser.open", return_value=False),
+        patch("ai_guardian.desktop_utils._raise_browser_window") as raise_window,
+    ):
+        assert open_url("http://127.0.0.1:35931/") is False
+    raise_window.assert_not_called()
+
+
+def test_browser_exception_does_not_abort_console_startup(caplog):
+    with (
+        patch("ai_guardian.desktop_utils.platform.system", return_value="Darwin"),
+        patch(
+            "ai_guardian.desktop_utils.webbrowser.open",
+            side_effect=webbrowser.Error("private diagnostic"),
+        ),
+    ):
+        assert open_url("http://127.0.0.1:35931/private-route") is False
+    assert "private" not in caplog.text
 
 
 if __name__ == "__main__":

@@ -6,6 +6,95 @@ from unittest import mock
 import pytest
 
 
+def test_tls_host_config_uses_an_independent_enrolled_container_identity(
+    tmp_path, monkeypatch
+):
+    """Sharing security rules does not share the host daemon's private TLS key."""
+    import json
+    import subprocess
+    from ai_guardian.sandbox import create_sandbox
+
+    host = tmp_path / "ai-guardian.json"
+    original = {
+        "daemon": {
+            "rest_tls": {
+                "enabled": True,
+                "cert_file": "/host/cert.pem",
+                "key_file": "/host/private.key",
+            }
+        },
+        "secret_scanning": {"enabled": True},
+    }
+    host.write_text(json.dumps(original), encoding="utf-8")
+    monkeypatch.delenv("AI_GUARDIAN_PROFILE", raising=False)
+    args = SimpleNamespace(
+        runtime="container",
+        container_engine="podman",
+        name="tls-sandbox",
+        config_dir=str(tmp_path),
+        cli="qwen",
+        command_args=[],
+    )
+    with (
+        mock.patch("ai_guardian.sandbox._sandbox_name_exists", return_value=False),
+        mock.patch("ai_guardian.sandbox._run", return_value=0) as launch,
+        mock.patch(
+            "ai_guardian.sandbox._run_capture",
+            return_value=subprocess.CompletedProcess([], 0, "a" * 64, ""),
+        ),
+        mock.patch(
+            "ai_guardian.daemon.container_tls.prepare_container_tls",
+            return_value=tmp_path / "dedicated-identity",
+        ),
+        mock.patch("ai_guardian.daemon.container_tls.enroll_container_tls") as enroll,
+    ):
+        assert create_sandbox(args, interactive=False, output=[]) == 0
+    command = launch.call_args.args[0]
+    assert "/host/private.key" not in " ".join(command)
+    assert (
+        "AI_GUARDIAN_CONTAINER_TLS_DIR=/sandbox/.config/ai-guardian/container-tls"
+        in command
+    )
+    enroll.assert_called_once_with(tmp_path / "dedicated-identity", "podman", "a" * 64)
+    assert json.loads(host.read_text(encoding="utf-8")) == original
+
+
+@pytest.mark.parametrize("runtime", ["container", "openshell"])
+def test_creation_cli_list_is_alphabetical_without_changing_defaults_or_support(
+    runtime, monkeypatch
+):
+    """Runtime changes keep alphabetized CLI choices and preserve supported selections."""
+    from ai_guardian.ide_registry import SANDBOX_CLI_IDE_TYPES_BY_RUNTIME
+    from ai_guardian.tray.app import DaemonTray
+
+    monkeypatch.delenv("AI_GUARDIAN_CLI", raising=False)
+    tray = DaemonTray(
+        get_stats_callback=lambda: {},
+        stop_callback=lambda: None,
+        pause_callback=lambda _minutes: None,
+        multi_client=mock.MagicMock(),
+    )
+    with mock.patch(
+        "ai_guardian.tray.menu_builder.discover_openshell_policies", return_value=()
+    ):
+        fields = tray._menu._sandbox_create_fields({"runtime": runtime})
+        selected_fields = tray._menu._sandbox_create_fields(
+            {"runtime": runtime, "cli": "claude"}
+        )
+    cli = next(field for field in fields if field["name"] == "cli")
+    selected_cli = next(field for field in selected_fields if field["name"] == "cli")
+    assert cli["default"] == "codex"
+    assert selected_cli["default"] == "claude"
+    assert cli["choices"] == tuple(
+        sorted(SANDBOX_CLI_IDE_TYPES_BY_RUNTIME[runtime], key=str.casefold)
+    )
+    assert set(cli["choices"]) == set(SANDBOX_CLI_IDE_TYPES_BY_RUNTIME[runtime])
+    for selected_runtime, choices in cli["choices_by"]["values"].items():
+        assert choices == tuple(sorted(choices, key=str.casefold))
+        assert set(choices) == set(SANDBOX_CLI_IDE_TYPES_BY_RUNTIME[selected_runtime])
+    assert ("qwen" in cli["choices"]) is (runtime == "container")
+
+
 @pytest.mark.parametrize("runtime", ["container", "openshell"])
 def test_user_experience_successful_tray_creation_offers_connect(runtime):
     """

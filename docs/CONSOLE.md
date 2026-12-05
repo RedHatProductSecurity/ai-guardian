@@ -183,6 +183,11 @@ On Linux, the tray may require the AppIndicator extension and PyGObject. Run
 
 Copy the URL printed by `ai-guardian console` into a browser manually. Check
 that the configured host and port are reachable and not already in use.
+On Linux, Console links use GIO's registered desktop handler, including Flatpak
+browser desktop IDs, before legacy launcher fallbacks. A browser-launch failure
+does not stop the Console server: the CLI reports its address and tray navigation
+shows a failure notification. A separate CLI Console does not replace the tray's
+live port marker or remove it on exit.
 
 ### Native dialogs do not appear
 

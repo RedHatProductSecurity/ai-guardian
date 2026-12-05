@@ -543,7 +543,10 @@ def _format_local_image_choice(reference: str, created_at: str) -> str:
     # name. Convert it using the host timezone before showing it in the picker.
     parse_value = created_at[:-4] if created_at.endswith(" UTC") else created_at
     try:
-        parsed = datetime.strptime(parse_value, "%Y-%m-%d %H:%M:%S %z")
+        try:
+            parsed = datetime.strptime(parse_value, "%Y-%m-%d %H:%M:%S %z")
+        except ValueError:
+            parsed = datetime.fromisoformat(parse_value.replace("Z", "+00:00"))
     except ValueError:
         display_date = created_at
     else:
@@ -553,59 +556,127 @@ def _format_local_image_choice(reference: str, created_at: str) -> str:
     return f"{reference} (created {display_date})"
 
 
-def _local_image_choices():
-    """Return locally available AI Guardian support-image references.
+def _local_image_choices(*, container_engine: Optional[str] = None):
+    """List support images in the creation engine, or raise a display-safe error."""
+    from ai_guardian.sandbox import DEFAULT_CONTAINER_ENGINE
 
-    The image browser runs in the short-lived form process, so an unavailable
-    or disconnected container engine must only result in an empty list.  The
-    explicit image field remains available for custom images and OpenShell
-    Dockerfile paths.
-    """
-    configured_engine = os.environ.get("CONTAINER_ENGINE")
-    engines = [configured_engine] if configured_engine else ["podman", "docker"]
+    engine = (
+        container_engine
+        or os.environ.get("CONTAINER_ENGINE")
+        or DEFAULT_CONTAINER_ENGINE
+    )
+    engine_name = Path(engine).stem
+    engine_label = (
+        engine_name if engine_name in {"podman", "docker"} else "Container engine"
+    )
+    try:
+        result = subprocess.run(
+            [
+                engine,
+                "image",
+                "ls",
+                "--filter",
+                "label=ai-guardian.support-image=true",
+                "--format",
+                "json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except FileNotFoundError:
+        raise RuntimeError(
+            f"{engine_label} is not available. Check the selected container engine installation."
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"{engine_label} image discovery timed out. Check the engine connection and try Browse again."
+        ) from None
+    except OSError:
+        raise RuntimeError(
+            f"{engine_label} image discovery could not be started. Check the engine connection."
+        ) from None
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"{engine_label} image discovery failed (exit {result.returncode}). Check that the engine is running and accessible."
+        )
+
     choices = []
     seen_references = set()
-    for engine in engines:
-        if not engine:
-            continue
-        try:
-            result = subprocess.run(
-                [
-                    engine,
-                    "image",
-                    "ls",
-                    "--filter",
-                    "label=ai-guardian.support-image=true",
-                    "--format",
-                    "{{.Repository}}:{{.Tag}}\t{{.CreatedAt}}",
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=10,
-            )
-        except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
-            continue
-        if result.returncode != 0:
-            continue
-        for line in (result.stdout or "").splitlines():
-            image, separator, created_at = line.partition("\t")
-            image = image.strip()
-            if not image or image.startswith("<none>") or image in seen_references:
-                continue
-            seen_references.add(image)
-            choices.append((image, created_at.strip() if separator else ""))
+    try:
+        output = (result.stdout or "").strip()
+        # Podman returns one array; Docker emits one JSON object per tagged row.
+        if not output or output == "null":
+            records = []
+        elif output.startswith("["):
+            records = json.loads(output)
+        else:
+            records = [json.loads(line) for line in output.splitlines() if line.strip()]
+        for record in records:
+            if not isinstance(record, dict) or not any(
+                key in record
+                for key in ("Names", "RepoTags", "Repository", "repository", "Id", "ID")
+            ):
+                raise ValueError("Invalid image row")
+            references = record.get("Names") or record.get("RepoTags") or []
+            if not isinstance(references, list) or any(
+                not isinstance(value, str) for value in references
+            ):
+                raise ValueError("Invalid image references")
+            repository = record.get("Repository", record.get("repository"))
+            tag = record.get("Tag", record.get("tag"))
+            if repository and tag:
+                references = [f"{repository}:{tag}", *references]
+            created_at = record.get("CreatedAt") or ""
+            if not isinstance(created_at, str):
+                raise ValueError("Invalid image date")
+            for reference in references:
+                reference = reference.strip()
+                if (
+                    not reference
+                    or "<none>" in reference
+                    or reference in seen_references
+                ):
+                    continue
+                seen_references.add(reference)
+                choices.append((reference, created_at.strip()))
+    except (json.JSONDecodeError, TypeError, ValueError):
+        raise RuntimeError(
+            f"{engine_label} returned invalid image-list JSON. Check the engine version and try Browse again."
+        ) from None
     return choices
 
 
+def _local_image_browser_content(*, container_engine: Optional[str] = None):
+    """Keep empty stores distinct from discovery failures in both form providers."""
+    try:
+        choices = _local_image_choices(container_engine=container_engine)
+    except RuntimeError as exc:
+        logger.warning("Local image discovery: %s", exc)
+        return [], str(exc)
+    return choices, (
+        ""
+        if choices
+        else (
+            "No labeled local AI Guardian images were found in the selected engine. "
+            "Custom references can still be typed in the form."
+        )
+    )
+
+
 def _show_local_image_picker(
-    parent, variable, screen_bounds: Optional[ScreenBounds] = None
+    parent,
+    variable,
+    screen_bounds: Optional[ScreenBounds] = None,
+    *,
+    container_engine: Optional[str] = None,
 ) -> None:
     """Let the user select a labeled local AI Guardian image."""
     import tkinter as tk
     from tkinter import ttk
 
-    choices = _local_image_choices()
+    choices, status = _local_image_browser_content(container_engine=container_engine)
     dialog = tk.Toplevel(parent)
     dialog.title("Select local AI Guardian image")
     dialog.geometry("620x300")
@@ -645,8 +716,7 @@ def _show_local_image_picker(
     elif choices:
         listbox.selection_set(0)
 
-    status = "" if choices else "No labeled local AI Guardian images were found."
-    ttk.Label(dialog, text=status, foreground="#666666").grid(
+    ttk.Label(dialog, text=status, foreground="#666666", wraplength=580).grid(
         row=2, column=0, sticky="w", padx=12, pady=(8, 0)
     )
 
@@ -846,7 +916,15 @@ def _show_tkinter_form(
             control_frame.columnconfigure(0, weight=1)
 
             def browse_image(variable: tk.Variable = variable) -> None:
-                _show_local_image_picker(root, variable, screen_bounds)
+                engine_control = controls.get("container_engine")
+                _show_local_image_picker(
+                    root,
+                    variable,
+                    screen_bounds,
+                    container_engine=(
+                        engine_control[1].get() if engine_control else None
+                    ),
+                )
 
             browse_button = ttk.Button(
                 control_frame,
@@ -1775,6 +1853,7 @@ def _render_nicegui_form(
     field_list = tuple(fields)
     result_holder: Dict[str, Any] = {"value": None}
     widgets: Dict[str, Tuple[str, Any]] = {}
+    image_browse_buttons: Dict[str, Any] = {}
     enabled_states: Dict[str, bool] = {}
 
     def collect_values() -> Dict[str, Any]:
@@ -1809,6 +1888,45 @@ def _render_nicegui_form(
             return
         result_holder["value"] = values
         close()
+
+    def browse_image(widget) -> None:
+        choices, status = _local_image_browser_content(
+            container_engine=collect_values().get("container_engine")
+        )
+        with ui.dialog() as dialog, ui.card().classes("w-full max-w-3xl"):
+            ui.label("Select local AI Guardian image").classes("text-lg font-bold")
+            ui.label(
+                "Images labeled ai-guardian.support-image=true are shown. "
+                "Custom references can be typed in the form."
+            )
+            options = {
+                reference: _format_local_image_choice(reference, created_at)
+                for reference, created_at in choices
+            }
+            selected = ui.select(
+                options=options,
+                value=(
+                    widget.value
+                    if widget.value in options
+                    else next(iter(options), None)
+                ),
+                label="Local image",
+                with_input=True,
+            ).classes("w-full")
+            if status:
+                ui.label(status).classes("whitespace-pre-wrap")
+
+            def select() -> None:
+                if selected.value in options:
+                    widget.set_value(selected.value)
+                    dialog.close()
+
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Cancel", on_click=dialog.close).props("flat")
+                select_button = ui.button("Select", on_click=select)
+                if not choices:
+                    select_button.disable()
+        dialog.open()
 
     @ui.page("/")
     def _form_page() -> None:
@@ -1863,6 +1981,15 @@ def _render_nicegui_form(
                         "font-family: monospace;"
                     )
                     widgets[name] = ("textarea", widget)
+                elif kind == "image":
+                    widget = ui.input(
+                        label=label, value="" if default is None else str(default)
+                    ).classes("w-full")
+                    widgets[name] = ("image", widget)
+                    image_browse_buttons[name] = ui.button(
+                        "Browse...",
+                        on_click=lambda _event, widget=widget: browse_image(widget),
+                    )
                 else:
                     widget = ui.input(
                         label=label,
@@ -1888,6 +2015,12 @@ def _render_nicegui_form(
                                 False if widgets[name][0] == "bool" else ""
                             )
                         widget.disable()
+                    browse_button = image_browse_buttons.get(name)
+                    if browse_button is not None:
+                        if enabled:
+                            browse_button.enable()
+                        else:
+                            browse_button.disable()
 
                 if submit_button is not None:
                     required_checkboxes = [

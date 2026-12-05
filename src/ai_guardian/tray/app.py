@@ -443,7 +443,8 @@ class DaemonTray:
 
         port_file = get_state_dir() / "web-console.port"
         try:
-            port_file.unlink(missing_ok=True)
+            if not self._is_web_console_alive(port_file):
+                port_file.unlink(missing_ok=True)
         except OSError:
             pass  # intentionally silent — cleanup best-effort
 
