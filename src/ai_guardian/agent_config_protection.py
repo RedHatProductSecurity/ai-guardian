@@ -401,9 +401,11 @@ class AgentConfigInventory:
         """Return normalized protected paths for diagnostics and tests."""
         return tuple(item.path for item in self.paths)
 
-    def match_path(self, candidate: str) -> Optional[ProtectedAgentPath]:
+    def match_path(
+        self, candidate: str, *, base_dir: Optional[str] = None
+    ) -> Optional[ProtectedAgentPath]:
         """Return the inventory item containing *candidate*, if any."""
-        candidate_key = _safe_path(candidate, self.project_dir)
+        candidate_key = _safe_path(candidate, base_dir or self.project_dir)
         if not candidate_key:
             return None
         for item in self.paths:
@@ -459,16 +461,25 @@ class AgentConfigInventory:
         if not _shell_command_mutates(command, tokens):
             return None
 
+        execution_dir = self.project_dir
+        if isinstance(hook_data, dict):
+            candidate_dir = hook_data.get("working_dir") or hook_data.get("cwd")
+            if isinstance(candidate_dir, str) and _is_absolute_path(candidate_dir):
+                execution_dir = _normalize_path(candidate_dir, self.project_dir)
+
         for token in tokens:
             if token in _SHELL_OPERATORS or token in {";", "&&", "||", "|", "&"}:
                 continue
-            match = self.match_path(token.strip(",;"))
+            match = self.match_path(token.strip(",;"), base_dir=execution_dir)
             if match:
                 return match
 
         expanded_command = _expand_path(command).replace("\\", "/")
         for item in self.paths:
-            for variant in _path_variants(item.path, self.project_dir):
+            variants = _path_variants(item.path, self.project_dir) + _path_variants(
+                item.path, execution_dir
+            )
+            for variant in variants:
                 if variant.replace("\\", "/").casefold() in expanded_command.casefold():
                     return item
         return None

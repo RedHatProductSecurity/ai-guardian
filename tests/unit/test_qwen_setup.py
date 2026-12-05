@@ -215,6 +215,34 @@ def test_qwen_check_hooks_reports_exact_configuration_as_configured(qwen_setup):
     assert message == "Qwen Code: configured"
 
 
+def test_qwen_project_health_detects_hook_drift_and_user_disable(qwen_setup, tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    assert qwen_setup.setup_ide_hooks("qwen")[0]
+    assert qwen_setup.setup_ide_hooks(
+        "qwen", scope="project", project_dir=str(project)
+    )[0]
+    project_path = Path(
+        qwen_setup.get_config_path("qwen", scope="project", project_dir=str(project))
+    )
+    project_config = read_config(project_path)
+    project_config["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"] = "continue"
+    write_config(project_path, project_config)
+    configured, detail = qwen_setup.check_hooks_for_ide(
+        "qwen", scope="project", project_dir=str(project)
+    )
+    assert configured is False
+    assert "PreToolUse" in detail or "changed" in detail
+
+    user_path = Path(qwen_setup.get_config_path("qwen"))
+    write_config(user_path, {"disableAllHooks": True})
+    configured, detail = qwen_setup.check_hooks_for_ide(
+        "qwen", scope="project", project_dir=str(project)
+    )
+    assert configured is False
+    assert "disable" in detail.lower()
+
+
 def test_qwen_global_disable_is_preserved_and_health_does_not_claim_enforcement(
     qwen_setup,
 ):

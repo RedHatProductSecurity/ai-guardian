@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -2394,16 +2395,30 @@ def _container_create(args) -> Tuple[List[str], Optional[Dict[str, str]]]:
                 prepare_container_tls,
             )
 
-            bundle = prepare_container_tls()
-            args._container_tls_bundle = bundle
-            command.extend(
-                [
-                    "--volume",
-                    f"{bundle / 'server'}:{CONTAINER_TLS_DIR}:ro,z",
-                    "--env",
-                    f"AI_GUARDIAN_CONTAINER_TLS_DIR={CONTAINER_TLS_DIR}",
-                ]
-            )
+            if Path(engine).name == "docker":
+                # Rootless Docker maps host-owned bind mounts to container root.
+                # Generate the private key inside the sandbox instead of making
+                # it readable by every mapped UID or running the image as root.
+                args._container_tls_generated = True
+                command.extend(
+                    [
+                        "--env",
+                        f"AI_GUARDIAN_CONTAINER_TLS_DIR={CONTAINER_TLS_DIR}",
+                        "--env",
+                        "AI_GUARDIAN_CONTAINER_TLS_GENERATE=true",
+                    ]
+                )
+            else:
+                bundle = prepare_container_tls()
+                args._container_tls_bundle = bundle
+                command.extend(
+                    [
+                        "--volume",
+                        f"{bundle / 'server'}:{CONTAINER_TLS_DIR}:ro,z",
+                        "--env",
+                        f"AI_GUARDIAN_CONTAINER_TLS_DIR={CONTAINER_TLS_DIR}",
+                    ]
+                )
 
     repo = getattr(args, "repo", None)
     if repo:
@@ -2693,9 +2708,14 @@ def _create(
         if runtime == CONTAINER_RUNTIME:
             command, child_env = _container_create(args)
             result = _run(command, env=child_env, output=output)
-            if result == 0 and getattr(args, "_container_tls_bundle", None):
+            if result == 0 and (
+                getattr(args, "_container_tls_bundle", None)
+                or getattr(args, "_container_tls_generated", False)
+            ):
                 from ai_guardian.daemon.container_tls import (
+                    CONTAINER_TLS_DIR,
                     enroll_container_tls,
+                    prepare_container_tls_trust,
                 )
 
                 try:
@@ -2712,11 +2732,32 @@ def _create(
                         raise ValueError(
                             "Sandbox created, but its TLS identity could not be enrolled"
                         )
-                    enroll_container_tls(
-                        args._container_tls_bundle,
-                        _container_engine(args),
-                        inspected.stdout.strip(),
-                    )
+                    container_id = inspected.stdout.strip()
+                    bundle = getattr(args, "_container_tls_bundle", None)
+                    if getattr(args, "_container_tls_generated", False):
+                        bundle = prepare_container_tls_trust()
+                        copied = None
+                        for _attempt in range(20):
+                            copied = _run_capture(
+                                [
+                                    _container_engine(args),
+                                    "cp",
+                                    f"{container_id}:{CONTAINER_TLS_DIR}/server.pem",
+                                    str(bundle / "trust.pem"),
+                                ]
+                            )
+                            if copied and copied.returncode == 0:
+                                break
+                            time.sleep(0.1)
+                        if not copied or copied.returncode != 0:
+                            raise ValueError(
+                                "Sandbox created, but its TLS certificate could not be collected"
+                            )
+                    if bundle is None:
+                        raise ValueError(
+                            "Sandbox created, but its TLS identity bundle is unavailable"
+                        )
+                    enroll_container_tls(bundle, _container_engine(args), container_id)
                 except (OSError, ValueError, DaemonConnectionError):
                     _run(
                         [_container_engine(args), "rm", "--force", args.name],

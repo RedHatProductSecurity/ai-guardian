@@ -362,14 +362,21 @@ _configure_container_tls() {
     if [ -z "${AI_GUARDIAN_CONTAINER_TLS_DIR:-}" ]; then
         return 0
     fi
-    if ! "/opt/uv-tools/ai-guardian/bin/python" - "$CONFIG_PATH" "$AI_GUARDIAN_CONTAINER_TLS_DIR" <<'PY'
+if ! "/opt/uv-tools/ai-guardian/bin/python" - "$CONFIG_PATH" "$AI_GUARDIAN_CONTAINER_TLS_DIR" <<'PY'
+import os
 import sys
 from pathlib import Path
 
 try:
-    from ai_guardian.daemon.container_tls import apply_container_tls
+    from ai_guardian.daemon.container_tls import (
+        apply_container_tls,
+        initialize_container_tls,
+    )
 
-    apply_container_tls(Path(sys.argv[1]), Path(sys.argv[2]))
+    if os.environ.get("AI_GUARDIAN_CONTAINER_TLS_GENERATE") == "true":
+        initialize_container_tls(Path(sys.argv[1]), Path(sys.argv[2]))
+    else:
+        apply_container_tls(Path(sys.argv[1]), Path(sys.argv[2]))
 except Exception:
     raise SystemExit(1)
 PY

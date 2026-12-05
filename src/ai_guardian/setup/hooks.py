@@ -33,6 +33,7 @@ from ai_guardian.opencode_support import detect_opencode_runtime
 from ai_guardian.setup.utils import (
     _create_config_backup,
     _create_vbs_wrapper,
+    _validate_vbs_wrapper_path,
     _is_ai_guardian_command,
     _load_cli_config,
     _resolve_binary_path,
@@ -1241,6 +1242,7 @@ class IDESetup:
             if self.check_hooks_configured(config_path, ide_type) and ide_type not in (
                 "opencode",
                 "goose",
+                "qwen",
             ):
                 return True, f"{ide_name}: configured"
             verification = self.verify_hooks_for_ide(
@@ -1250,7 +1252,7 @@ class IDESetup:
             if diagnostics:
                 return False, f"{ide_name}: needs attention ({diagnostics[0]})"
             if (
-                ide_type in ("opencode", "goose")
+                ide_type in ("opencode", "goose", "qwen")
                 and verification.get("healthy") is True
             ):
                 # OpenCode must always be verified instead of using the older
@@ -4200,6 +4202,10 @@ class IDESetup:
             config_path.parent.mkdir(parents=True, exist_ok=True)
 
             # Write merged config
+            try:
+                _validate_vbs_wrapper_path(config_path.parent)
+            except ValueError as exc:
+                return False, str(exc)
             if ide_type == "qwen" and scope == "project" and project_dir:
                 write_project_text_no_symlink(
                     config_path, json.dumps(merged_config, indent=2) + "\n", project_dir

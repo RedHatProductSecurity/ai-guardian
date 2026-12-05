@@ -413,6 +413,7 @@ def test_apply_overlay_preserves_other_settings_and_host_source(tmp_path):
         assert stat.S_IMODE(active.stat().st_mode) == 0o600
 
 
+@POSIX
 def test_apply_overlay_accepts_root_owned_read_only_mount_for_rootless_docker(
     tmp_path, monkeypatch
 ):
@@ -437,6 +438,17 @@ def test_apply_overlay_accepts_root_owned_read_only_mount_for_rootless_docker(
         container_tls, "_material_file", lambda value, **kwargs: Path(value)
     )
     assert container_tls._mounted_material(server / "listener.json").is_file()
+
+
+def test_initialize_container_tls_generates_private_material_in_container(tmp_path):
+    config = tmp_path / "config.json"
+    config.write_text("{}", encoding="utf-8")
+    config.chmod(0o600)
+    server = tmp_path / "container-tls"
+    container_tls.initialize_container_tls(config, server)
+    assert (server / "server.key").is_file()
+    settings = json.loads(config.read_text(encoding="utf-8"))
+    assert settings["daemon"]["rest_tls"]["key_file"].startswith("/sandbox/")
 
 
 @pytest.mark.parametrize("contents", ["{", "[]", '{"daemon": null}'])

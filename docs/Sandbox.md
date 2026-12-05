@@ -92,6 +92,10 @@ The daemon already detects Podman/Docker and chooses its container listener
 address automatically. The image and entrypoint do not need a forced bind-host
 environment override; explicitly configured listener addresses remain honored.
 Published host ports are separate from the internal listener port.
+For Docker, including rootless Docker, the private key is generated inside the
+sandbox filesystem and only the public certificate is collected for host trust;
+this avoids relying on subordinate-UID ownership of a host bind mount. Podman
+may use the read-only staged identity mount with its keep-id mapping.
 
 ### Case 1 — Docker/Podman + Codex OAuth
 

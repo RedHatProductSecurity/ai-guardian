@@ -195,6 +195,48 @@ def test_native_shell_directory_argument_obeys_directory_guard(qwen_environment)
     )
 
 
+def test_native_shell_mutation_resolves_relative_targets_against_execution_directory(
+    qwen_environment,
+):
+    target = Path(os.environ["QWEN_HOME"]) / "settings.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("{}", encoding="utf-8")
+    result = process_hook_data(
+        hook(
+            tool_input={
+                "command": "rm settings.json",
+                "directory": os.environ["QWEN_HOME"],
+            }
+        )
+    )
+    assert result["_violation_type"] == "tool_permission"
+    assert (
+        json.loads(result["output"])["hookSpecificOutput"]["permissionDecision"]
+        == "deny"
+    )
+    assert target.exists()
+
+
+def test_native_shell_execution_directory_marker_is_checked(qwen_environment):
+    private = Path.cwd() / "private"
+    private.mkdir()
+    (private / ".ai-read-deny").write_text("", encoding="utf-8")
+    (private / "synthetic.txt").write_text("private", encoding="utf-8")
+    result = process_hook_data(
+        hook(
+            tool_input={
+                "command": "cat synthetic.txt",
+                "directory": str(private),
+            }
+        )
+    )
+    assert result["_violation_type"] == "directory_blocking"
+    assert (
+        json.loads(result["output"])["hookSpecificOutput"]["permissionDecision"]
+        == "deny"
+    )
+
+
 def test_native_post_result_refusal_does_not_claim_sanitized_replacement(
     qwen_environment,
 ):

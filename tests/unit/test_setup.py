@@ -7032,7 +7032,10 @@ class TestWindowsSetup:
         target = tmp_path / "target"
         target.mkdir()
         link = tmp_path / "config"
-        link.symlink_to(target, target_is_directory=True)
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except OSError as exc:
+            pytest.skip(f"symlink privileges unavailable: {exc}")
         with mock.patch(
             "ai_guardian.setup.hooks.platform.system", return_value="Windows"
         ):

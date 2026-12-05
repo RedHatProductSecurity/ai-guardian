@@ -107,6 +107,67 @@ def test_container_tls_is_provisioned_separately_from_host_identity(tmp_path, en
         assert not hasattr(args, "_container_tls_bundle")
 
 
+def test_docker_tls_generates_identity_inside_container_for_rootless_access(tmp_path):
+    from ai_guardian.sandbox import _container_create
+
+    source = tmp_path / "ai-guardian.json"
+    source.write_text(
+        json.dumps({"daemon": {"rest_tls": {"enabled": True}}}), encoding="utf-8"
+    )
+    args = _args(
+        sandbox_command="create",
+        config_dir=str(tmp_path),
+        cli="qwen",
+        container_engine="docker",
+    )
+    with patch("ai_guardian.daemon.container_tls.prepare_container_tls") as prepare:
+        command, _ = _container_create(args)
+    prepare.assert_not_called()
+    assert "AI_GUARDIAN_CONTAINER_TLS_GENERATE=true" in command
+    assert (
+        "AI_GUARDIAN_CONTAINER_TLS_DIR=/sandbox/.config/ai-guardian/container-tls"
+        in command
+    )
+    assert not any(str(tmp_path / "server") in value for value in command)
+
+
+def test_docker_generated_tls_collects_only_certificate_for_host_trust(tmp_path):
+    from ai_guardian.sandbox import _create
+
+    source = tmp_path / "ai-guardian.json"
+    source.write_text(
+        json.dumps({"daemon": {"rest_tls": {"enabled": True}}}), encoding="utf-8"
+    )
+    args = _args(
+        sandbox_command="create",
+        config_dir=str(tmp_path),
+        cli="qwen",
+        container_engine="docker",
+    )
+    bundle = tmp_path / "trust-bundle"
+    inspected = subprocess.CompletedProcess([], 0, "a" * 64 + "\n", "")
+    copied = subprocess.CompletedProcess([], 0, "", "")
+    with (
+        patch("ai_guardian.sandbox._run", return_value=0),
+        patch(
+            "ai_guardian.sandbox._run_capture", side_effect=[inspected, copied]
+        ) as capture,
+        patch(
+            "ai_guardian.daemon.container_tls.prepare_container_tls_trust",
+            return_value=bundle,
+        ),
+        patch("ai_guardian.daemon.container_tls.enroll_container_tls") as enroll,
+    ):
+        assert _create(args, interactive=False) == 0
+    assert capture.call_args_list[1].args[0] == [
+        "docker",
+        "cp",
+        "a" * 64 + ":/sandbox/.config/ai-guardian/container-tls/server.pem",
+        str(bundle / "trust.pem"),
+    ]
+    enroll.assert_called_once_with(bundle, "docker", "a" * 64)
+
+
 @pytest.mark.parametrize("result", [0, 1])
 def test_container_trust_is_enrolled_only_for_successful_verified_creation(
     tmp_path, result

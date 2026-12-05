@@ -102,6 +102,61 @@ def _registry_path(root: Path, engine: str, container_id: str) -> Path:
     return root / "enrolled" / f"{engine}-{container_id.lower()}.json"
 
 
+def _generate_server_identity(server: Path) -> bytes:
+    """Generate the in-container server material and return its certificate."""
+    _directory(server, create=True)
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(timezone.utc)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=365))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
+        .add_extension(
+            x509.SubjectAlternativeName(
+                [
+                    x509.DNSName("localhost"),
+                    x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+                    x509.IPAddress(ipaddress.ip_address("::1")),
+                ]
+            ),
+            False,
+        )
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
+        .sign(key, hashes.SHA256())
+    )
+    pem = certificate.public_bytes(serialization.Encoding.PEM)
+    _atomic_private(server / "server.pem", pem)
+    _atomic_private(
+        server / "server.key",
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ),
+    )
+    overlay = {
+        "rest_tls": {
+            "enabled": True,
+            "cert_file": f"{CONTAINER_TLS_DIR}/server.pem",
+            "key_file": f"{CONTAINER_TLS_DIR}/server.key",
+            "client": {
+                "ca_file": f"{CONTAINER_TLS_DIR}/server.pem",
+                "server_name": "localhost",
+                "certificate_sha256": certificate.fingerprint(hashes.SHA256()).hex(),
+            },
+        },
+        "auth_token": secrets.token_urlsafe(32),
+    }
+    _atomic_private(server / "listener.json", json.dumps(overlay).encode("utf-8"))
+    return pem
+
+
 def prepare_container_tls() -> Path:
     """Create a fresh private bundle without reading host config or TLS keys.
 
@@ -115,61 +170,30 @@ def prepare_container_tls() -> Path:
         bundle.mkdir(mode=0o700)
         server = bundle / "server"
         server.mkdir(mode=0o700)
-        key = ec.generate_private_key(ec.SECP256R1())
-        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
-        now = datetime.now(timezone.utc)
-        certificate = (
-            x509.CertificateBuilder()
-            .subject_name(name)
-            .issuer_name(name)
-            .public_key(key.public_key())
-            .serial_number(x509.random_serial_number())
-            .not_valid_before(now - timedelta(minutes=5))
-            .not_valid_after(now + timedelta(days=365))
-            .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
-            .add_extension(
-                x509.SubjectAlternativeName(
-                    [
-                        x509.DNSName("localhost"),
-                        x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
-                        x509.IPAddress(ipaddress.ip_address("::1")),
-                    ]
-                ),
-                False,
-            )
-            .add_extension(
-                x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False
-            )
-            .sign(key, hashes.SHA256())
-        )
-        pem = certificate.public_bytes(serialization.Encoding.PEM)
-        _atomic_private(server / "server.pem", pem)
-        _atomic_private(
-            server / "server.key",
-            key.private_bytes(
-                serialization.Encoding.PEM,
-                serialization.PrivateFormat.PKCS8,
-                serialization.NoEncryption(),
-            ),
-        )
+        pem = _generate_server_identity(server)
         _atomic_private(bundle / "trust.pem", pem)
-        overlay = {
-            "rest_tls": {
-                "enabled": True,
-                "cert_file": f"{CONTAINER_TLS_DIR}/server.pem",
-                "key_file": f"{CONTAINER_TLS_DIR}/server.key",
-                "client": {
-                    "ca_file": f"{CONTAINER_TLS_DIR}/server.pem",
-                    "server_name": "localhost",
-                    "certificate_sha256": certificate.fingerprint(
-                        hashes.SHA256()
-                    ).hex(),
-                },
-            },
-            "auth_token": secrets.token_urlsafe(32),
-        }
-        _atomic_private(server / "listener.json", json.dumps(overlay).encode("utf-8"))
         return bundle
+    except (OSError, ValueError, TypeError):
+        raise DaemonConnectionError(_IDENTITY_ERROR) from None
+
+
+def prepare_container_tls_trust() -> Path:
+    """Create a host-only trust bundle for a container-generated identity."""
+    try:
+        root = get_state_dir().absolute() / "container-tls"
+        _directory(root, create=True)
+        bundle = root / uuid.uuid4().hex
+        bundle.mkdir(mode=0o700)
+        return bundle
+    except (OSError, ValueError, TypeError):
+        raise DaemonConnectionError(_IDENTITY_ERROR) from None
+
+
+def initialize_container_tls(config_path: Path, server_dir: Path) -> None:
+    """Generate and apply identity entirely inside the container filesystem."""
+    try:
+        _generate_server_identity(server_dir)
+        apply_container_tls(config_path, server_dir)
     except (OSError, ValueError, TypeError):
         raise DaemonConnectionError(_IDENTITY_ERROR) from None
 

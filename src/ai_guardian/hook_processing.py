@@ -919,7 +919,7 @@ def check_directory_denied(file_path, config=None, hook_context=None):
         immutable_rule = _is_immutable_directory_rule(abs_path, config, matched_pattern)
 
         # PRIORITY 2: Check for .ai-read-deny marker files
-        current_dir = os.path.dirname(abs_path)
+        current_dir = abs_path if os.path.isdir(abs_path) else os.path.dirname(abs_path)
         deny_marker_found = False
         denied_directory = None
 
