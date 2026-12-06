@@ -24,8 +24,10 @@ def test_ide_options_start_with_all():
     assert _get_ide_options() == get_console_ide_options(
         CONSOLE_CAPABILITY_SESSION_BROWSER,
         include_all=True,
+        include_unavailable=True,
     )
     assert _get_ide_options()["zoocode"] == "ZooCode"
+    assert _get_ide_options()["kilo"] == "Kilo Code"
 
 
 def test_discover_sessions_for_selected_ide():
@@ -94,6 +96,31 @@ def test_discover_sessions_deduplicates_shared_cline_and_zoocode_readers(tmp_pat
 
     assert sessions == [shared]
     assert discover.call_count == 2
+
+
+def test_all_sessions_preserves_distinct_sessions_in_one_database(tmp_path):
+    from ai_guardian.web.pages.ide_sessions import _discover_sessions
+
+    sessions = [
+        {
+            "ide": "kilo",
+            "session_id": session_id,
+            "file_path": str(tmp_path / "kilo.db"),
+            "modified": modified,
+        }
+        for session_id, modified in (("older", 1), ("newer", 2))
+    ]
+    with (
+        patch(
+            "ai_guardian.sessions.discovery.get_supported_ides",
+            return_value=["kilo"],
+        ),
+        patch(
+            "ai_guardian.sessions.discovery.discover_sessions",
+            return_value=sessions,
+        ),
+    ):
+        assert _discover_sessions("", 10) == list(reversed(sessions))
 
 
 def test_session_local_day_uses_local_timezone():

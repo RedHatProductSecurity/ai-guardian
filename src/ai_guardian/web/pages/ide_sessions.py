@@ -9,6 +9,7 @@ from nicegui import run, ui
 
 from ai_guardian.ide_registry import (
     CONSOLE_CAPABILITY_SESSION_BROWSER,
+    get_console_ide_capability_gaps,
     get_console_ide_options,
     get_ide_integration,
 )
@@ -281,13 +282,11 @@ def create_ide_sessions_page(service, daemon_name: str):
 
 
 def _get_ide_options():
-    try:
-        return get_console_ide_options(
-            CONSOLE_CAPABILITY_SESSION_BROWSER,
-            include_all=True,
-        )
-    except Exception:
-        return {"": "All", "claude": "Claude Code"}
+    return get_console_ide_options(
+        CONSOLE_CAPABILITY_SESSION_BROWSER,
+        include_all=True,
+        include_unavailable=True,
+    )
 
 
 def _discover_sessions(ide, limit):
@@ -302,8 +301,8 @@ def _discover_sessions(ide, limit):
     seen_sessions = set()
     for supported_ide in get_supported_ides():
         for session in discover_sessions(supported_ide, None, limit):
-            identity = session.get("file_path") or (
-                session.get("ide"),
+            identity = (
+                session.get("file_path") or session.get("ide"),
                 session.get("session_id"),
             )
             if identity in seen_sessions:
@@ -427,7 +426,16 @@ def _render_session_list(sessions, container, daemon_name, ide):
     container.clear()
     if not sessions:
         with container:
-            ui.label("No sessions found.").classes("text-grey-6")
+            gap = get_console_ide_capability_gaps(
+                CONSOLE_CAPABILITY_SESSION_BROWSER
+            ).get(ide)
+            integration = get_ide_integration(ide)
+            message = (
+                f"Session browsing is not available for {integration.display_name}: {gap}"
+                if gap and integration
+                else "No sessions found."
+            )
+            ui.label(message).classes("text-grey-6")
         return
 
     with container:

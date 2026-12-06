@@ -1943,7 +1943,10 @@ class OpenCodeSessionAdapter(SessionAdapter):
 
     @staticmethod
     def _model_name(message):
-        return message.get("modelID", message.get("model", ""))
+        model = message.get("modelID") or message.get("model", "")
+        if isinstance(model, dict):
+            model = model.get("modelID", "")
+        return model if isinstance(model, str) else ""
 
     @staticmethod
     def _format_timestamp(timestamp):
@@ -1957,6 +1960,32 @@ class OpenCodeSessionAdapter(SessionAdapter):
             )
         except (OSError, OverflowError, TypeError, ValueError):
             return ""
+
+
+# ---------------------------------------------------------------------------
+# Kilo
+# ---------------------------------------------------------------------------
+
+
+class KiloSessionAdapter(OpenCodeSessionAdapter):
+    """Read Kilo 7.8.27 SQLite sessions using its independent XDG data root."""
+
+    name = "kilo"
+
+    def resolve_session_dir(self) -> Optional[Path]:
+        # Kilo uses xdg-basedir on every platform, not native AppData paths.
+        data_home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
+        return Path(data_home.replace("\r", "").replace("\n", "")) / "kilo"
+
+    def _database_path(self) -> Optional[Path]:
+        explicit_db = os.environ.get("KILO_DB")
+        if explicit_db == ":memory:":
+            return None
+        base = self.resolve_session_dir()
+        if base is None:
+            return None
+        # Native relative KILO_DB overrides are relative to the data directory.
+        return base / (explicit_db or "kilo.db")
 
 
 # ---------------------------------------------------------------------------
@@ -2202,6 +2231,7 @@ for _adapter in [
     _cline_adapter,
     KiroSessionAdapter(),
     OpenCodeSessionAdapter(),
+    KiloSessionAdapter(),
     PiSessionAdapter(),
 ]:
     SESSION_ADAPTERS[_adapter.name] = _adapter

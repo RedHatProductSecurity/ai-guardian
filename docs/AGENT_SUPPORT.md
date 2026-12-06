@@ -329,6 +329,28 @@ response-shape assertions where the host exposes that surface. The isolated
 E2E test invokes every managed event; plugin/extension rows use generated
 bridge contracts because their host SDKs are not repository dependencies.
 
+The Web Console **IDE Sessions** selector lists every canonical integration,
+including clients without a local session reader. Selecting one of those clients
+shows an explicit session-browsing limitation instead of reporting an empty
+conversation store. **All** discovers only implemented readers. An entry in the
+selector does not imply transcript scanning, hook enforcement, or runtime
+qualification.
+
+Kilo CLI session browsing reuses the OpenCode-compatible SQLite reader with
+Kilo's independent data root: `${XDG_DATA_HOME:-~/.local/share}/kilo/kilo.db`
+on Linux, macOS, and Windows. `KILO_DB` overrides the database file; a relative
+value is resolved inside that data directory, and `:memory:` has no persistent
+sessions to browse. `KILO_CONFIG_DIR`, `OPENCODE_HOME`, and `OPENCODE_DB` do not
+relocate Kilo sessions. Channel-specific database filenames require an explicit
+`KILO_DB`; channel autodetection and legacy pre-migration JSON stores are not
+implemented. The path/schema contract was checked against
+[Kilo 7.8.27 database resolution](https://github.com/Kilo-Org/kilocode/blob/03a6f07d053cd7e6aa88fa1e258e93510335259f/packages/core/src/database/database.ts)
+and [session tables](https://github.com/Kilo-Org/kilocode/blob/03a6f07d053cd7e6aa88fa1e258e93510335259f/packages/core/src/session/sql.ts).
+Local validation uses synthetic SQLite fixtures for discovery, text, reasoning,
+tools, summaries, and pagination, not a live personal conversation store. This
+adds a conversation browser, not a Kilo transcript-scanning adapter or new
+runtime qualification.
+
 | Registry key | Adapter/setup evidence | Transcript/session evidence | E2E and scope evidence |
 |---|---|---|---|
 | `claude` | Shared adapter, setup merge/reconciliation, hook pipeline, UX setup contracts | JSONL path supplied by hook; browser session adapter | Isolated all-managed-event matrix; user scope and doctor/tray health |
@@ -346,7 +368,7 @@ bridge contracts because their host SDKs are not repository dependencies.
 | `aiderdesk` | Extension bridge/package registration and shared TypeScript process/response boundary | AiderDesk Markdown transcript; no hook session grouping | Generated bridge/registration E2E boundary; host SDK runtime is an explicit CI exclusion |
 | `openclaw` | Plugin bridge/package registration, rules setup, and shared TypeScript process/response boundary | OpenClaw JSONL; no hook session grouping | Generated bridge/registration E2E boundary; plugin SDK runtime is an explicit CI exclusion |
 | `opencode` | Version-aware V1/V2 plugin bridge, SQLite/session setup, and shared TypeScript process/response boundary | OpenCode SQLite with V1 fallback and V2 runtime path discovery; browser session adapter | Generated plugin/registration E2E boundary; V1/V2 config-key reconciliation |
-| `kilo` | Kilo-identity adapter and V1 plugin bridge with prompt and tool callbacks; native MCP config shape and separate Kilo roots | No local transcript/session adapter | Generated plugin/MCP setup and project-scope E2E; historical full OpenCode-applicable native CLI matrix passed for 7.8.27 in Release Readiness run 44684917315, with current-candidate requalification pending; no product container/OpenShell qualification |
+| `kilo` | Kilo-identity adapter and V1 plugin bridge with prompt and tool callbacks; native MCP config shape and separate Kilo roots | SQLite conversation browser with Kilo-specific XDG/`KILO_DB` discovery; no transcript-scanning adapter | Synthetic session discovery/detail/pagination tests; generated plugin/MCP setup and project-scope E2E; historical full OpenCode-applicable native CLI matrix passed for 7.8.27 in Release Readiness run 44684917315, with current-candidate requalification pending; no product container/OpenShell qualification |
 | `pi` | Dedicated adapter, managed extension/native MCP registration, and Claude-compatible response boundary | Pi JSONL; browser session adapter | Generated extension/registration E2E boundary; project/user trust and native MCP registration diagnostics |
 | `omp` | Dedicated OMP adapter and generated trusted TypeScript hook for input, pre-agent prompt, tool-call, and tool-result events | No transcript/session adapter; OMP MCP uses `.omp/mcp.json` or `~/.omp/agent/mcp.json` | Executable callback contracts plus native 19.3.0 mock-provider/MCP identity smoke; exact-SHA native requalification is pending; Docker/OpenShell product runtime remains unsupported |
 | `augment` | Dedicated adapter/tool-name mapping and Pre/Post command-hook setup | No local transcript; server-side storage documented | Isolated Pre/Post matrix; local-hook and no-local-transcript limitation |
