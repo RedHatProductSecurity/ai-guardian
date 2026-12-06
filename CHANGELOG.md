@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow definition or unrelated test count cannot certify an integration.
 
 ### Fixed
+- **Canonical Console IDE selectors (#2977):** Derive IDE Sessions and Hook
+  Simulator options from the registry, expose ZooCode through the shared Cline
+  session reader, and classify unsupported simulator payloads explicitly.
 - **Isolated container TLS startup:** Invoke provisioning with AI Guardian's
   installed Python interpreter rather than the base image's unrelated Python,
   which cannot import the package. Cover this image layout in startup tests.

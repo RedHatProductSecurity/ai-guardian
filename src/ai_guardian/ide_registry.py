@@ -58,6 +58,12 @@ class IDEIntegration:
     validated_cli_version: Optional[str] = None
     required_plugin_callbacks: Tuple[str, ...] = ()
     runtime_verification_note: Optional[str] = None
+    # ``None`` means the integration has not been classified for the generic
+    # Web Console Hook Simulator.  Registry parity tests require every public
+    # integration to set this explicitly so new entries cannot disappear from
+    # the selector without a capability decision.
+    hook_simulator_support: Optional[bool] = None
+    hook_simulator_exclusion_reason: Optional[str] = None
 
     @property
     def managed_hook_events(self) -> Tuple[str, ...]:
@@ -83,6 +89,13 @@ class IDEIntegration:
     def e2e_events(self) -> Dict[str, Tuple[str, ...]]:
         """Return the isolated-E2E event plan as a convenient mapping."""
         return dict(self.event_cases)
+
+    @property
+    def supports_session_browser(self) -> bool:
+        """Whether the Console can browse sessions for this integration."""
+        return self.session_support == "browser" or self.session_support.startswith(
+            "shared:"
+        )
 
 
 # Keep this tuple ordered in the order presented to users by setup, the
@@ -111,6 +124,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         cli_executables=("claude",),
         agent_type_aliases=("claude_code",),
         safe_post_output_replacement=True,
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "cursor",
@@ -136,6 +150,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         project_scope=True,
         safe_post_output_replacement=True,
         platform_contract="user and explicit project/cloud setup; runtime E2E on Linux",
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "copilot",
@@ -153,6 +168,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         cli_capable=True,
         cli_executables=("copilot",),
         agent_type_aliases=("github_copilot",),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "grok",
@@ -178,6 +194,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         platform_contract="Grok Build command hooks; only PreToolUse can block",
         cli_capable=True,
         cli_executables=("grok",),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "codex",
@@ -198,6 +215,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         platform_contract="Codex CLI and desktop Codex mode; not regular ChatGPT mode",
         cli_capable=True,
         cli_executables=("codex",),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "chatgpt",
@@ -213,6 +231,8 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
             "marketplace plugin exposes advisory MCP tools; no automatic "
             "prompt, tool, result, or transcript enforcement"
         ),
+        hook_simulator_support=False,
+        hook_simulator_exclusion_reason="ChatGPT regular mode is MCP-only and has no hook event protocol.",
     ),
     IDEIntegration(
         "windsurf",
@@ -234,6 +254,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
             ("pre_mcp_tool_use", ("allow", "block")),
             ("post_mcp_tool_use", ("post",)),
         ),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "gemini",
@@ -255,6 +276,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         cli_capable=True,
         cli_executables=("gemini",),
         agent_type_aliases=("gemini_cli",),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "antigravity",
@@ -277,6 +299,8 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         platform_contract="Antigravity CLI; PostToolUse has no output transform surface",
         cli_capable=True,
         cli_executables=("agy", "antigravity"),
+        hook_simulator_support=False,
+        hook_simulator_exclusion_reason="Antigravity uses an eventless protojson payload that the generic simulator cannot construct.",
     ),
     IDEIntegration(
         "qwen",
@@ -311,6 +335,8 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
             "existing Qwen process. Restart the execution backend after setup "
             "or bundle upgrades; Desktop/Web UI qualification is separate."
         ),
+        hook_simulator_support=False,
+        hook_simulator_exclusion_reason="Qwen requires strict native tool and post-result payload shapes that the generic simulator does not construct.",
     ),
     IDEIntegration(
         "cline",
@@ -326,6 +352,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
             ("PostToolUse", ("post",)),
             ("UserPromptSubmit", ("allow",)),
         ),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "zoocode",
@@ -341,6 +368,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
             ("PostToolUse", ("post",)),
             ("UserPromptSubmit", ("allow",)),
         ),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "kiro",
@@ -358,6 +386,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         ),
         cli_capable=True,
         cli_executables=("kiro-cli", "kiro"),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "aiderdesk",
@@ -369,6 +398,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         ("AiderDesk Markdown",),
         "none",
         safe_post_output_replacement=True,
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "openclaw",
@@ -382,6 +412,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         rules_supported=True,
         cli_capable=True,
         cli_executables=("openclaw",),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "opencode",
@@ -396,6 +427,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         cli_capable=True,
         cli_executables=("opencode",),
         safe_prompt_replacement=True,
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "kilo",
@@ -432,6 +464,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
             "callbacks, but cannot observe Kilo loading the plugin. Unverified is "
             "an activation caveat, not a configuration fault."
         ),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "pi",
@@ -455,6 +488,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         cli_capable=True,
         cli_executables=("pi",),
         safe_post_output_replacement=True,
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "omp",
@@ -488,6 +522,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
             "AI Guardian verifies the generated hook artifact and executable identity; "
             "OMP loading is confirmed only by the host /extensions view."
         ),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "augment",
@@ -503,6 +538,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
             ("PostToolUse", ("post",)),
         ),
         platform_contract="local command hooks; transcript storage is server-side",
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "crush",
@@ -517,6 +553,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         platform_contract="PreToolUse only; generated project hook is structurally checked on Windows",
         cli_capable=True,
         cli_executables=("crush",),
+        hook_simulator_support=True,
     ),
     IDEIntegration(
         "junie",
@@ -528,6 +565,8 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         (),
         "none",
         rules_supported=True,
+        hook_simulator_support=False,
+        hook_simulator_exclusion_reason="Junie is MCP-only and has no hook event protocol.",
     ),
     IDEIntegration(
         "goose",
@@ -551,6 +590,8 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         platform_contract="Goose v1.59.0 Linux/macOS host CLI; desktop and native Windows unqualified",
         cli_capable=True,
         cli_executables=("goose",),
+        hook_simulator_support=False,
+        hook_simulator_exclusion_reason="Goose requires a strict native event/tool payload that the generic simulator does not construct.",
     ),
 )
 
@@ -644,6 +685,66 @@ def iter_supported_ide_integrations(
     return ALL_IDE_REGISTRY if include_internal else SUPPORTED_IDE_REGISTRY
 
 
+CONSOLE_CAPABILITY_SESSION_BROWSER = "session_browser"
+CONSOLE_CAPABILITY_HOOK_SIMULATOR = "hook_simulator"
+
+
+def get_console_ide_integrations(capability: str) -> Tuple[IDEIntegration, ...]:
+    """Return canonical integrations applicable to a Console selector.
+
+    The registry remains the only source for public keys, display labels, and
+    capability classification.  A selector should use this helper rather than
+    maintaining a second IDE inventory.
+    """
+    if capability == CONSOLE_CAPABILITY_SESSION_BROWSER:
+        return tuple(
+            integration
+            for integration in SUPPORTED_IDE_REGISTRY
+            if integration.supports_session_browser
+        )
+    if capability == CONSOLE_CAPABILITY_HOOK_SIMULATOR:
+        return tuple(
+            integration
+            for integration in SUPPORTED_IDE_REGISTRY
+            if integration.hook_simulator_support is True
+        )
+    raise ValueError(f"Unknown Console IDE capability: {capability}")
+
+
+def get_console_ide_options(
+    capability: str,
+    *,
+    include_all: bool = False,
+    all_label: str = "All",
+) -> Dict[str, str]:
+    """Build a stable ``ui.select`` options mapping for a Console selector."""
+    options = {
+        integration.key: integration.display_name
+        for integration in get_console_ide_integrations(capability)
+    }
+    if include_all:
+        return {"": all_label, **options}
+    return options
+
+
+def get_console_ide_capability_gaps(capability: str) -> Dict[str, str]:
+    """Return explicit reasons public integrations are absent from a selector."""
+    if capability == CONSOLE_CAPABILITY_SESSION_BROWSER:
+        return {
+            integration.key: ("No session reader is registered for this integration.")
+            for integration in SUPPORTED_IDE_REGISTRY
+            if not integration.supports_session_browser
+        }
+    if capability == CONSOLE_CAPABILITY_HOOK_SIMULATOR:
+        return {
+            integration.key: integration.hook_simulator_exclusion_reason
+            or "Hook Simulator capability is not classified."
+            for integration in SUPPORTED_IDE_REGISTRY
+            if integration.hook_simulator_support is not True
+        }
+    raise ValueError(f"Unknown Console IDE capability: {capability}")
+
+
 def get_e2e_event_cases(ide_type: str) -> Dict[str, Tuple[str, ...]]:
     """Return the isolated E2E plan for an IDE key."""
     integration = get_ide_integration(ide_type)
@@ -663,7 +764,12 @@ __all__ = [
     "SUPPORTED_IDE_TYPES",
     "SANDBOX_CLI_IDE_TYPES_BY_RUNTIME",
     "SANDBOX_PI_PROVIDER_CHOICES_BY_RUNTIME",
+    "CONSOLE_CAPABILITY_HOOK_SIMULATOR",
+    "CONSOLE_CAPABILITY_SESSION_BROWSER",
     "get_e2e_event_cases",
+    "get_console_ide_capability_gaps",
+    "get_console_ide_integrations",
+    "get_console_ide_options",
     "get_ide_integration",
     "get_ide_integration_for_agent_type",
     "get_cli_executables_for_agent_type",

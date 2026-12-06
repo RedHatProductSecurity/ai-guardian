@@ -351,6 +351,10 @@ class TestHookSimulatorData:
 
     def test_ide_options_covers_main_adapters(self):
         from ai_guardian.web.pages.hook_simulator import IDE_OPTIONS
+        from ai_guardian.ide_registry import (
+            CONSOLE_CAPABILITY_HOOK_SIMULATOR,
+            get_console_ide_integrations,
+        )
 
         ide_values = {v for _, v in IDE_OPTIONS}
         assert "claude" in ide_values
@@ -359,6 +363,21 @@ class TestHookSimulatorData:
         assert "windsurf" in ide_values
         assert "cline" in ide_values
         assert "kiro" in ide_values
+        assert "zoocode" in ide_values
+        assert "grok" in ide_values
+        assert "kilo" in ide_values
+        assert "pi" in ide_values
+        assert "omp" in ide_values
+        assert "chatgpt" not in ide_values
+
+        expected = [
+            (item.display_name, item.key)
+            for item in get_console_ide_integrations(CONSOLE_CAPABILITY_HOOK_SIMULATOR)
+        ]
+        assert IDE_OPTIONS == expected
+        for item in get_console_ide_integrations(CONSOLE_CAPABILITY_HOOK_SIMULATOR):
+            for alias in item.agent_type_aliases:
+                assert alias not in ide_values
 
 
 class TestEngineTesterData:

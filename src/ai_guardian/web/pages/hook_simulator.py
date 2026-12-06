@@ -8,7 +8,12 @@ from unittest import mock as mock_patch
 
 from nicegui import run, ui
 
-from ai_guardian.constants import CODEX_DISPLAY_NAME, HookEvent
+from ai_guardian.constants import HookEvent
+from ai_guardian.ide_registry import (
+    CONSOLE_CAPABILITY_HOOK_SIMULATOR,
+    get_console_ide_integrations,
+    get_ide_integration,
+)
 from ai_guardian.logging_utils import quiet_logging
 from ai_guardian.web.components.header import create_header, create_sidebar
 from ai_guardian.ui.hook_simulator import (
@@ -19,18 +24,8 @@ from ai_guardian.ui.hook_simulator import (
 )
 
 IDE_OPTIONS = [
-    ("Augment", "augment"),
-    ("Claude Code", "claude"),
-    ("Cline / ZooCode", "cline"),
-    ("Crush", "crush"),
-    (CODEX_DISPLAY_NAME, "codex"),
-    ("Cursor", "cursor"),
-    ("Gemini CLI", "gemini"),
-    ("GitHub Copilot", "copilot"),
-    ("Junie", "junie"),
-    ("Kiro", "kiro"),
-    ("OpenCode", "opencode"),
-    ("Windsurf", "windsurf"),
+    (integration.display_name, integration.key)
+    for integration in get_console_ide_integrations(CONSOLE_CAPABILITY_HOOK_SIMULATOR)
 ]
 
 
@@ -41,12 +36,17 @@ def _execute_simulation(hook_data, ide_type="claude"):
     """
     import ai_guardian
 
-    ide_env_map = {"copilot": "github_copilot"}
+    integration = get_ide_integration(ide_type)
+    agent_type = (
+        integration.agent_type_aliases[0]
+        if integration and integration.agent_type_aliases
+        else ide_type
+    )
 
     with tempfile.TemporaryDirectory() as tmp_state:
         env_overrides = {
             "AI_GUARDIAN_STATE_DIR": tmp_state,
-            "AI_GUARDIAN_IDE_TYPE": ide_env_map.get(ide_type, ide_type),
+            "AI_GUARDIAN_IDE_TYPE": agent_type,
         }
 
         stdin_data = json.dumps(hook_data)
