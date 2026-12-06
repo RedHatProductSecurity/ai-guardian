@@ -1,0 +1,55 @@
+"""The integration stays optional and ships its exact compatibility boundary."""
+
+import json
+from importlib.resources import files
+from pathlib import Path
+
+try:
+    import tomllib
+except ImportError:
+    import tomli as tomllib
+
+from ai_guardian.middleware.litellm import PINNED_VERSION, capabilities
+
+ROOT = Path(__file__).parents[2]
+
+
+def test_litellm_is_optional_and_exactly_pinned():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert all(
+        not requirement.startswith("litellm")
+        for requirement in project["project"]["dependencies"]
+    )
+    assert project["project"]["optional-dependencies"]["litellm"] == [
+        f"litellm=={PINNED_VERSION}"
+    ]
+
+
+def test_packaged_compatibility_metadata_matches_runtime_boundary():
+    metadata = json.loads(
+        files("ai_guardian.middleware.litellm")
+        .joinpath("compatibility.json")
+        .read_text()
+    )
+    assert metadata["contract"] == "ai-guardian.middleware"
+    assert metadata["contract_version"] == 1
+    assert metadata["runtime_version"] == PINNED_VERSION
+    assert (
+        metadata["guardrail_class"]
+        == "ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail"
+    )
+    assert capabilities()["registration_verified"] is False
+
+
+def test_release_matrix_exercises_pinned_native_probe():
+    import yaml
+
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/release-readiness.yml").read_text()
+    )
+    job = workflow["jobs"]["litellm-middleware-runtime"]
+    assert job["strategy"]["matrix"]["python-version"] == ["3.10", "3.12", "3.14"]
+    commands = "\n".join(step.get("run", "") for step in job["steps"])
+    assert "litellm[proxy]==1.112.2" in commands
+    assert "tests/unit/test_litellm_compatibility_probe.py" in commands
+    assert "tests/ux/test_litellm_contract.py" in commands

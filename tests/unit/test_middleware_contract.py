@@ -1,4 +1,4 @@
-"""Regression checks for the shared OpenShell/Bifrost middleware contract."""
+"""Regression checks for the shared gateway middleware contract."""
 
 import json
 from pathlib import Path
@@ -18,7 +18,7 @@ def test_contract_is_versioned_and_documents_adapter_boundaries():
     assert contract["request"]["exclusion_scope"] == "transport_authentication_only"
     assert contract["verdicts"]["advisory_actions"] == ["warn", "log", "log-only"]
     assert contract["verdicts"]["findings_without_action_metadata"] == "block"
-    assert set(contract["adapters"]) == {"openshell", "bifrost"}
+    assert set(contract["adapters"]) == {"openshell", "bifrost", "litellm"}
 
 
 def test_shared_fixture_matrix_covers_required_outcomes():

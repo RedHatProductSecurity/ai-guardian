@@ -62,7 +62,8 @@ active, while MCP checks are advisory.
 | [11. Enterprise rollout and limits](overview/11-enterprise-rollout-and-the-limits-of-ai-guardian.md) | Governance, coverage, and defense in depth |
 | [OpenShell Supervisor Middleware](OPENSHELL_MIDDLEWARE.md) | External Rust service managed by OpenShell gateway registration and policy |
 | [Bifrost Middleware Architecture](BIFROST_MIDDLEWARE_ARCHITECTURE.md) | Implemented hook reference, compatibility boundary, coverage matrix, and enforcement contracts for the optional Bifrost plugin |
-| [Shared Middleware Contract](MIDDLEWARE_CONTRACT.md) | Versioned daemon verdict, failure, payload-safety, and capability semantics shared by OpenShell and Bifrost |
+| [LiteLLM Middleware](LITELLM_MIDDLEWARE.md) | Optional pinned native guardrail and async SDK helper, bounded nonstream content, narrow chat/text streaming, and local/native versus pending HTTP deployment evidence |
+| [Shared Middleware Contract](MIDDLEWARE_CONTRACT.md) | Versioned daemon verdict, failure, payload-safety, and capability semantics shared by OpenShell, Bifrost, and LiteLLM |
 | [Bifrost Compatibility](BIFROST_COMPATIBILITY.md) | Demonstrated agent configurations, validation results, security boundaries, and unverified surfaces |
 
 ## Security Features

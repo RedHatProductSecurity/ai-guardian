@@ -41,6 +41,18 @@
       "deny": "terminal security short-circuit or stream termination",
       "paused": "hook continues without scanning",
       "redaction": "atomic response replacement when the hook supports it"
+    },
+    "litellm": {
+      "allow": "native guardrail continues or approved buffered stream replays",
+      "deny": "terminal daemon block or required redaction: status 400, blocked_content true",
+      "paused": "continue without clean scan evidence",
+      "redaction": "required input or output replacement denies; no partial rewrite",
+      "failure_override": "AI_GUARDIAN_LITELLM_FAILURE_MODE",
+      "structural_errors": "terminal status 503, blocked_content false, regardless of fail-open policy",
+      "qualified_native_scope": "nonstream chat/text completion, text embeddings, Responses, anthropic_messages; buffered single-choice chat/text streaming codec",
+      "sdk": "guarded_acompletion async chat helper, no retries or fallbacks; raw SDK excluded",
+      "mcp": "unsupported",
+      "qualification": "focused local and pinned native synthetic evidence; deployed HTTP proxy and CI pending"
     }
   }
 }

@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Optional LiteLLM middleware packaging and deployment contract (#2985):** Add
+  the `litellm` extra pinned to `litellm==1.112.2` (MIT outside the separately
+  licensed upstream enterprise directory), compatibility metadata, and an
+  operator guide for native guardrail registration and daemon transport. Keep
+  base installation independent; document nonstream chat/text, text embeddings,
+  Responses, Anthropic and tool-content scope, the narrower buffered streaming
+  codec, and the explicit no-retry async SDK helper. Separate focused local and
+  pinned synthetic Router retry/fallback evidence from pending deployed HTTP
+  proxy, installed-artifact, CI, container, Kubernetes, and OpenShift qualification.
 - **GitHub Discussions discoverability (#2972):** Keep the public support route
   visible after the local export default change with Web Console guidance, setup
   comments, documentation, and explicit per-bundle CLI destination overrides.

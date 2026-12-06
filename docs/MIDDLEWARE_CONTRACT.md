@@ -3,9 +3,9 @@
 **Contract:** `ai-guardian.middleware` **v1**
 
 The machine-readable contract is `src/ai_guardian/middleware/contract.json`.
-The regression matrix is `tests/fixtures/middleware_contract.json`. OpenShell
-and Bifrost adapters must preserve these semantics while translating them into
-their native gateway APIs.
+The regression matrix is `tests/fixtures/middleware_contract.json`. OpenShell,
+Bifrost, and the optional LiteLLM adapter must preserve these semantics while
+translating them into their native gateway APIs.
 
 ## Shared Semantics
 
@@ -31,7 +31,10 @@ their native gateway APIs.
   policy. OpenShell denies control-plane failures. Bifrost reads global
   `on_scan_error` (generated configuration uses `allow`), with an explicit
   deployment override and a fail-closed fallback when no valid policy is read.
-  Explicit daemon denials always block, even when failure handling allows errors.
+  LiteLLM uses `AI_GUARDIAN_LITELLM_FAILURE_MODE` (`fail_closed` or `fail_open`)
+  when explicitly set; otherwise it reads global `on_scan_error`, with a closed
+  fallback when no valid policy is available. Explicit daemon denials always
+  block, even when failure handling allows errors.
 - Payload limits, unsupported operations, and unavailable capability paths must
   be reported explicitly and fail closed unless the configured failure mode
   applies to a control-plane error.
@@ -56,7 +59,36 @@ invalid verdicts follow Bifrost's configured failure policy.
 Unsupported Bifrost surfaces must remain explicitly reported, not silently
 treated as protected.
 
-Both adapters run the shared regression cases where their native seam supports
+LiteLLM's native class is
+`ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail`. Its operator-owned
+proxy registration uses `pre_call` and `post_call` modes with `default_on: true`,
+as a mode list or separate instances. Each instance honors its configured phases
+while independently checking each selected deployment attempt. There is no caller/admin
+metadata disable switch. Supported nonstream callback types cover chat/text
+completion, text embeddings, Responses, and `anthropic_messages`, including
+supported tool schemas/arguments. Pinned synthetic Router probes establish
+per-attempt retry/fallback gates and terminal denials; deployed HTTP proxy
+qualification remains pending.
+
+LiteLLM streaming is narrower: single-choice chat/text with one content or refusal
+channel, without tool deltas, logprobs, or unqualified replay fields. It buffers through a valid finish marker and complete
+upstream, then checks with the daemon before replay. The implemented replay cap
+defaults to four times the inspection limit. Structural failures always deny;
+final daemon errors follow failure policy. Required redaction terminates rather
+than rewriting requests or responses. Daemon block/redaction uses native
+`GuardrailRaisedException` status 400 with `blocked_content=True`; unsupported or
+unverified content/errors use status 503 with `blocked_content=False`, not a
+content-denial classification that could permit silent batch dropping.
+
+The public async `guarded_acompletion` helper owns outer response/cache/stream
+gates and disallows retry/fallback configuration. Raw/unregistered and synchronous
+SDK calls are excluded. All MCP operations are excluded: neutral `mcp_envelope`
+does not establish a native integration. Static and instance capability reports
+describe version/configuration without claiming active registration. See
+[LiteLLM Middleware](LITELLM_MIDDLEWARE.md) for the implemented/local/native versus
+pending HTTP/deployment qualification matrix and remaining exclusions.
+
+Adapters run the shared regression cases where their native seam supports
 the scenario. The fixture is intentionally data-only so each implementation can
 retain its own transport and gateway test harness.
 
@@ -65,4 +97,4 @@ retain its own transport and gateway test harness.
 Adapters must advertise or verify the capabilities needed by their deployment
 before claiming protection. A missing capability, unsupported operation, or
 unverified commitment boundary is an unsupported path, not an implicit allow.
-See the adapter-specific guides for OpenShell and Bifrost details.
+See the adapter-specific guides for OpenShell, Bifrost, and LiteLLM details.
