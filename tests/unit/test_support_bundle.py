@@ -589,6 +589,7 @@ class TestSupportCommand:
             "prepare": False,
             "yes": False,
             "bundle": None,
+            "destination": None,
         }
         defaults.update(kwargs)
         return argparse.Namespace(**defaults)
@@ -706,6 +707,14 @@ class TestSupportCommand:
         assert result == 1
         captured = capsys.readouterr()
         assert "prepare" in captured.err.lower()
+
+    def test_send_destination_requires_prepare(self, capsys):
+        args = self._make_args(
+            support_command_val="send", destination="github-discussions"
+        )
+        result = support_command(args)
+        assert result == 1
+        assert "can only be used with --prepare" in capsys.readouterr().err
 
     @patch("ai_guardian.reporting.support_bundle._get_support_config")
     def test_status_subcommand(self, mock_config, capsys):

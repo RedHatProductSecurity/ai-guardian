@@ -188,6 +188,8 @@ With an explicitly configured `"github-discussions"` destination,
 **Gist + Discussion**, without changing the saved destination. The GitHub category
 defaults to `"bug-reports"`; only `"q-a"` is an alternative. Preparation is local,
 and public upload/publication require separate native user-only approvals.
+GitHub Discussions is also available for one CLI preparation without changing the
+saved destination: `ai-guardian support prepare --destination github-discussions`.
 See [Support bundles](SUPPORT.md) for migration,
 authentication, public-visibility warnings, and content/attachment limits.
 

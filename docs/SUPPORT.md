@@ -17,6 +17,13 @@ contains your sanitized message and a separate **Diagnostics** link, not inline
 file contents. Explicitly configured S3,
 GCS, email and local destinations remain in effect, including from the tray.
 
+> **GitHub Discussions is still available.** Local export is now the default, but
+> you can select **GitHub Discussions (public)** in Web Console → MCP Settings →
+> Support Bundle Export, or prepare one bundle explicitly from a terminal:
+> `ai-guardian support prepare --destination github-discussions`. The CLI option
+> does not change the saved destination; preparation remains local and native
+> review is required before any public upload or publication.
+
 This is not the GitHub Issues workflow. **Bug Reports** (`bug-reports`) is
 preselected; **Q&A** (`q-a`) is the only other supported category. Q&A must
 support accepted answers; Bug Reports does not need to. Repository/category IDs

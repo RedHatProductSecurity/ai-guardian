@@ -2981,11 +2981,11 @@
     },
     "support": {
       "type": "object",
-      "description": "Support bundle export settings. Allows AI agents to prepare sanitized diagnostic bundles for troubleshooting, with user approval before sending.",
+      "description": "Support bundle export settings. Allows AI agents to prepare sanitized diagnostic bundles for troubleshooting, with user approval before sending. The default is local ~/support-bundles; select GitHub Discussions in Web Console or use `ai-guardian support prepare --destination github-discussions` for one CLI bundle without changing saved settings.",
       "properties": {
         "export_destination": {
           "type": "string",
-          "description": "Default: '~/support-bundles' (local, not encrypted). Public support in the fixed RedHatProductSecurity/ai-guardian repository requires explicit configuration and native final approval. Preparation stays local. Missing/empty destinations use ~/support-bundles. Explicit local paths, S3, GCS, and email remain in effect for tray, CLI and MCP. No saved settings or existing bundle destinations are changed. Agent cannot override the destination.",
+          "description": "Default: '~/support-bundles' (local, not encrypted). Public support in the fixed RedHatProductSecurity/ai-guardian repository requires explicit configuration and native final approval. Preparation stays local. Select GitHub Discussions in Web Console or use `ai-guardian support prepare --destination github-discussions` for one CLI bundle without changing saved settings. Missing/empty destinations use ~/support-bundles. Explicit local paths, S3, GCS, and email remain in effect for tray, CLI and MCP. No saved settings or existing bundle destinations are changed. Agent cannot override the destination.",
           "default": "~/support-bundles"
         },
         "github_category": {

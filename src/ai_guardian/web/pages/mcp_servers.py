@@ -106,6 +106,12 @@ def create_mcp_servers_page(service, daemon_name: str):
                         value=DESTINATION if dest_val == DESTINATION else "custom",
                     ).classes("w-full")
                     ui.label(
+                        "Local export to ~/support-bundles is the default. GitHub "
+                        "Discussions remains available here or with `ai-guardian "
+                        "support prepare --destination github-discussions`; "
+                        "preparation stays local and publication requires native review."
+                    ).classes("text-xs text-grey-6")
+                    ui.label(
                         f"GitHub repository: {REPOSITORY}. {PUBLIC_WARNING}"
                     ).classes("text-xs text-grey-6")
                     category_val = (

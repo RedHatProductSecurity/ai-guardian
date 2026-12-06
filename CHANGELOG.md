@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **GitHub Discussions discoverability (#2972):** Keep the public support route
+  visible after the local export default change with Web Console guidance, setup
+  comments, documentation, and explicit per-bundle CLI destination overrides.
 - **Verified Bifrost middleware installer (#2971):** Add an explicit stable-release
   `setup --middleware bifrost install` workflow and optional tray action that select the packaged compatibility tuple,
   verify release provenance, GitHub asset digests, and checksum sidecars, and install

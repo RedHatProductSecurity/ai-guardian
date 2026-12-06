@@ -1943,14 +1943,18 @@ def support_command(args) -> int:
     cmd = getattr(args, "support_command", None)
 
     if cmd == "prepare":
-        result = prepare_bundle(
-            include_log=not getattr(args, "no_log", False),
-            include_violations=not getattr(args, "no_violations", False),
-            output_path=getattr(args, "output", None),
-            title=getattr(args, "title", ""),
-            description=getattr(args, "description", ""),
-            category=getattr(args, "category", None),
-        )
+        prepare_kwargs: Dict[str, Any] = {
+            "include_log": not getattr(args, "no_log", False),
+            "include_violations": not getattr(args, "no_violations", False),
+            "output_path": getattr(args, "output", None),
+            "title": getattr(args, "title", ""),
+            "description": getattr(args, "description", ""),
+            "category": getattr(args, "category", None),
+        }
+        destination = getattr(args, "destination", None)
+        if destination:
+            prepare_kwargs["export_destination"] = destination
+        result = prepare_bundle(**prepare_kwargs)
         if getattr(args, "json", False):
             print(json.dumps(result, indent=2))
         else:
@@ -1959,9 +1963,19 @@ def support_command(args) -> int:
 
     if cmd == "send":
         bundle_id = None
+        destination = getattr(args, "destination", None)
+        if destination and not getattr(args, "prepare", False):
+            print(
+                "Error: --destination can only be used with --prepare.",
+                file=sys.stderr,
+            )
+            return 1
 
         if getattr(args, "prepare", False):
-            result = prepare_bundle()
+            send_prepare_kwargs: Dict[str, Any] = {}
+            if destination:
+                send_prepare_kwargs["export_destination"] = destination
+            result = prepare_bundle(**send_prepare_kwargs)
             bundle_id = result["bundle_id"]
         elif getattr(args, "bundle", None):
             bundle_id = _load_bundle_from_path(args.bundle)
