@@ -7,6 +7,11 @@ from datetime import date, datetime, timedelta
 
 from nicegui import run, ui
 
+from ai_guardian.ide_registry import (
+    CONSOLE_CAPABILITY_SESSION_BROWSER,
+    get_console_ide_options,
+    get_ide_integration,
+)
 from ai_guardian.web.client_state import is_client_deleted
 from ai_guardian.web.components.header import create_header, create_sidebar
 from ai_guardian.web.components.step_render import (
@@ -277,14 +282,12 @@ def create_ide_sessions_page(service, daemon_name: str):
 
 def _get_ide_options():
     try:
-        from ai_guardian.sessions.discovery import get_supported_ides
-
-        options = {"": "All"}
-        for ide in get_supported_ides():
-            options[ide] = ide.title()
-        return options
+        return get_console_ide_options(
+            CONSOLE_CAPABILITY_SESSION_BROWSER,
+            include_all=True,
+        )
     except Exception:
-        return {"": "All", "claude": "Claude"}
+        return {"": "All", "claude": "Claude Code"}
 
 
 def _discover_sessions(ide, limit):
@@ -296,8 +299,17 @@ def _discover_sessions(ide, limit):
         return discover_sessions(ide, None, limit)
 
     sessions = []
+    seen_sessions = set()
     for supported_ide in get_supported_ides():
-        sessions.extend(discover_sessions(supported_ide, None, limit))
+        for session in discover_sessions(supported_ide, None, limit):
+            identity = session.get("file_path") or (
+                session.get("ide"),
+                session.get("session_id"),
+            )
+            if identity in seen_sessions:
+                continue
+            seen_sessions.add(identity)
+            sessions.append(session)
     sessions.sort(key=lambda session: session.get("modified", 0), reverse=True)
     return sessions[:limit]
 
@@ -481,7 +493,10 @@ def _render_session_card(session, daemon_name, ide):
             ).style("text-decoration: underline dotted; text-underline-offset: 3px")
             if model:
                 ui.label(f"({model})").classes("text-xs text-grey-6")
-            ui.label(ide.title()).classes("text-xs").style(
+            ide_integration = get_ide_integration(ide)
+            ui.label(
+                ide_integration.display_name if ide_integration else ide.title()
+            ).classes("text-xs").style(
                 "background: #37474f; padding: 1px 6px; border-radius: 4px"
             )
 

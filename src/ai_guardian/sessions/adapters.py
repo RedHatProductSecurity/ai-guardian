@@ -1395,6 +1395,10 @@ class ClineSessionAdapter(SessionAdapter):
         "default_win": "%APPDATA%/Code/User/globalStorage/saoudrizwan.claude-dev",
     }
 
+    def __init__(self, name: str = "cline"):
+        """Create a Cline-compatible reader with a public IDE identity."""
+        self.name = name
+
     def discover(self, project_path=None, limit=100):
         sessions: List[Dict[str, Any]] = []
 
@@ -1430,7 +1434,7 @@ class ClineSessionAdapter(SessionAdapter):
                     meta = self._read_task_meta(td)
                     sessions.append(
                         {
-                            "ide": "cline",
+                            "ide": self.name,
                             "session_id": td.name,
                             "project_path": meta.get("workspace", ""),
                             "file_path": str(td),
@@ -2187,6 +2191,7 @@ class PiSessionAdapter(SessionAdapter):
 # ---------------------------------------------------------------------------
 
 SESSION_ADAPTERS: Dict[str, SessionAdapter] = {}
+_cline_adapter = ClineSessionAdapter()
 for _adapter in [
     ClaudeSessionAdapter(),
     CursorSessionAdapter(),
@@ -2194,9 +2199,13 @@ for _adapter in [
     CodexSessionAdapter(),
     WindsurfSessionAdapter(),
     GeminiSessionAdapter(),
-    ClineSessionAdapter(),
+    _cline_adapter,
     KiroSessionAdapter(),
     OpenCodeSessionAdapter(),
     PiSessionAdapter(),
 ]:
     SESSION_ADAPTERS[_adapter.name] = _adapter
+
+# ZooCode shares Cline's storage and parser, but remains a distinct public
+# integration in Console selectors and session attribution.
+SESSION_ADAPTERS["zoocode"] = ClineSessionAdapter("zoocode")

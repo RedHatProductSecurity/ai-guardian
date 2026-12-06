@@ -15,6 +15,7 @@ from ai_guardian.sessions.adapters import (
     ClineSessionAdapter,
     CodexSessionAdapter,
     OpenCodeSessionAdapter,
+    SESSION_ADAPTERS,
 )
 from ai_guardian.sessions.discovery import (
     SUPPORTED_IDES,
@@ -47,6 +48,11 @@ class TestGetSupportedIdes:
 
     def test_opencode_is_present(self):
         assert "opencode" in get_supported_ides()
+
+    def test_zoocode_uses_the_shared_cline_reader(self):
+        assert "zoocode" in get_supported_ides()
+        assert isinstance(SESSION_ADAPTERS["zoocode"], ClineSessionAdapter)
+        assert SESSION_ADAPTERS["zoocode"].name == "zoocode"
 
 
 class TestGetDefaultIde:

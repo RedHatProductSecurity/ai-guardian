@@ -3,16 +3,31 @@
 import logging
 from typing import Dict, List, Optional
 
+from ai_guardian.ide_registry import (
+    CONSOLE_CAPABILITY_SESSION_BROWSER,
+    get_console_ide_integrations,
+)
 from ai_guardian.sessions.adapters import SESSION_ADAPTERS
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_IDES = list(SESSION_ADAPTERS.keys())
+
+def _session_capable_ide_keys() -> List[str]:
+    return [
+        integration.key
+        for integration in get_console_ide_integrations(
+            CONSOLE_CAPABILITY_SESSION_BROWSER
+        )
+        if integration.key in SESSION_ADAPTERS
+    ]
+
+
+SUPPORTED_IDES = _session_capable_ide_keys()
 
 
 def get_supported_ides() -> List[str]:
     """Return list of supported IDE identifiers."""
-    return list(SESSION_ADAPTERS.keys())
+    return _session_capable_ide_keys()
 
 
 def get_default_ide(config: Optional[Dict] = None) -> str:
@@ -30,7 +45,8 @@ def get_default_ide(config: Optional[Dict] = None) -> str:
         if explicit and explicit in SESSION_ADAPTERS:
             return explicit
 
-    for ide_name, adapter in SESSION_ADAPTERS.items():
+    for ide_name in get_supported_ides():
+        adapter = SESSION_ADAPTERS[ide_name]
         session_dir = adapter.resolve_session_dir()
         if session_dir and session_dir.exists():
             return ide_name

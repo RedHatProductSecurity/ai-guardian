@@ -25,11 +25,16 @@ from ai_guardian.hook_events.post_tool_use import (
 )
 from ai_guardian.ide_registry import (
     ALL_IDE_TYPES,
+    CONSOLE_CAPABILITY_HOOK_SIMULATOR,
+    CONSOLE_CAPABILITY_SESSION_BROWSER,
     SUPPORTED_CLI_IDE_TYPES,
     SUPPORTED_CONTAINER_CLI_IDE_TYPES,
     SUPPORTED_IDE_REGISTRY,
     SUPPORTED_OPENSHELL_CLI_IDE_TYPES,
     SUPPORTED_IDE_TYPES,
+    get_console_ide_capability_gaps,
+    get_console_ide_integrations,
+    get_console_ide_options,
     get_cli_executables_for_agent_type,
 )
 from ai_guardian.scanners.transcript import TRANSCRIPT_ADAPTERS
@@ -299,6 +304,48 @@ def test_transcript_and_session_capabilities_have_registered_implementations():
         elif integration.session_support.startswith("shared:"):
             shared_key = integration.session_support.split(":", 1)[1]
             assert shared_key in SESSION_ADAPTERS
+
+
+def test_console_capabilities_are_explicit_and_registry_derived():
+    session_integrations = get_console_ide_integrations(
+        CONSOLE_CAPABILITY_SESSION_BROWSER
+    )
+    simulator_integrations = get_console_ide_integrations(
+        CONSOLE_CAPABILITY_HOOK_SIMULATOR
+    )
+
+    expected_session_keys = tuple(
+        integration.key
+        for integration in SUPPORTED_IDE_REGISTRY
+        if integration.supports_session_browser
+    )
+    assert tuple(item.key for item in session_integrations) == expected_session_keys
+    assert "zoocode" in {item.key for item in session_integrations}
+    assert "zoocode" in {item.key for item in simulator_integrations}
+
+    for integration in SUPPORTED_IDE_REGISTRY:
+        assert integration.hook_simulator_support in (True, False)
+        if integration.hook_simulator_support is False:
+            assert integration.hook_simulator_exclusion_reason
+
+    session_options = get_console_ide_options(
+        CONSOLE_CAPABILITY_SESSION_BROWSER,
+        include_all=True,
+    )
+    assert session_options[""] == "All"
+    assert session_options["zoocode"] == "ZooCode"
+    assert "github_copilot" not in session_options
+    for integration in SUPPORTED_IDE_REGISTRY:
+        for alias in integration.agent_type_aliases:
+            assert alias not in session_options
+
+    simulator_options = get_console_ide_options(CONSOLE_CAPABILITY_HOOK_SIMULATOR)
+    assert tuple(simulator_options) == tuple(
+        item.key for item in simulator_integrations
+    )
+    gaps = get_console_ide_capability_gaps(CONSOLE_CAPABILITY_HOOK_SIMULATOR)
+    assert gaps["qwen"].startswith("Qwen requires strict native")
+    assert set(simulator_options).isdisjoint(gaps)
 
 
 def test_release_readiness_matrices_match_canonical_registry():

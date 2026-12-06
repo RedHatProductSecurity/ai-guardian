@@ -16,16 +16,16 @@ def test_ide_dropdown_is_searchable():
 
 def test_ide_options_start_with_all():
     from ai_guardian.web.pages.ide_sessions import _get_ide_options
+    from ai_guardian.ide_registry import (
+        CONSOLE_CAPABILITY_SESSION_BROWSER,
+        get_console_ide_options,
+    )
 
-    with patch(
-        "ai_guardian.sessions.discovery.get_supported_ides",
-        return_value=["claude", "cursor"],
-    ):
-        assert _get_ide_options() == {
-            "": "All",
-            "claude": "Claude",
-            "cursor": "Cursor",
-        }
+    assert _get_ide_options() == get_console_ide_options(
+        CONSOLE_CAPABILITY_SESSION_BROWSER,
+        include_all=True,
+    )
+    assert _get_ide_options()["zoocode"] == "ZooCode"
 
 
 def test_discover_sessions_for_selected_ide():
@@ -69,6 +69,31 @@ def test_discover_sessions_for_all_ides_combines_and_limits_by_recency():
         call("claude", None, 2),
         call("cursor", None, 2),
     ]
+
+
+def test_discover_sessions_deduplicates_shared_cline_and_zoocode_readers(tmp_path):
+    from ai_guardian.web.pages.ide_sessions import _discover_sessions
+
+    shared = {
+        "session_id": "same-task",
+        "file_path": str(tmp_path / "cline" / "tasks" / "same-task"),
+        "modified": 2,
+    }
+
+    with (
+        patch(
+            "ai_guardian.sessions.discovery.get_supported_ides",
+            return_value=["cline", "zoocode"],
+        ),
+        patch(
+            "ai_guardian.sessions.discovery.discover_sessions",
+            return_value=[shared],
+        ) as discover,
+    ):
+        sessions = _discover_sessions("", 10)
+
+    assert sessions == [shared]
+    assert discover.call_count == 2
 
 
 def test_session_local_day_uses_local_timezone():
