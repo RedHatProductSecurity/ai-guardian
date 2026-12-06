@@ -3865,6 +3865,8 @@ class TrayMenuBuilder:
 
     def _build_bifrost_menu_items(self):
         """Build the optional, non-privileged Bifrost installer action."""
+        if pystray is None:
+            return []
         return [
             pystray.MenuItem(
                 "Bifrost middleware...",
