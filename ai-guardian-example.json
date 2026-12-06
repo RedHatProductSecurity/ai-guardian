@@ -1315,7 +1315,7 @@
 
   "_comment_support": "Support bundle export (NEW in v1.7.0, Issue #477; email: Issue #932)",
   "_comment_support2": "Allows AI agents to prepare sanitized diagnostic bundles for troubleshooting",
-  "_comment_support3": "Two-step process: prepare (sanitize + review) then send (with user approval)",
+  "_comment_support3": "Two-step process: prepare (sanitize + review) then send (with user approval). Select GitHub Discussions in Web Console, or use ai-guardian support prepare --destination github-discussions for one CLI bundle without changing saved settings.",
   "_comment_support4": "Destination preconfigured by admin — agent cannot override",
   "_comment_support5": "Local path, S3 URI (requires boto3), GCS URI (gs://bucket-name/prefix/), or email (mailto:support@company.com). GCS uses Application Default Credentials or gcloud CLI — no extra dependencies. Email uses Python stdlib only.",
   "_comment_support_gcs_example": "GCS with Vertex AI (auto-detect credentials): export_destination = gs://company-bucket/ai-guardian/support/config-bundle/",
@@ -1400,7 +1400,7 @@
   "support": {
     "export_destination": "~/support-bundles",
     "github_category": "bug-reports",
-    "_comment_export_destination_examples": "Default: ~/support-bundles, including missing/empty destinations. Local export is not encrypted and does not authenticate or upload. PUBLIC Discussions require explicit configuration and native final approval. Only bug-reports (default) and q-a. Tray, CLI and MCP respect explicit destinations; existing bundles are not rerouted. Logs and violations cover the last 12 hours; only logs may be truncated. Collected configurations and included violation records stay complete and fully viewable through pages. Alternatives: ~/support-bundles | s3://bucket/prefix/ | gs://company-bucket/ai-guardian/support/config-bundle/ | mailto:support@company.com",
+    "_comment_export_destination_examples": "Default: ~/support-bundles, including missing/empty destinations. Local export is not encrypted and does not authenticate or upload. PUBLIC Discussions require explicit configuration and native final approval. Select GitHub Discussions in Web Console, or use ai-guardian support prepare --destination github-discussions for one CLI bundle without changing saved settings. Only bug-reports (default) and q-a. Tray, CLI and MCP respect explicit destinations; existing bundles are not rerouted. Logs and violations cover the last 12 hours; only logs may be truncated. Collected configurations and included violation records stay complete and fully viewable through pages. Alternatives: ~/support-bundles | s3://bucket/prefix/ | gs://company-bucket/ai-guardian/support/config-bundle/ | mailto:support@company.com",
     "auth": {
       "method": "none",
       "token_env": ""

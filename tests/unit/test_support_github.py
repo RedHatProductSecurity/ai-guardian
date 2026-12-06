@@ -977,7 +977,15 @@ def test_standalone_cli_works_without_agent_mcp_or_daemon(
     monkeypatch.setattr(cli, "_ensure_daemon_started", daemon)
     monkeypatch.setitem(sys.modules, "mcp", None)
     monkeypatch.setitem(sys.modules, "ai_guardian.mcp.server", None)
-    argv = ["ai-guardian", "support", "send", "--prepare", "--yes"]
+    argv = [
+        "ai-guardian",
+        "support",
+        "send",
+        "--prepare",
+        "--destination",
+        "github-discussions",
+        "--yes",
+    ]
     if json_output:
         argv.append("--json")
     monkeypatch.setattr(sys, "argv", argv)
@@ -990,7 +998,7 @@ def test_standalone_cli_works_without_agent_mcp_or_daemon(
             assert gh.PUBLIC_WARNING in output
             assert client.create.return_value in output
         daemon.assert_not_called()
-        prepare.assert_called_once_with()
+        prepare.assert_called_once_with(export_destination="github-discussions")
         assert [request["mode"] for request in dialogs] == [
             "delivery",
             "edit",
@@ -1020,6 +1028,8 @@ def test_cli_parser_exposes_only_approved_categories(monkeypatch, capsys):
             "prepare",
             "--category",
             "q-a",
+            "--destination",
+            "github-discussions",
             "--title",
             "Help question",
             "--description",
@@ -1035,6 +1045,7 @@ def test_cli_parser_exposes_only_approved_categories(monkeypatch, capsys):
         title="Help question",
         description="How do I configure this?",
         category="q-a",
+        export_destination="github-discussions",
     )
     capsys.readouterr()
     prepare.reset_mock()

@@ -146,7 +146,9 @@ jobs:
       - name: Verify support defaults and explicit legacy destinations
         run: |
           ai-guardian support prepare --help
+          ai-guardian support prepare --help | grep -- "--destination"
           ai-guardian support send --help
+          ai-guardian support send --help | grep -- "--destination"
           ai-guardian support status --json
           python - <<'PY'
           import json

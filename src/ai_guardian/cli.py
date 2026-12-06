@@ -1890,6 +1890,14 @@ def main():
             choices=("bug-reports", "q-a"),
             help="GitHub support category (default: Bug Reports)",
         )
+        support_prepare_parser.add_argument(
+            "--destination",
+            choices=("github-discussions",),
+            help=(
+                "Use public GitHub Discussions for this bundle without changing "
+                "the saved destination"
+            ),
+        )
 
         # support send
         support_send_parser = support_sub.add_parser(
@@ -1910,6 +1918,14 @@ def main():
             "--bundle",
             metavar="PATH",
             help="Path to a previously prepared bundle directory",
+        )
+        support_send_parser.add_argument(
+            "--destination",
+            choices=("github-discussions",),
+            help=(
+                "With --prepare, use public GitHub Discussions without changing "
+                "the saved destination"
+            ),
         )
         support_send_parser.add_argument(
             "--json", action="store_true", help="Output result as JSON"

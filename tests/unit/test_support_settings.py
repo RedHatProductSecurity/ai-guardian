@@ -27,6 +27,10 @@ def test_schema_defaults_profiles_and_example_are_consistent():
         "bug-reports",
         "q-a",
     ]
+    assert (
+        "--destination github-discussions"
+        in _get_default_config_template(permissive=False)["_comment_support"]
+    )
     configs = [
         _get_default_config_template(permissive=False),
         json.loads((ROOT / "ai-guardian-example.json").read_text()),
@@ -63,6 +67,16 @@ def test_readiness_checks_new_defaults_without_publication():
     assert '== "local"' in python
     assert "send_bundle(" not in python
     assert "prepare_bundle(" not in python
+    assert 'grep -- "--destination"' in step["run"]
+
+
+def test_support_documentation_exposes_github_destination():
+    support_text = (ROOT / "docs/SUPPORT.md").read_text()
+
+    assert "GitHub Discussions is still available" in support_text
+    assert (
+        "ai-guardian support prepare --destination github-discussions" in support_text
+    )
 
 
 @pytest.mark.asyncio
@@ -120,6 +134,9 @@ async def test_web_support_settings_round_trip_preserves_selection(monkeypatch, 
     monkeypatch.setattr(page, "save_web_config", save)
     page.create_mcp_servers_page(None, "local")
     await timers[0]()
+    label_texts = [call.args[0] for call in ui.label.call_args_list if call.args]
+    assert any("GitHub Discussions remains available" in text for text in label_texts)
+    assert any("--destination github-discussions" in text for text in label_texts)
     category = controls["Discussion category"]
     assert category.options == {"bug-reports": "Bug Reports", "q-a": "Q&A"}
     await buttons["Save"]()
