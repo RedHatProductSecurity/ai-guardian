@@ -47,10 +47,12 @@ def create_ide_sessions_page(service, daemon_name: str):
             "text-xs text-grey-6"
         )
 
+        saved_ide = None
         try:
             from nicegui import app as _app
 
             saved_sort = _app.storage.user.get("ide_sessions_sort_newest", True)
+            saved_ide = _app.storage.user.get("ide_sessions_ide")
         except Exception:
             saved_sort = True
 
@@ -68,10 +70,12 @@ def create_ide_sessions_page(service, daemon_name: str):
 
         with ui.row().classes("items-end gap-4 w-full"):
             ide_options = _get_ide_options()
+            if not isinstance(saved_ide, str) or saved_ide not in ide_options:
+                saved_ide = None
             ide_select = (
                 ui.select(
                     options=ide_options,
-                    value="claude",
+                    value=saved_ide if saved_ide is not None else "claude",
                     label="IDE",
                 )
                 .classes("w-48")
@@ -233,6 +237,8 @@ def create_ide_sessions_page(service, daemon_name: str):
         state["load_fn"] = load_sessions
 
         async def _on_ide_change(e):
+            nonlocal saved_ide
+            saved_ide = e.value
             try:
                 from nicegui import app as _app
 
@@ -252,17 +258,7 @@ def create_ide_sessions_page(service, daemon_name: str):
         top_input.on_value_change(lambda _: _on_filter_change())
 
         async def _detect_and_load():
-            saved_ide = None
-            try:
-                from nicegui import app as _app
-
-                saved_ide = _app.storage.user.get("ide_sessions_ide")
-            except Exception:
-                pass
-
-            if saved_ide is not None and saved_ide in _get_ide_options():
-                ide_select.value = saved_ide
-            else:
+            if saved_ide is None:
                 from ai_guardian.sessions.discovery import get_default_ide
 
                 try:
@@ -275,18 +271,22 @@ def create_ide_sessions_page(service, daemon_name: str):
                     config = {}
 
                 ide = await run.io_bound(get_default_ide, config or {})
-                ide_select.value = ide
+                if saved_ide is None:
+                    ide_select.value = ide
             await load_sessions()
 
         ui.timer(0.1, _detect_and_load, once=True)
 
 
 def _get_ide_options():
-    return get_console_ide_options(
+    options = get_console_ide_options(
         CONSOLE_CAPABILITY_SESSION_BROWSER,
-        include_all=True,
         include_unavailable=True,
     )
+    return {
+        "": "All",
+        **dict(sorted(options.items(), key=lambda item: item[1].casefold())),
+    }
 
 
 def _discover_sessions(ide, limit):

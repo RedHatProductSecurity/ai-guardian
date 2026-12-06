@@ -329,8 +329,10 @@ response-shape assertions where the host exposes that surface. The isolated
 E2E test invokes every managed event; plugin/extension rows use generated
 bridge contracts because their host SDKs are not repository dependencies.
 
-The Web Console **IDE Sessions** selector lists every canonical integration,
-including clients without a local session reader. Selecting one of those clients
+The Web Console **IDE Sessions** selector lists every canonical integration
+alphabetically by display name, with **All** first, and remembers the last
+selected IDE (including All) across page visits. This includes clients without
+a local session reader. Selecting one of those clients
 shows an explicit session-browsing limitation instead of reporting an empty
 conversation store. **All** discovers only implemented readers. An entry in the
 selector does not imply transcript scanning, hook enforcement, or runtime

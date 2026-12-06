@@ -4,6 +4,8 @@ Manual verification: open IDE Sessions, search for Kilo Code, then select an
 integration without a session reader (for example Qwen Code). Kilo should use
 its own local session store; Qwen should explain the missing reader instead of
 claiming no conversations exist. Switch back to All to browse available readers.
+The list should be alphabetical with All first. Select Kilo, leave the page,
+and reopen it: Kilo should be selected immediately. Repeat with All selected.
 """
 
 from unittest.mock import MagicMock, patch
@@ -29,6 +31,8 @@ def test_every_canonical_agent_is_visible_with_its_public_label():
         "": "All",
         **{item.key: item.display_name for item in SUPPORTED_IDE_REGISTRY},
     }
+    labels = list(_get_ide_options().values())
+    assert labels == ["All", *sorted(labels[1:], key=str.casefold)]
 
 
 @pytest.mark.parametrize(
