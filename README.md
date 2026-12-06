@@ -170,6 +170,7 @@ upstream references. That guide is the source of truth for this summary.
 | Docker, Podman, and OpenShell sandboxes | [Sandbox Guide][sandbox] |
 | OpenShell supervisor middleware | [OpenShell Middleware][openshell] |
 | Optional Bifrost gateway middleware | [Bifrost Architecture](docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md) |
+| Optional LiteLLM guardrail (HTTP deployment qualification pending) | [LiteLLM Middleware](docs/LITELLM_MIDDLEWARE.md) |
 | Kubernetes deployment | [Kubernetes Guide][kubernetes] |
 | Multi-daemon tray | [Multi-Daemon Tray][tray] |
 | Remote daemon and secure broker architecture | [Remote Broker Architecture][remote-broker] |

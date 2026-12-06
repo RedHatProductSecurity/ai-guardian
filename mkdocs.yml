@@ -161,6 +161,7 @@ nav:
           - OpenShell Supervisor: OPENSHELL_MIDDLEWARE.md
           - Bifrost Architecture: BIFROST_MIDDLEWARE_ARCHITECTURE.md
           - Bifrost Compatibility: BIFROST_COMPATIBILITY.md
+          - LiteLLM Guardrail: LITELLM_MIDDLEWARE.md
   - Reference:
       - Potential Integrations: POTENTIAL_INTEGRATIONS.md
       - Remote Broker Architecture: REMOTE_BROKER_ARCHITECTURE.md
