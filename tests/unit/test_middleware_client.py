@@ -145,9 +145,10 @@ def https(monkeypatch):
     return connection, factory, context
 
 
-def test_https_contract_tls_and_per_call_correlation(https, monkeypatch):
+def test_https_contract_tls_and_per_call_correlation(https, monkeypatch, tmp_path):
     connection, factory, context = https
-    monkeypatch.setenv("AI_GUARDIAN_MIDDLEWARE_PROJECT_DIR", "/operator/project")
+    project_dir = tmp_path / "operator-project"
+    monkeypatch.setenv("AI_GUARDIAN_MIDDLEWARE_PROJECT_DIR", str(project_dir))
     client = DaemonClient.from_environment()
     assert client.check("safe content").clean
     first = json.loads(connection.request.call_args.kwargs["body"])
@@ -155,7 +156,7 @@ def test_https_contract_tls_and_per_call_correlation(https, monkeypatch):
         "content": "safe content",
         "checks": list(module.DEFAULT_CHECKS),
         "action": "block",
-        "project_dir": "/operator/project",
+        "project_dir": str(project_dir.resolve()),
         "correlation_id": first["correlation_id"],
     }
     assert len(first["correlation_id"]) == 32
@@ -562,21 +563,30 @@ def test_invalid_request(content, checks):
     assert caught.value.structural
 
 
-def test_serialized_request_is_independently_bounded():
+@pytest.mark.parametrize("without_unix", [False, True])
+def test_serialized_request_is_independently_bounded(monkeypatch, without_unix):
+    if without_unix:
+        monkeypatch.delattr(module.socket, "AF_UNIX", raising=False)
     with pytest.raises(MiddlewareError, match="ai_guardian_payload_too_large"):
         DaemonClient(max_payload=1, _project_dir="p" * 66000).check("x")
 
 
-def test_unix_framing_partial_reads(monkeypatch):
+@pytest.fixture
+def unix_connection(monkeypatch):
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    monkeypatch.setattr(module.socket, "AF_UNIX", object(), raising=False)
+    monkeypatch.setattr(module.socket, "socket", MagicMock(return_value=connection))
+    return connection
+
+
+def test_unix_framing_partial_reads(unix_connection):
     wire = json.dumps(
         {"type": "response", "data": {"data": {"clean": True, "blocked": False}}}
     ).encode()
     response = io.BytesIO(struct.pack("!I", len(wire)) + wire)
-    connection = MagicMock()
-    connection.__enter__.return_value = connection
+    connection = unix_connection
     connection.recv.side_effect = lambda length: response.read(min(length, 2))
-    factory = MagicMock(return_value=connection)
-    monkeypatch.setattr(module.socket, "socket", factory)
     client = DaemonClient(_socket="operator.sock", _project_dir="/operator/project")
     assert client.check("application-value", checks=("secrets",)).clean
     frame = connection.sendall.call_args.args[0]
@@ -605,12 +615,10 @@ def test_unix_framing_partial_reads(monkeypatch):
         (struct.pack("!I", 2) + b"{}", "ai_guardian_invalid_verdict"),
     ],
 )
-def test_unix_bounded_and_truncated_responses(monkeypatch, wire, code):
-    connection = MagicMock()
-    connection.__enter__.return_value = connection
+def test_unix_bounded_and_truncated_responses(unix_connection, wire, code):
+    connection = unix_connection
     response = io.BytesIO(wire)
     connection.recv.side_effect = response.read
-    monkeypatch.setattr(module.socket, "socket", MagicMock(return_value=connection))
     with pytest.raises(MiddlewareError, match=code):
         DaemonClient(_socket="operator.sock").check("safe")
 
@@ -625,16 +633,29 @@ def test_unix_bounded_and_truncated_responses(monkeypatch, wire, code):
         [],
     ],
 )
-def test_unix_invalid_envelope(monkeypatch, envelope):
+def test_unix_invalid_envelope(unix_connection, envelope):
     payload = json.dumps(envelope).encode()
     wire = io.BytesIO(struct.pack("!I", len(payload)) + payload)
-    connection = MagicMock()
-    connection.__enter__.return_value = connection
+    connection = unix_connection
     connection.recv.side_effect = wire.read
-    monkeypatch.setattr(module.socket, "socket", MagicMock(return_value=connection))
     with pytest.raises(MiddlewareError) as caught:
         DaemonClient().check("safe")
     assert str(caught.value) == "ai_guardian_invalid_verdict"
+
+
+def test_unix_unavailable_without_platform_support(monkeypatch):
+    monkeypatch.delattr(module.socket, "AF_UNIX", raising=False)
+    factory = MagicMock()
+    monkeypatch.setattr(module.socket, "socket", factory)
+    with pytest.raises(MiddlewareError, match="ai_guardian_unavailable") as caught:
+        DaemonClient(_socket="operator.sock").check("safe")
+    assert not caught.value.structural
+    factory.assert_not_called()
+
+
+def test_https_does_not_require_unix_support(https, monkeypatch):
+    monkeypatch.delattr(module.socket, "AF_UNIX", raising=False)
+    assert DaemonClient.from_environment().check("safe").clean
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Unix-domain daemon transport")

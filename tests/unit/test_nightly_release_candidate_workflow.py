@@ -220,7 +220,7 @@ def test_release_readiness_accepts_explicit_source_ref_for_every_checkout():
     ]
 
     assert checkouts
-    assert len(checkouts) == 21
+    assert len(checkouts) == 22
     assert all(
         step["with"]["ref"] == "${{ inputs.source_ref || github.sha }}"
         for step in checkouts

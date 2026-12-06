@@ -436,6 +436,8 @@ class DaemonClient:
         data = {**body, "check_type": "middleware", "text": body["content"]}
         del data["content"]
         payload = self._encode({"version": 1, "type": "sdk_check", "data": data})
+        if not hasattr(socket, "AF_UNIX"):
+            raise MiddlewareError("ai_guardian_unavailable")
         deadline = time.monotonic() + self.timeout
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
             connection.settimeout(self.timeout)
