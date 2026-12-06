@@ -116,6 +116,8 @@ path = "hatch_build.py"
 "README.md" = "ai_guardian/README.md"
 "pyproject.toml" = "ai_guardian/pyproject.toml"
 "src/ai_guardian/middleware/openshell/compatibility.json" = "ai_guardian/middleware/openshell/compatibility.json"
+# Keep the native Bifrost compatibility contract available to the installed CLI.
+"go/bifrost-middleware/compatibility.json" = "ai_guardian/middleware/bifrost/compatibility.json"
 # The sandbox command composes the same OpenShell baseline and agent policies
 # used by the container image. Keep them in installed wheels so the command
 # works outside a source checkout as well.

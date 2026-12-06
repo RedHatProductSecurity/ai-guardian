@@ -79,13 +79,27 @@ installed host.
 
 ## Installation
 
-Find prebuilt `.so` files under **Assets** on the selected stable
-[AI Guardian GitHub release](https://github.com/RedHatProductSecurity/ai-guardian/releases).
-Download the matching `.so.sha256` from the same release. These plugins are
-separate downloads, not installed by the Python package. See
-[Download Release Assets](../../docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md#download-release-assets)
-for both supported Linux filenames, an exact-tag download command, and checksum
-verification guidance. Older releases may not include these assets.
+Use the bounded AI Guardian installer with an exact stable release and a protected
+operator-owned destination. It selects the Linux host tuple from the packaged
+compatibility matrix and verifies the release provenance, GitHub asset digest, and
+checksum sidecar before writing either file:
+
+```bash
+ai-guardian setup --middleware bifrost install \
+  --release vX.Y.Z \
+  --destination /opt/bifrost/plugins \
+  --dry-run
+ai-guardian setup --middleware bifrost install \
+  --release vX.Y.Z \
+  --destination /opt/bifrost/plugins
+```
+
+The dry run writes nothing. Existing different bytes require `--force`; an
+identical plugin and sidecar are idempotent. The CLI does not edit Bifrost
+configuration, restart a gateway, or claim that traffic is protected. A manual
+download fallback and the supported asset filenames are documented in
+[Download Release Assets](../../docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md#download-release-assets).
+Older releases may not include these assets.
 
 The plugin does not contain the AI Guardian scanners. An AI Guardian daemon
 must be installed and running wherever the plugin can reach it.
@@ -127,7 +141,10 @@ applies only after the daemon client has initialized successfully; invalid
 endpoint, token, or socket configuration still denies the hook invocation.
 Explicit daemon security denials remain blocking in both modes.
 
-After the daemon is ready:
+After the daemon is ready, the installer reports **installed**, **registered**, and
+**protection verified** separately. Only the first state is established by the
+command. The operator must complete the documented Bifrost registration and
+lifecycle steps:
 
 1. Identify the Bifrost host version, Go toolchain, operating system, and
    architecture. Select the matching `.so` and checksum files from the GitHub

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Verified Bifrost middleware installer (#2971):** Add an explicit stable-release
+  `setup --middleware bifrost install` workflow and optional tray action that select the packaged compatibility tuple,
+  verify release provenance, GitHub asset digests, and checksum sidecars, and install
+  only into protected operator-owned directories. Keep Bifrost configuration,
+  service lifecycle, registration, and protection verification operator-owned.
 - **Qwen Code integration scope and qualification guide (#2966):** Document the
   `qwen` host command-hook integration reviewed against Qwen Code 0.29.4,
   independent advisory MCP, backend installation requirements and pending

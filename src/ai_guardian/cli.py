@@ -391,6 +391,44 @@ def _add_daemon_listener_options(parser):
     )
 
 
+def _handle_bifrost_install_command(args):
+    """Run the canonical setup middleware installer command."""
+    from ai_guardian.bifrost_installer import BifrostInstallError
+
+    try:
+        from ai_guardian.bifrost_installer import (
+            BifrostInstaller,
+            format_install_result,
+        )
+
+        release = getattr(args, "release", None)
+        destination = getattr(args, "destination", None)
+        if not release or not destination:
+            raise BifrostInstallError(
+                "setup --middleware bifrost install requires --release and --destination"
+            )
+        result = BifrostInstaller().install(
+            release=release,
+            destination=destination,
+            host_os=getattr(args, "host_os", None),
+            architecture=getattr(args, "architecture", None),
+            libc=getattr(args, "libc", "glibc"),
+            dry_run=getattr(args, "dry_run", False),
+            force=getattr(args, "force", False),
+        )
+        if getattr(args, "json_output", False):
+            print(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+        else:
+            print(format_install_result(result))
+        return 0
+    except (BifrostInstallError, OSError, ValueError) as exc:
+        if getattr(args, "json_output", False):
+            print(json.dumps({"error": str(exc)}, sort_keys=True))
+        else:
+            print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
 def main():
     """Main entry point for the hook."""
     if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
@@ -567,6 +605,47 @@ def main():
             action="store_true",
             default=None,
             help="Install AI guidelines/rules file instructing the agent to use ai-guardian MCP tools",
+        )
+
+        # Middleware installer namespace (Issue #2971)
+        setup_parser.add_argument(
+            "--middleware",
+            choices=("bifrost",),
+            help="Select a middleware integration instead of configuring IDE hooks",
+        )
+        setup_parser.add_argument(
+            "middleware_command",
+            nargs="?",
+            choices=("install",),
+            metavar="MIDDLEWARE_COMMAND",
+            help="Middleware operation (currently: install)",
+        )
+        setup_parser.add_argument(
+            "--release",
+            metavar="TAG",
+            help="Exact stable AI Guardian release for middleware installation",
+        )
+        setup_parser.add_argument(
+            "--destination",
+            metavar="DIR",
+            help="Absolute protected middleware plugin directory",
+        )
+        setup_parser.add_argument(
+            "--os",
+            dest="host_os",
+            metavar="OS",
+            help="Middleware host operating system (default: detected)",
+        )
+        setup_parser.add_argument(
+            "--architecture",
+            metavar="ARCH",
+            help="Middleware host architecture (default: detected)",
+        )
+        setup_parser.add_argument(
+            "--libc",
+            default="glibc",
+            metavar="LIBC",
+            help="Middleware host C library tuple (default: glibc)",
         )
 
         # IDE setup state subcommand
@@ -2038,6 +2117,18 @@ def main():
 
         # Handle setup command
         if args.command == "setup":
+            if args.middleware:
+                if args.middleware_command != "install":
+                    setup_parser.print_help()
+                    return 1
+                return _handle_bifrost_install_command(args)
+            if args.middleware_command:
+                print(
+                    "Error: --middleware is required for middleware commands",
+                    file=sys.stderr,
+                )
+                return 1
+
             from ai_guardian.setup import setup_hooks
 
             install_scanner = args.install_scanner
