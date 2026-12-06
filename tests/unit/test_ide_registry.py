@@ -321,6 +321,7 @@ def test_console_capabilities_are_explicit_and_registry_derived():
     )
     assert tuple(item.key for item in session_integrations) == expected_session_keys
     assert "zoocode" in {item.key for item in session_integrations}
+    assert "kilo" in {item.key for item in session_integrations}
     assert "zoocode" in {item.key for item in simulator_integrations}
 
     for integration in SUPPORTED_IDE_REGISTRY:
@@ -346,6 +347,22 @@ def test_console_capabilities_are_explicit_and_registry_derived():
     gaps = get_console_ide_capability_gaps(CONSOLE_CAPABILITY_HOOK_SIMULATOR)
     assert gaps["qwen"].startswith("Qwen requires strict native")
     assert set(simulator_options).isdisjoint(gaps)
+
+
+def test_console_can_retain_all_public_agents_without_changing_capabilities():
+    options = get_console_ide_options(
+        CONSOLE_CAPABILITY_SESSION_BROWSER,
+        include_all=True,
+        include_unavailable=True,
+    )
+    assert tuple(options) == ("", *SUPPORTED_IDE_TYPES)
+    assert options["kilo"] == "Kilo Code"
+    assert options["omp"] == "Oh My Pi (OMP)"
+    assert options["qwen"] == "Qwen Code"
+    gaps = get_console_ide_capability_gaps(CONSOLE_CAPABILITY_SESSION_BROWSER)
+    assert "qwen" in gaps
+    assert "kilo" not in gaps
+    assert "dummy-agent" not in options
 
 
 def test_release_readiness_matrices_match_canonical_registry():

@@ -35,8 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Canonical Console IDE selectors (#2977):** Derive IDE Sessions and Hook
-  Simulator options from the registry, expose ZooCode through the shared Cline
-  session reader, and classify unsupported simulator payloads explicitly.
+  Simulator options from the registry. Keep every canonical integration visible
+  in IDE Sessions, with explicit missing-reader explanations; add Kilo SQLite
+  browsing with independent data-path resolution, expose ZooCode through the
+  shared Cline reader, and preserve distinct sessions stored in one database.
+  Sort IDE Sessions choices alphabetically with All first and restore the last
+  selected IDE before the initial load. Classify unsupported simulator payloads
+  explicitly.
 - **Isolated container TLS startup:** Invoke provisioning with AI Guardian's
   installed Python interpreter rather than the base image's unrelated Python,
   which cannot import the package. Cover this image layout in startup tests.

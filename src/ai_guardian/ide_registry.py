@@ -437,7 +437,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         "plugin",
         "local",
         (),
-        "none",
+        "browser",
         project_scope=True,
         post_output_transform=True,
         # Native Kilo callback validation is version-scoped; keep its baseline
@@ -716,11 +716,18 @@ def get_console_ide_options(
     *,
     include_all: bool = False,
     all_label: str = "All",
+    include_unavailable: bool = False,
 ) -> Dict[str, str]:
-    """Build a stable ``ui.select`` options mapping for a Console selector."""
+    """Build canonical options, optionally retaining unavailable integrations.
+
+    Callers retaining unavailable entries must explain capability gaps when
+    selected rather than treating them as integrations with no saved sessions.
+    """
+    integrations = get_console_ide_integrations(capability)
+    if include_unavailable:
+        integrations = SUPPORTED_IDE_REGISTRY
     options = {
-        integration.key: integration.display_name
-        for integration in get_console_ide_integrations(capability)
+        integration.key: integration.display_name for integration in integrations
     }
     if include_all:
         return {"": all_label, **options}
