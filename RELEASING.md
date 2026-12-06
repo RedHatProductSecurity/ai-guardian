@@ -103,12 +103,13 @@ promotion revalidates the same release ID and assets and tolerates a completed
 prior update. It never blindly repeats a release create or overwrites candidate
 assets. Do not rerun the full release script after publication starts.
 
-The `Nightly Release Candidate` workflow runs daily at 02:23 UTC and can also be
-started manually for a selected full commit SHA. The selected revision must be a
-commit reachable from `main`; scheduled runs select the original workflow
-trigger's main commit and retain that exact SHA across all jobs and retries,
-even if `main` advances. Manual runs without an explicit SHA also require the
-main workflow ref. The workflow calls Release Readiness against the
+The `Nightly Release Candidate` workflow runs weekly on Sundays at 02:23 UTC.
+For on-demand recovery or retry, start it manually and optionally provide a full
+commit SHA. The selected revision must be a commit reachable from `main`; scheduled
+runs select the original workflow trigger's main commit and retain that exact SHA
+across all jobs and retries, even if `main` advances. Manual runs without an
+explicit SHA also require the main workflow ref. The workflow calls Release
+Readiness against the
 immutable revision, including the blocking multi-architecture container gate, and
 publishes a prerelease only when the readiness workflow succeeds.
 

@@ -24,12 +24,15 @@ def _workflow(path):
     return workflow
 
 
-def test_nightly_workflow_has_schedule_and_safe_manual_revision_input():
+def test_nightly_workflow_has_sunday_schedule_and_safe_manual_revision_input():
     workflow = _workflow(WORKFLOW)
 
-    assert workflow["on"]["schedule"] == [{"cron": "23 2 * * *"}]
+    assert workflow["on"]["schedule"] == [{"cron": "23 2 * * 0"}]
+    assert "workflow_dispatch" in workflow["on"]
     source_sha = workflow["on"]["workflow_dispatch"]["inputs"]["source_sha"]
     assert source_sha["required"] is False
+    assert source_sha["type"] == "string"
+    assert source_sha["default"] == ""
     assert "full" in source_sha["description"].lower()
 
 
