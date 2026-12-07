@@ -2,7 +2,9 @@
 
 > Shared semantic contract: [MIDDLEWARE_CONTRACT.md](MIDDLEWARE_CONTRACT.md)
 > (`ai-guardian.middleware` v1). This document describes Bifrost-specific
-> hook, plugin, and commitment-boundary behavior.
+> hook, plugin, and commitment-boundary behavior. For first-run daemon, policy,
+> credential, and installer steps, start with
+> [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md).
 
 **Issue:** #2862 (architecture spike); implementation follow-up: #2861  
 **Status:** Implemented native-plugin contract and runtime validation reference
@@ -115,69 +117,21 @@ Keep the `.so` and its sidecar in the same directory when verifying. The release
 `checksums.txt` covers the full Python/OpenShell/Bifrost asset inventory; checking
 that entire manifest requires downloading all files it lists. Use the individual
 `.so.sha256` to verify just the selected plugin, then follow the installation
-contract below. A checksum mismatch or missing sidecar must stop installation.
+boundary below. A checksum mismatch or missing sidecar must stop installation.
 
-### Installation Contract
+### Installation boundary
 
-AI Guardian provides a bounded operator workflow for selecting and verifying the
-native asset. It does not install Bifrost, replace its host binary, edit gateway
-configuration, restart or reload a service, or claim that traffic is protected.
-The release tag and destination are explicit; the CLI selects the host tuple from
-the packaged `compatibility.json`, verifies the release provenance, GitHub asset
-digests, and `.so.sha256` sidecar, then atomically installs the verified pair:
-
-```bash
-# Verify release, host tuple, checksum, and provenance without writing.
-ai-guardian setup --middleware bifrost install \
-  --release vX.Y.Z \
-  --destination /opt/bifrost/plugins \
-  --dry-run
-
-# Perform the same verification and install the plugin and sidecar.
-ai-guardian setup --middleware bifrost install \
-  --release vX.Y.Z \
-  --destination /opt/bifrost/plugins
-```
-
-The destination must be an absolute protected operator-owned directory outside
-the active project and common user-content roots. Existing different bytes require
-an explicit `--force`; an identical pair is idempotent. A dry run performs
-verification but creates no destination or files.
-
-The command reports three separate states: **installed**, **registered**, and
-**protection verified**. Installation is the only state it can establish. The
-operator must manually register the absolute plugin path in Bifrost's plugin
-configuration and restart or reload Bifrost using its documented lifecycle command,
-then independently verify that the plugin is loaded and the daemon endpoint is
-reachable. The optional tray action opens the same workflow and never performs
-privilege escalation or a separate download implementation.
-
-The plugin must not be loaded from a writable project or user-content directory.
-Daemon endpoint credentials belong in the deployment's protected environment or
-secret store and must never be embedded in plugin configuration examples or logs.
-
-The AI Guardian daemon is a prerequisite for enforcement. The operator must
-install the normal AI Guardian package, create its configuration and scanners,
-and start the daemon before starting Bifrost:
-
-```bash
-ai-guardian setup --create-config --install-scanner
-ai-guardian daemon start -b
-ai-guardian daemon status
-```
-
-The plugin uses the protected local Unix socket by default, normally
-`~/.local/state/ai-guardian/daemon.sock`. `AI_GUARDIAN_DAEMON_SOCKET` can point
-to an explicitly configured local socket. For remote deployments,
-`AI_GUARDIAN_DAEMON_URL` selects an authenticated HTTPS daemon endpoint and
-`AI_GUARDIAN_DAEMON_TOKEN_FILE` or the protected token configuration supplies
-its credential. These values belong to the Bifrost service environment; they
-are not accepted from client requests. Daemon connection and invalid-verdict
-errors follow the global `on_scan_error` policy, with
-`AI_GUARDIAN_BIFROST_FAILURE_MODE` as an explicit deployment override. Missing
-or unreadable policy falls back to fail-closed; generated configuration uses
-`on_scan_error: allow`. Initialization errors and explicit daemon security
-denials still block; a denial never becomes an allow or provider fallback.
+The complete first-run installer and shared daemon configuration are centralized
+in [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#install-the-bifrost-plugin).
+The bounded installer selects the host tuple from the packaged
+`compatibility.json`, verifies release provenance, asset digests, and the
+`.so.sha256` sidecar, and atomically installs the verified pair. It does not
+install Bifrost, replace its host binary, edit gateway configuration, restart or
+reload a service, or establish protection. The operator must register the
+absolute plugin path, configure the service environment, restart or reload
+Bifrost, and independently verify that the plugin is loaded and the daemon is
+reachable. The plugin must not be loaded from a writable project or user-content
+directory.
 
 ## Responsibilities
 

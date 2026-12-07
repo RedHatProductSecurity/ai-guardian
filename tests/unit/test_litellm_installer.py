@@ -1,0 +1,123 @@
+"""Tests for the credential-free LiteLLM setup generator."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from ai_guardian import litellm_installer as module
+
+
+def test_install_generates_isolated_config_and_environment(monkeypatch, tmp_path):
+    destination = tmp_path / "operator" / "litellm"
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setattr(module, "_global_config", lambda: {"on_scan_error": "block"})
+    monkeypatch.setattr(module, "_installed_litellm_version", lambda: "1.112.2")
+    result = module.install_litellm(destination=destination, project_dir=project)
+
+    assert result.written is True
+    assert result.package_ready is True
+    assert Path(result.config_path).is_file()
+    assert Path(result.environment_path).is_file()
+    assert "default_on: true" in Path(result.config_path).read_text()
+    environment = Path(result.environment_path).read_text()
+    assert "AI_GUARDIAN_MIDDLEWARE_PROJECT_DIR=" in environment
+    assert "AI_GUARDIAN_LITELLM_FAILURE_MODE=fail_closed" in environment
+    assert "TOKEN=" not in environment
+    assert Path(result.config_path).stat().st_mode & 0o777 == 0o600
+    assert Path(result.environment_path).stat().st_mode & 0o777 == 0o600
+
+
+def test_install_reads_existing_global_failure_policy(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, "_global_config", lambda: {"on_scan_error": "allow"})
+    result = module.install_litellm(
+        destination=tmp_path / "operator",
+        project_dir=tmp_path / "project",
+    )
+    assert result.failure_mode == "fail_open"
+
+
+def test_install_remote_transport_writes_paths_not_token(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, "_global_config", lambda: {})
+    result = module.install_litellm(
+        destination=tmp_path / "operator",
+        project_dir=tmp_path / "project",
+        daemon_url="https://daemon.example.test:63152/api",
+        daemon_ca_file=tmp_path / "ca.pem",
+        daemon_token_file=tmp_path / "daemon.token",
+    )
+    environment = Path(result.environment_path).read_text()
+    assert "AI_GUARDIAN_DAEMON_URL=https://daemon.example.test:63152/api" in environment
+    assert "AI_GUARDIAN_DAEMON_CA_FILE=" in environment
+    assert "AI_GUARDIAN_DAEMON_TOKEN_FILE=" in environment
+    assert "daemon.token" in environment
+    assert "Authorization" not in environment
+    assert "AI_GUARDIAN_DAEMON_SOCKET" not in environment
+
+
+def test_install_dry_run_does_not_write(monkeypatch, tmp_path):
+    destination = tmp_path / "operator"
+    result = module.install_litellm(
+        destination=destination,
+        project_dir=tmp_path / "project",
+        dry_run=True,
+    )
+    assert result.written is False
+    assert not destination.exists()
+
+
+def test_default_destination_is_allowed_when_invoked_from_home(monkeypatch, tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(home)
+    result = module.install_litellm(dry_run=True)
+    assert result.destination == str((home / ".config/ai-guardian/litellm").resolve())
+
+
+def test_install_requires_force_for_existing_files(tmp_path):
+    destination = tmp_path / "operator"
+    destination.mkdir()
+    (destination / "litellm-config.yaml").write_text("existing")
+    with pytest.raises(module.LiteLLMInstallError, match="already exists"):
+        module.install_litellm(
+            destination=destination, project_dir=tmp_path / "project"
+        )
+
+
+def test_install_rejects_project_local_destination(monkeypatch, tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    with pytest.raises(module.LiteLLMInstallError, match="outside the current project"):
+        module.install_litellm(destination=project / "config")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://daemon.example.test",
+        "https://user:password@daemon.example.test",
+        "https://daemon.example.test?token=secret",
+    ],
+)
+def test_install_rejects_untrusted_remote_url(tmp_path, url):
+    with pytest.raises(module.LiteLLMInstallError, match="HTTPS URL"):
+        module.install_litellm(
+            destination=tmp_path / "operator",
+            project_dir=tmp_path / "project",
+            daemon_url=url,
+        )
+
+
+def test_json_result_is_safe_and_round_trippable(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, "_installed_litellm_version", lambda: None)
+    result = module.install_litellm(
+        destination=tmp_path / "operator",
+        project_dir=tmp_path / "project",
+        dry_run=True,
+    )
+    encoded = json.dumps(result.to_dict())
+    assert "provider" not in encoded.lower()
+    assert json.loads(encoded)["package_ready"] is False

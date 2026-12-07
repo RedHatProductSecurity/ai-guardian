@@ -168,6 +168,7 @@ upstream references. That guide is the source of truth for this summary.
 | Dummy agent for hook testing | [Agent Support][agent-support] |
 | Container image | [Container Guide][container] |
 | Docker, Podman, and OpenShell sandboxes | [Sandbox Guide][sandbox] |
+| Middleware onboarding (Bifrost, LiteLLM, and OpenShell) | [Middleware Onboarding](docs/MIDDLEWARE_ONBOARDING.md) |
 | OpenShell supervisor middleware | [OpenShell Middleware][openshell] |
 | Optional Bifrost gateway middleware | [Bifrost Architecture](docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md) |
 | Optional LiteLLM guardrail (HTTP deployment qualification pending) | [LiteLLM Middleware](docs/LITELLM_MIDDLEWARE.md) |

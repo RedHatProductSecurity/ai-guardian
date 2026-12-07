@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **LiteLLM middleware setup command (#2985):** Add
+  `ai-guardian setup --middleware litellm install` to generate an isolated,
+  credential-free LiteLLM YAML configuration and protected daemon environment
+  template. Reuse the global `on_scan_error` policy, support local Unix-socket
+  and remote HTTPS daemon transport paths, and keep provider credentials and
+  daemon token contents out of generated files and AI Guardian configuration.
 - **LiteLLM workflow and release qualification parity (#2985):** Add dedicated
   PR/main/manual validation, reusable immutable wheel build and installed-runtime
   gates, and monthly stable-version monitoring with deduplicated review issues.

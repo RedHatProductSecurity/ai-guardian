@@ -1,5 +1,10 @@
 # LiteLLM Middleware
 
+> Start with the common [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md) guide
+> for daemon, policy, credential, optional-package, setup-command, and
+> operator-owned YAML/environment steps. This document retains LiteLLM's native
+> adapter behavior, codec boundaries, and qualification evidence.
+
 ## Status and Scope
 
 Issue #2985 adds an optional native LiteLLM guardrail against the shared
@@ -17,19 +22,16 @@ only to supported calls that actually traverse the registered guardrail and its
 daemon check. It does not protect every application that imports LiteLLM, nor
 does it replace IDE hooks, sandbox isolation, or network policy.
 
-## Optional Installation
+## Onboarding Boundary
 
-Install into the same environment that imports the guardrail:
-
-```bash
-python -m pip install 'ai-guardian[litellm]'
-```
-
-The extra pins `litellm==1.112.2`; the base `ai-guardian` installation does not
-depend on LiteLLM and must remain usable without it. Installing the extra does
-not register a proxy guardrail, start a daemon, configure provider credentials,
-or install all optional dependencies needed to operate a LiteLLM proxy. The
-operator owns the proxy environment and its startup configuration.
+Follow [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#configure-litellm) for
+the optional installation, intended `ai-guardian setup --middleware litellm
+install` entry point, separate YAML/environment configuration, and credential
+placement. The extra pins `litellm==1.112.2`; the base `ai-guardian` installation
+does not depend on LiteLLM and must remain usable without it. Installing the
+extra does not register a proxy guardrail, start a daemon, configure provider
+credentials, or install all optional dependencies needed to operate a LiteLLM
+proxy. The operator owns the proxy environment and its startup configuration.
 
 The [pinned upstream LICENSE](https://github.com/BerriAI/litellm/blob/v1.112.2/LICENSE)
 licenses content outside `litellm/enterprise/` under MIT. That directory has a
@@ -46,22 +48,9 @@ requester control. The native adapter implements both input and output gates;
 configure both proxy lifecycle modes to cover the proxy boundary as well as
 deployment callbacks.
 
-Merge these entries into the operator's proxy configuration; model/provider
-routing is intentionally omitted:
-
-```yaml
-guardrails:
-  - guardrail_name: ai-guardian-input
-    litellm_params:
-      guardrail: ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail
-      mode: pre_call
-      default_on: true
-  - guardrail_name: ai-guardian-output
-    litellm_params:
-      guardrail: ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail
-      mode: post_call
-      default_on: true
-```
+The canonical YAML registration is maintained in
+[Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#litellm-yaml-registration);
+model/provider routing remains intentionally separate.
 
 LiteLLM also accepts `mode: [pre_call, post_call]` on one instance. Each instance
 honors its trusted configured modes: `pre_call` checks inputs and `post_call`
@@ -120,40 +109,11 @@ missing or different LiteLLM version fails explicitly.
 ## Daemon Transport
 
 Transport and trust are configured by the operator, not inferred from model
-messages or request metadata. The core uses a local Unix socket by default;
-remote deployments use HTTPS with certificate and hostname verification. No
-Broker is involved.
-
-| Environment variable | Purpose |
-|---|---|
-| `AI_GUARDIAN_DAEMON_SOCKET` | Operator-selected local Unix socket |
-| `AI_GUARDIAN_DAEMON_URL` | HTTPS daemon endpoint for remote transport |
-| `AI_GUARDIAN_DAEMON_TOKEN` | Daemon bearer credential supplied by the runtime |
-| `AI_GUARDIAN_DAEMON_TOKEN_FILE` | Mounted daemon bearer credential file |
-| `AI_GUARDIAN_DAEMON_CA_FILE` | CA trust file for HTTPS verification |
-| `AI_GUARDIAN_MIDDLEWARE_PROJECT_DIR` | Trusted operator-mapped project context |
-| `AI_GUARDIAN_MIDDLEWARE_MAX_PAYLOAD_BYTES` | Bound on content submitted for inspection |
-| `AI_GUARDIAN_MIDDLEWARE_TIMEOUT_SECONDS` | Daemon request deadline |
-| `AI_GUARDIAN_LITELLM_MAX_REPLAY_BYTES` | Buffered chunk replay-storage cap; defaults to four times the payload limit |
-| `AI_GUARDIAN_LITELLM_FAILURE_MODE` | Explicit `fail_closed` or `fail_open` control-plane policy |
-
-When set, the HTTPS URL takes precedence over the Unix socket. The default socket
-is `AI_GUARDIAN_STATE_DIR/daemon.sock` when that directory override is present;
-otherwise it is under `XDG_STATE_HOME/ai-guardian/`, falling back to
-`~/.local/state/ai-guardian/daemon.sock`. Credential lookup checks the token
-environment variable, then the configured token file, then the state directory's
-`daemon.token`. The default inspection limit is 262144 UTF-8 bytes and the default
-deadline is 10 seconds. The client does not automatically start the daemon.
-
-Use only one intended transport and one credential source in deployment
-configuration. Never put credentials in examples, model content, correlation
-IDs, command-line arguments, or diagnostics. Known transport authentication
-fields are excluded from scan envelopes; application fields remain inspectable
-even when named `token`, `authorization`, or similar. Project context must map to
-the daemon's intended policy scope; a path inside the proxy container does not
-automatically identify a host project. The middleware project variable is the
-sole trusted project input and must be an absolute path; provider content cannot
-select or override it.
+messages or request metadata. Use the shared transport table and LiteLLM-specific
+environment in [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#shared-daemon-transport).
+The native adapter uses the local Unix socket or verified HTTPS transport from
+that configuration and does not use the Broker. The project variable is the
+sole trusted project input; provider content cannot select or override it.
 
 ## Enforcement and Failure Policy
 
