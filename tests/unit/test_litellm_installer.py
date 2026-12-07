@@ -1,11 +1,20 @@
 """Tests for the credential-free LiteLLM setup generator."""
 
 import json
+import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from ai_guardian import litellm_installer as module
+
+
+@pytest.fixture(autouse=True)
+def isolated_defaults(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, "_global_config", lambda: {})
+    monkeypatch.setattr(module, "_installed_litellm_version", lambda: None)
+    monkeypatch.setattr(module, "get_state_dir", lambda: tmp_path / "state")
 
 
 def test_install_generates_isolated_config_and_environment(monkeypatch, tmp_path):
@@ -14,6 +23,8 @@ def test_install_generates_isolated_config_and_environment(monkeypatch, tmp_path
     project.mkdir()
     monkeypatch.setattr(module, "_global_config", lambda: {"on_scan_error": "block"})
     monkeypatch.setattr(module, "_installed_litellm_version", lambda: "1.112.2")
+    chmod = Mock(wraps=module.os.chmod)
+    monkeypatch.setattr(module.os, "chmod", chmod)
     result = module.install_litellm(destination=destination, project_dir=project)
 
     assert result.written is True
@@ -25,8 +36,11 @@ def test_install_generates_isolated_config_and_environment(monkeypatch, tmp_path
     assert "AI_GUARDIAN_MIDDLEWARE_PROJECT_DIR=" in environment
     assert "AI_GUARDIAN_LITELLM_FAILURE_MODE=fail_closed" in environment
     assert "TOKEN=" not in environment
-    assert Path(result.config_path).stat().st_mode & 0o777 == 0o600
-    assert Path(result.environment_path).stat().st_mode & 0o777 == 0o600
+    for path in (Path(result.config_path), Path(result.environment_path)):
+        chmod.assert_any_call(path, 0o600)
+        if sys.platform != "win32":
+            # Windows chmod does not implement POSIX owner/group/other bits.
+            assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_install_reads_existing_global_failure_policy(monkeypatch, tmp_path):
@@ -71,6 +85,7 @@ def test_default_destination_is_allowed_when_invoked_from_home(monkeypatch, tmp_
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.chdir(home)
     result = module.install_litellm(dry_run=True)
     assert result.destination == str((home / ".config/ai-guardian/litellm").resolve())
