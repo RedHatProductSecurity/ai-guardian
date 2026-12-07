@@ -14,6 +14,7 @@ from ai_guardian.sessions.adapters import (
     ClaudeSessionAdapter,
     ClineSessionAdapter,
     CodexSessionAdapter,
+    KiloSessionAdapter,
     OpenCodeSessionAdapter,
     SESSION_ADAPTERS,
 )
@@ -48,6 +49,10 @@ class TestGetSupportedIdes:
 
     def test_opencode_is_present(self):
         assert "opencode" in get_supported_ides()
+
+    def test_kilo_is_present(self):
+        assert "kilo" in get_supported_ides()
+        assert SESSION_ADAPTERS["kilo"].name == "kilo"
 
     def test_zoocode_uses_the_shared_cline_reader(self):
         assert "zoocode" in get_supported_ides()
@@ -836,6 +841,130 @@ class TestOpenCodeSessionAdapter:
         assert summary["user_messages"] == 1
         assert summary["assistant_messages"] == 1
         assert summary["first_timestamp"] < summary["last_timestamp"]
+
+
+class TestKiloSessionAdapter:
+    @pytest.fixture
+    def kilo_db(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+        monkeypatch.delenv("KILO_DB", raising=False)
+        db_path = tmp_path / "kilo" / "kilo.db"
+        db_path.parent.mkdir()
+        TestOpenCodeSessionAdapter._create_db(db_path)
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                "UPDATE message SET data = ? WHERE id = 'msg_user'",
+                (
+                    json.dumps(
+                        {
+                            "role": "user",
+                            "model": {"providerID": "test", "modelID": "test-model"},
+                        }
+                    ),
+                ),
+            )
+            conn.execute(
+                "INSERT INTO part VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    "part_reasoning",
+                    "msg_assistant",
+                    "ses_1",
+                    1_700_000_001_500,
+                    1_700_000_001_500,
+                    json.dumps({"type": "reasoning", "text": "Planning the change"}),
+                ),
+            )
+        return db_path
+
+    def test_registered_discovery_and_project_filter(self, kilo_db):
+        sessions = discover_sessions("kilo", project_path="/tmp/project")
+        assert len(sessions) == 1
+        assert sessions[0]["ide"] == "kilo"
+        assert sessions[0]["file_path"] == str(kilo_db)
+        assert sessions[0]["title"] == "Build a feature"
+        assert sessions[0]["model"] == "test-model"
+        assert sessions[0]["message_count"] == 2
+        assert sessions[0]["token_usage"] == {"input_tokens": 12, "output_tokens": 7}
+        assert discover_sessions("kilo", project_path="/tmp/other") == []
+        assert discover_sessions("kilo", limit=0) == []
+
+    def test_registered_detail_summary_and_pagination(self, kilo_db):
+        session = discover_sessions("kilo")[0]
+        steps = read_session_detail(session)
+        assert [step["type"] for step in steps] == [
+            "user",
+            "thinking",
+            "assistant",
+            "tool_use",
+            "tool_result",
+        ]
+        assert steps[0]["content"] == "Please build it"
+        assert steps[0]["model"] == "test-model"
+        assert steps[1]["content"] == "Planning the change"
+        assert steps[3]["tool_input"] == {"path": "example.py"}
+        assert steps[4]["content"] == "done"
+        assert steps[4]["tool_id"] == steps[3]["tool_id"] == "call_1"
+        summary = read_session_summary(session)
+        assert summary["user_messages"] == summary["assistant_messages"] == 1
+        assert summary["model"] == "test-model"
+        page = read_session_detail_page(session, offset=3, limit=1)
+        assert page["total"] == 5
+        assert page["steps"] == [steps[3]]
+        assert page["has_more"] is True
+        assert read_session_detail_page(session, offset=-1, limit=1)["steps"] == [
+            steps[4]
+        ]
+
+    @pytest.mark.parametrize("platform", ["linux", "darwin", "win32"])
+    def test_default_data_path_is_xdg_on_every_platform(
+        self, tmp_path, monkeypatch, platform
+    ):
+        monkeypatch.setattr("sys.platform", platform)
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+        monkeypatch.delenv("KILO_DB", raising=False)
+        monkeypatch.setenv("OPENCODE_DB", str(tmp_path / "unrelated.db"))
+        monkeypatch.setenv("OPENCODE_HOME", str(tmp_path / "opencode"))
+        monkeypatch.setenv("KILO_CONFIG_DIR", str(tmp_path / "config"))
+        adapter = KiloSessionAdapter()
+        assert adapter.resolve_session_dir() == tmp_path / ".local" / "share" / "kilo"
+        assert (
+            adapter._database_path()
+            == tmp_path / ".local" / "share" / "kilo" / "kilo.db"
+        )
+
+    @pytest.mark.parametrize("override", ["absolute", "relative", "memory"])
+    def test_database_override_precedence(self, tmp_path, monkeypatch, override):
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+        base = tmp_path / "data" / "kilo"
+        value, expected = {
+            "absolute": (str(tmp_path / "custom.db"), tmp_path / "custom.db"),
+            "relative": ("channel.db", base / "channel.db"),
+            "memory": (":memory:", None),
+        }[override]
+        monkeypatch.setenv("KILO_DB", value)
+        assert KiloSessionAdapter()._database_path() == expected
+
+    def test_discovery_does_not_create_missing_storage(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+        monkeypatch.delenv("KILO_DB", raising=False)
+        assert KiloSessionAdapter().discover() == []
+        assert not (tmp_path / "kilo").exists()
+
+
+@pytest.mark.parametrize("adapter", [OpenCodeSessionAdapter(), KiloSessionAdapter()])
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ({"modelID": "assistant-model"}, "assistant-model"),
+        ({"model": {"providerID": "test", "modelID": "nested-model"}}, "nested-model"),
+        ({"model": "legacy-model"}, "legacy-model"),
+        ({"model": {}}, ""),
+        ({"model": 123}, ""),
+    ],
+)
+def test_sqlite_model_name_is_always_a_string(adapter, message, expected):
+    assert adapter._model_name(message) == expected
 
 
 class TestDiscoverSessions:
