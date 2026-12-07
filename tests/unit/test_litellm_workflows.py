@@ -48,6 +48,16 @@ def test_reusable_jobs_checkout_exact_input_without_credentials(name):
                 assert step["with"]["persist-credentials"] is False
 
 
+def test_reusable_execution_jobs_use_explicit_validation_trust_boundary():
+    for name in ("litellm-build.yml", "litellm-runtime-contract.yml"):
+        definition = workflow(name)
+        execution_jobs = [
+            job for job in definition["jobs"].values() if "steps" in job and "runs-on" in job
+        ]
+        assert execution_jobs
+        assert all(job["environment"] == "litellm-validation" for job in execution_jobs)
+
+
 @pytest.mark.parametrize(
     "name",
     ["litellm-middleware.yml", "litellm-build.yml", "litellm-runtime-contract.yml"],

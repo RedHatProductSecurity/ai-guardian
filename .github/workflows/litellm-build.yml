@@ -22,6 +22,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-26.04
+    environment: litellm-validation
     timeout-minutes: 20
     outputs:
       wheel_artifact: ${{ steps.identity.outputs.wheel_artifact }}
