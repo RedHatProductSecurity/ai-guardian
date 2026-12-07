@@ -103,12 +103,8 @@ _SHELL_MUTATING_COMMANDS = frozenset(
         "mv",
         "new-item",
         "nano",
-        "node",
         "out-file",
-        "perl",
-        "powershell",
-        "python",
-        "python3",
+        "remove-item",
         "rename",
         "rename-item",
         "rm",
@@ -117,6 +113,7 @@ _SHELL_MUTATING_COMMANDS = frozenset(
         "scp",
         "sed",
         "set-content",
+        "set-item",
         "tee",
         "touch",
         "truncate",
@@ -125,12 +122,46 @@ _SHELL_MUTATING_COMMANDS = frozenset(
         "wget",
         "emacs",
         "unlink",
-        "write-output",
-        "zsh",
     }
 )
 
 _SHELL_OPERATORS = frozenset({">", ">>", "<>", "|&"})
+_SHELL_COMMAND_SEPARATORS = frozenset(
+    {";", "&&", "||", "|", "|&", "&", "(", ")", "`", "{", "}"}
+)
+_SCRIPT_WRAPPERS = frozenset(
+    {"bash", "cmd", "dash", "fish", "ksh", "powershell", "pwsh", "sh", "zsh"}
+)
+_INTERPRETERS = frozenset(
+    {
+        "node",
+        "nodejs",
+        "perl",
+        "pypy",
+        "pypy3",
+        "python",
+        "python3",
+        "ruby",
+    }
+)
+_INLINE_SCRIPT_OPTIONS = frozenset(
+    {
+        "-c",
+        "-c=",
+        "-command",
+        "-cmd",
+        "-e",
+        "-eval",
+        "-ic",
+        "-lc",
+        "-p",
+        "--eval",
+        "--print",
+        "/c",
+        "/k",
+    }
+)
+_PATH_BOUNDARY_CHARS = r"A-Za-z0-9_.$%+@\-"
 _PATH_ARGUMENT_KEYS = (
     "file_path",
     "filePath",
@@ -233,6 +264,14 @@ class ProtectedAgentPath:
     scope: str
     recursive: bool = False
     kind: str = "configuration"
+
+
+@dataclass(frozen=True)
+class AgentConfigMatch:
+    """A protected inventory rule and the safe target extracted from input."""
+
+    rule: ProtectedAgentPath
+    operation_target: str
 
 
 def is_shell_tool_name(tool_name: Optional[str]) -> bool:
@@ -357,36 +396,255 @@ def _shell_tokens(command: str) -> List[str]:
     return []
 
 
-def _token_basename(token: str) -> str:
-    cleaned = token.strip().strip("'\"").replace("\\", "/")
-    return cleaned.rstrip("/").rsplit("/", 1)[-1].casefold()
+def _shell_segments(tokens: Sequence[str]) -> List[List[str]]:
+    """Split shell tokens so mutation state cannot leak across commands."""
+    segments: List[List[str]] = []
+    current: List[str] = []
+    for token in tokens:
+        if token in _SHELL_COMMAND_SEPARATORS:
+            if current:
+                segments.append(current)
+                current = []
+        else:
+            current.append(token)
+    if current:
+        segments.append(current)
+    return segments
 
 
-def _shell_command_mutates(command: str, tokens: Sequence[str]) -> bool:
-    if any(token in _SHELL_OPERATORS for token in tokens):
-        return True
+def _clean_shell_token(token: str) -> str:
+    value = str(token).strip()
+    while len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        value = value[1:-1].strip()
+    return value.rstrip(",;")
 
-    lowered = command.casefold()
-    if re.search(
-        r"\b(?:open|write_text|write_bytes|unlink|rename|replace)\s*\(", lowered
-    ):
-        return True
-    if re.search(r"\b(?:writefile|appendfile|unlink|rename|rm)\s*\(", lowered):
-        return True
 
+def _token_path_values(token: str) -> Tuple[str, ...]:
+    """Return path-like spellings from one shell argument."""
+    value = _clean_shell_token(token)
+    if not value:
+        return ()
+    values = [value]
+    if "=" in value and not value.startswith(("==", "!=")):
+        _, assigned = value.split("=", 1)
+        assigned = _clean_shell_token(assigned)
+        if assigned:
+            values.append(assigned)
+    return tuple(values)
+
+
+def _inline_script_values(tokens: Sequence[str]) -> Tuple[str, ...]:
+    """Return code strings passed to supported shell/interpreter wrappers."""
+    values: List[str] = []
+    wrapper_names = _SCRIPT_WRAPPERS | _INTERPRETERS
     for index, token in enumerate(tokens):
+        if _token_basename(token) not in wrapper_names:
+            continue
+        for option_index in range(index + 1, len(tokens)):
+            raw_option = _clean_shell_token(tokens[option_index]).casefold()
+            option = raw_option.split("=", 1)[0]
+            if raw_option in _INLINE_SCRIPT_OPTIONS or option in _INLINE_SCRIPT_OPTIONS:
+                if "=" in tokens[option_index]:
+                    code = tokens[option_index].split("=", 1)[1]
+                elif option_index + 1 < len(tokens):
+                    code = tokens[option_index + 1]
+                else:
+                    code = ""
+                if code:
+                    values.append(_clean_shell_token(code))
+                break
+            if option.startswith("-") or option.startswith("/"):
+                continue
+            break
+    return tuple(values)
+
+
+def _inline_code_mutates(code: str) -> bool:
+    """Recognize common write/delete APIs without treating display text as a target."""
+    if not isinstance(code, str) or not code.strip():
+        return False
+    patterns = (
+        r"\b(?:Path|path)\s*\([^)]*\)\s*\.\s*"
+        r"(?:write_text|write_bytes|unlink|rename|replace|mkdir|makedirs|rmdir|touch|chmod)\s*\(",
+        r"\b(?:os|fs(?:\.promises)?|File|Files|shutil|FileUtils)\s*\.\s*"
+        r"(?:write(?:File|FileSync)?|appendFile(?:Sync)?|unlink(?:Sync)?|"
+        r"rm(?:Sync)?|rename(?:Sync)?|mkdir(?:Sync)?|copy(?:File)?(?:Sync)?|"
+        r"cp(?:Sync)?|move|rmtree|copytree|remove|replace|delete|chmod)\s*\(",
+        r"\b(?:open|io\.open)\s*\([^)]*,\s*['\"][^'\"]*[wax+][^'\"]*['\"]",
+        r"\b(?:open|io\.open)\s*\([^)]*,\s*mode\s*=\s*['\"][^'\"]*[wax+][^'\"]*['\"]",
+        r"\b(?:subprocess|child_process)\s*\.\s*"
+        r"(?:run|call|check_call|Popen|exec|execFile|spawn)\s*\([^)]*\b"
+        r"(?:rm|rmdir|mv|move|cp|copy|chmod|touch|mkdir|unlink|del|erase)\b",
+        r"\b(?:subprocess|child_process)\s*\.\s*"
+        r"(?:run|call|check_call|Popen|exec|execFile|spawn)\s*\([^)]*(?:>>?|<>)",
+        r"\b(?:os|child_process)\s*\.\s*system\s*\([^)]*\b"
+        r"(?:rm|rmdir|mv|move|cp|copy|chmod|touch|mkdir|unlink|del|erase)\b",
+        r"\b(?:os|child_process)\s*\.\s*system\s*\([^)]*(?:>>?|<>)",
+    )
+    return any(re.search(pattern, code, re.IGNORECASE) for pattern in patterns)
+
+
+def _split_inline_arguments(value: str) -> Tuple[str, ...]:
+    """Split a small function-call argument list without evaluating it."""
+    parts: List[str] = []
+    start = 0
+    quote: Optional[str] = None
+    escaped = False
+    depth = 0
+    for index, char in enumerate(value):
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\" and quote:
+            escaped = True
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+            continue
+        if char in "'\"":
+            quote = char
+        elif char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth = max(0, depth - 1)
+        elif char == "," and depth == 0:
+            parts.append(value[start:index].strip())
+            start = index + 1
+    parts.append(value[start:].strip())
+    return tuple(part for part in parts if part)
+
+
+def _inline_mutation_fragments(code: str) -> Tuple[str, ...]:
+    """Return only arguments that can be filesystem mutation targets."""
+    fragments: List[str] = []
+    path_methods = (
+        r"write_text|write_bytes|unlink|rename|replace|mkdir|makedirs|"
+        r"rmdir|touch|chmod"
+    )
+    path_pattern = re.compile(
+        rf"\b(?:Path|path)\s*\((?P<args>[^()]*)\)\s*\.\s*"
+        rf"(?P<method>{path_methods})\s*\(",
+        re.IGNORECASE,
+    )
+    for match in path_pattern.finditer(code):
+        arguments = _split_inline_arguments(match.group("args"))
+        if arguments:
+            fragments.append(arguments[0])
+        if match.group("method").casefold() in {"rename", "replace"}:
+            if len(arguments) > 1:
+                fragments.append(arguments[1])
+
+    open_pattern = re.compile(
+        r"\b(?:open|io\.open)\s*\((?P<args>[^()]*)\)", re.IGNORECASE
+    )
+    for match in open_pattern.finditer(code):
+        arguments = _split_inline_arguments(match.group("args"))
+        if arguments:
+            fragments.append(arguments[0])
+
+    module_methods = (
+        r"write(?:File|FileSync)?|appendFile(?:Sync)?|unlink(?:Sync)?|"
+        r"rm(?:Sync)?|rename(?:Sync)?|mkdir(?:Sync)?|copy(?:File)?(?:Sync)?|"
+        r"cp(?:Sync)?|move|rmtree|copytree|remove|replace|delete|chmod"
+    )
+    module_pattern = re.compile(
+        rf"\b(?:os|fs(?:\.promises)?|File|Files|shutil|FileUtils)\s*\.\s*"
+        rf"(?P<method>{module_methods})\s*\((?P<args>[^()]*)\)",
+        re.IGNORECASE,
+    )
+    for match in module_pattern.finditer(code):
+        arguments = _split_inline_arguments(match.group("args"))
+        if not arguments:
+            continue
+        fragments.append(arguments[0])
+        if (
+            match.group("method").casefold()
+            in {
+                "copy",
+                "copyfile",
+                "copyfilesync",
+                "cp",
+                "cpsync",
+                "move",
+                "rename",
+                "replace",
+            }
+            and len(arguments) > 1
+        ):
+            fragments.append(arguments[1])
+
+    command_pattern = re.compile(
+        r"\b(?:subprocess|child_process|os)\s*\.\s*"
+        r"(?:run|call|check_call|Popen|exec|execFile|spawn|system)\s*"
+        r"\((?P<args>[^()]*)\)",
+        re.IGNORECASE,
+    )
+    fragments.extend(match.group("args") for match in command_pattern.finditer(code))
+    return tuple(fragments)
+
+
+def _shell_segment_mutates(segment: Sequence[str]) -> bool:
+    """Return whether one shell segment can perform a filesystem mutation."""
+    if any(token in _SHELL_OPERATORS for token in segment):
+        return True
+
+    for index, token in enumerate(segment):
         basename = _token_basename(token)
         if basename in _SHELL_MUTATING_COMMANDS:
-            if basename in {"sed", "perl"}:
+            if basename == "sed":
                 return any(
                     item in {"-i", "--in-place"} or item.startswith("-i")
-                    for item in tokens[index + 1 :]
+                    for item in segment[index + 1 :]
                 )
             return True
-        if basename == "git" and index + 1 < len(tokens):
-            if tokens[index + 1].casefold() in {"mv", "rm", "config", "clean"}:
+        if basename == "git" and index + 1 < len(segment):
+            if _clean_shell_token(segment[index + 1]).casefold() in {
+                "mv",
+                "rm",
+                "config",
+                "clean",
+            }:
                 return True
+        if basename in _SCRIPT_WRAPPERS | _INTERPRETERS:
+            inline_values = _inline_script_values(segment)
+            if inline_values:
+                return any(_inline_code_mutates(value) for value in inline_values)
+            return True
     return False
+
+
+def _shell_target_tokens(segment: Sequence[str]) -> Tuple[str, ...]:
+    """Return likely operation operands, excluding inline script content."""
+    candidates: List[str] = []
+    for index, token in enumerate(segment):
+        if token in _SHELL_OPERATORS:
+            if index + 1 < len(segment):
+                candidates.append(segment[index + 1])
+
+    inline_values = _inline_script_values(segment)
+    for index, token in enumerate(segment):
+        basename = _token_basename(token)
+        if basename in _SCRIPT_WRAPPERS | _INTERPRETERS and inline_values:
+            continue
+        if basename in _SHELL_MUTATING_COMMANDS:
+            candidates.extend(segment[index + 1 :])
+        elif basename == "git" and index + 1 < len(segment):
+            if _clean_shell_token(segment[index + 1]).casefold() in {
+                "mv",
+                "rm",
+                "config",
+                "clean",
+            }:
+                candidates.extend(segment[index + 2 :])
+        elif basename in _SCRIPT_WRAPPERS | _INTERPRETERS and not inline_values:
+            candidates.extend(segment[index + 1 :])
+    return tuple(candidates)
+
+
+def _token_basename(token: str) -> str:
+    cleaned = _clean_shell_token(token).replace("\\", "/")
+    return cleaned.rstrip("/").rsplit("/", 1)[-1].casefold()
 
 
 class AgentConfigInventory:
@@ -415,15 +673,110 @@ class AgentConfigInventory:
                 return item
         return None
 
-    def match_mutation(
+    def _match_token(
+        self, token: str, *, base_dir: str, split_assignment: bool = True
+    ) -> Optional[AgentConfigMatch]:
+        values = _token_path_values(token) if split_assignment else (token,)
+        for value in values:
+            matched = self.match_path(value, base_dir=base_dir)
+            if matched is not None:
+                return AgentConfigMatch(matched, _normalize_path(value, base_dir))
+        return None
+
+    def _match_text(self, text: str, *, base_dir: str) -> Optional[AgentConfigMatch]:
+        """Match complete path spellings in inline code, never substrings."""
+        if not isinstance(text, str) or not text:
+            return None
+        normalized_text = text.replace("\\", "/")
+        for item in self.paths:
+            variants = _path_variants(item.path, self.project_dir) + _path_variants(
+                item.path, base_dir
+            )
+            for variant in sorted(set(variants), key=len, reverse=True):
+                normalized_variant = variant.replace("\\", "/")
+                if not normalized_variant:
+                    continue
+                suffix_boundary = _PATH_BOUNDARY_CHARS
+                if not item.recursive:
+                    suffix_boundary += "/"
+                pattern = (
+                    rf"(?<![{_PATH_BOUNDARY_CHARS}])"
+                    rf"{re.escape(normalized_variant)}"
+                    rf"(?![{suffix_boundary}])"
+                )
+                match = re.search(pattern, normalized_text, re.IGNORECASE)
+                if match:
+                    operation_target = _normalize_path(match.group(0), base_dir)
+                    if self.match_path(operation_target, base_dir=base_dir) is not None:
+                        return AgentConfigMatch(item, operation_target)
+        return None
+
+    def _match_inline_code(
+        self, code: str, *, base_dir: str, depth: int
+    ) -> Optional[AgentConfigMatch]:
+        for fragment in _inline_mutation_fragments(code):
+            nested_tokens = _shell_tokens(fragment)
+            for nested_segment in _shell_segments(nested_tokens):
+                matched = self._match_shell_segment(
+                    nested_segment, base_dir=base_dir, depth=depth + 1
+                )
+                if matched is not None:
+                    return matched
+            matched = self._match_text(fragment, base_dir=base_dir)
+            if matched is not None:
+                return matched
+        return None
+
+    def _match_shell_segment(
+        self,
+        segment: Sequence[str],
+        *,
+        base_dir: str,
+        depth: int = 0,
+    ) -> Optional[AgentConfigMatch]:
+        if depth > 6:
+            return None
+
+        # Shell and interpreter wrappers carry a second command in one quoted
+        # argument.  Evaluate that command independently so a read-only segment
+        # cannot inherit mutation state from an unrelated sibling command.
+        for script in _inline_script_values(segment):
+            nested_tokens = _shell_tokens(script)
+            for nested_segment in _shell_segments(nested_tokens):
+                matched = self._match_shell_segment(
+                    nested_segment, base_dir=base_dir, depth=depth + 1
+                )
+                if matched is not None:
+                    return matched
+
+        if not _shell_segment_mutates(segment):
+            return None
+
+        for token in _shell_target_tokens(segment):
+            matched = self._match_token(token, base_dir=base_dir)
+            if matched is not None:
+                return matched
+
+        for script in _inline_script_values(segment):
+            if _inline_code_mutates(script):
+                matched = self._match_inline_code(
+                    script, base_dir=base_dir, depth=depth
+                )
+                if matched is not None:
+                    return matched
+        return None
+
+    def match_mutation_details(
         self, tool_name: str, tool_input: Dict, hook_data: Optional[Dict] = None
-    ) -> Optional[ProtectedAgentPath]:
-        """Return the protected target of a direct or shell mutation."""
+    ) -> Optional[AgentConfigMatch]:
+        """Return the matched rule and the operation target, if protected."""
         if is_file_mutation_tool(tool_name):
             for value in _iter_nested_path_values(tool_input):
-                match = self.match_path(value)
-                if match:
-                    return match
+                matched = self._match_token(
+                    value, base_dir=self.project_dir, split_assignment=False
+                )
+                if matched is not None:
+                    return matched
             return None
 
         if not is_shell_tool_name(tool_name):
@@ -457,32 +810,25 @@ class AgentConfigInventory:
         if not command:
             return None
 
-        tokens = _shell_tokens(command)
-        if not _shell_command_mutates(command, tokens):
-            return None
-
         execution_dir = self.project_dir
         if isinstance(hook_data, dict):
             candidate_dir = hook_data.get("working_dir") or hook_data.get("cwd")
             if isinstance(candidate_dir, str) and _is_absolute_path(candidate_dir):
                 execution_dir = _normalize_path(candidate_dir, self.project_dir)
 
-        for token in tokens:
-            if token in _SHELL_OPERATORS or token in {";", "&&", "||", "|", "&"}:
-                continue
-            match = self.match_path(token.strip(",;"), base_dir=execution_dir)
-            if match:
-                return match
-
-        expanded_command = _expand_path(command).replace("\\", "/")
-        for item in self.paths:
-            variants = _path_variants(item.path, self.project_dir) + _path_variants(
-                item.path, execution_dir
-            )
-            for variant in variants:
-                if variant.replace("\\", "/").casefold() in expanded_command.casefold():
-                    return item
+        tokens = _shell_tokens(command)
+        for segment in _shell_segments(tokens):
+            matched = self._match_shell_segment(segment, base_dir=execution_dir)
+            if matched is not None:
+                return matched
         return None
+
+    def match_mutation(
+        self, tool_name: str, tool_input: Dict, hook_data: Optional[Dict] = None
+    ) -> Optional[ProtectedAgentPath]:
+        """Return the protected target of a direct or shell mutation."""
+        matched = self.match_mutation_details(tool_name, tool_input, hook_data)
+        return matched.rule if matched is not None else None
 
 
 def _add_path(
@@ -822,6 +1168,7 @@ def build_managed_goose_inventory(
 
 __all__ = [
     "AGENT_CONFIG_PROTECTION_SECTION",
+    "AgentConfigMatch",
     "AgentConfigInventory",
     "ProtectedAgentPath",
     "SHELL_TOOL_NAMES",

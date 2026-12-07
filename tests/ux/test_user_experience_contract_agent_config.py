@@ -141,3 +141,29 @@ def test_explicit_global_opt_out_allows_new_protection_scope():
     response = json.loads(_run_hook(enabled=False)["output"] or "{}")
 
     assert response.get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -c \"print('carbonite.pid')\"",
+        "python -c \"print('.pi')\"",
+        "python -c \"print('.pi'); open('/tmp/unrelated', 'w').write('x')\"",
+        'cat .cursor/settings.json | python -c "print(1)"',
+        "touch .cursor-settings.json",
+        "podman inspect carbonite.pid",
+    ],
+)
+def test_unrelated_mentions_and_read_only_inspection_remain_allowed(command):
+    """USER EXPERIENCE: protected-name mentions are not mutation denials."""
+    response = json.loads(
+        _run_hook(
+            permissions_enabled=False,
+            hook_data=create_hook_data(
+                tool_name="Bash", tool_input={"command": command}
+            ),
+        )["output"]
+        or "{}"
+    )
+
+    assert response.get("hookSpecificOutput", {}).get("permissionDecision") != "deny"

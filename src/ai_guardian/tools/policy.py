@@ -568,9 +568,12 @@ class ToolPolicyChecker:
             if is_agent_config_protection_enabled(self.config)
             else build_managed_goose_inventory(workspace)
         )
-        protected_target = inventory.match_mutation(tool_name, tool_input, hook_data)
-        if protected_target is None:
+        matched_target = inventory.match_mutation_details(
+            tool_name, tool_input, hook_data
+        )
+        if matched_target is None:
             return None
+        protected_target = matched_target.rule
 
         self.last_deny_action = "block"
         self.last_deny_category = _DENY_CATEGORY_COMMAND
@@ -578,11 +581,29 @@ class ToolPolicyChecker:
         self.last_deny_check_value = "<supported agent configuration>"
         self._log_violation(
             tool_name=tool_name,
-            check_value=protected_target.path,
+            check_value=matched_target.operation_target,
             reason=_AGENT_CONFIG_PROTECTION_REASON,
             matcher=tool_name,
             hook_data=hook_data,
             immutable=True,
+            input_diagnostics=build_input_diagnostics(
+                hook_data,
+                tool_name,
+                "immutable_protection",
+                target_known=True,
+                normalized_input=tool_input,
+            ),
+            include_command_fallback=False,
+            blocked_metadata={
+                "matched_inventory_rule": {
+                    "path": protected_target.path,
+                    "integration": protected_target.integration,
+                    "scope": protected_target.scope,
+                    "kind": protected_target.kind,
+                    "recursive": protected_target.recursive,
+                },
+                "operation_target": matched_target.operation_target,
+            },
         )
         logger.error(
             "Blocked agent-originated mutation of %s configuration via %s",
@@ -595,6 +616,7 @@ class ToolPolicyChecker:
             f"Tool: {tool_name}\n"
             "Reason: This operation would modify configuration or a managed "
             "integration artifact used by a supported AI coding agent.\n\n"
+            "Protected category: IDE hook configuration and managed agent settings.\n"
             "This operation has been blocked for security.\n"
             "The protected configuration must be managed outside agent-originated "
             "tool calls."
@@ -2070,6 +2092,8 @@ class ToolPolicyChecker:
         violation_type: str = ViolationType.TOOL_PERMISSION,
         immutable: bool = False,
         input_diagnostics: Optional[Dict] = None,
+        include_command_fallback: bool = True,
+        blocked_metadata: Optional[Dict] = None,
     ):
         """Log a tool permission violation via unified ``log_violation``."""
         if not HAS_VIOLATION_LOGGER:
@@ -2173,7 +2197,8 @@ class ToolPolicyChecker:
                 repository=project_path or None,
                 origin_command=(
                     check_value
-                    if isinstance(tool_name, str)
+                    if include_command_fallback
+                    and isinstance(tool_name, str)
                     and tool_name.casefold() in {"bash", "shell"}
                     else None
                 ),
@@ -2182,11 +2207,15 @@ class ToolPolicyChecker:
                 "tool_name": tool_name,
                 **(
                     {}
-                    if isinstance(tool_name, str)
-                    and tool_name.casefold() in {"bash", "shell"}
+                    if not include_command_fallback
+                    or (
+                        isinstance(tool_name, str)
+                        and tool_name.casefold() in {"bash", "shell"}
+                    )
                     else {"tool_value": check_value or ""}
                 ),
                 "matcher": matcher,
+                **(blocked_metadata or {}),
                 **(
                     {"input_diagnostics": diagnostics, "file_path": file_path}
                     if diagnostics

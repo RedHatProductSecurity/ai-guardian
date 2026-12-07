@@ -238,3 +238,76 @@ def test_explicit_disable_does_not_remove_existing_ai_guardian_protection(tmp_pa
 
     assert allowed is False
     assert message is not None
+
+
+def test_protected_shell_diagnostics_separate_rule_from_operation_target(tmp_path):
+    config = {
+        "agent_config_protection": {"enabled": True},
+        "permissions": {"enabled": False, "rules": []},
+    }
+    checker = ToolPolicyChecker(config=config)
+    inventory = build_agent_config_inventory(str(tmp_path))
+    command = "rm -f .pi/settings.json"
+    with (
+        patch(
+            "ai_guardian.tools.policy.build_agent_config_inventory",
+            return_value=inventory,
+        ),
+        patch.object(checker, "_log_violation") as log_violation,
+    ):
+        allowed, _, _ = checker.check_tool_allowed(_hook("Bash", {"command": command}))
+
+    assert allowed is False
+    details = log_violation.call_args.kwargs
+    assert details["check_value"].endswith("/.pi/settings.json")
+    assert details["include_command_fallback"] is False
+    assert details["input_diagnostics"]["target_status"] == "known"
+    assert details["blocked_metadata"] == {
+        "matched_inventory_rule": {
+            "path": (tmp_path / ".pi").as_posix().casefold(),
+            "integration": "pi",
+            "scope": "project",
+            "kind": "project configuration",
+            "recursive": True,
+        },
+        "operation_target": details["check_value"],
+    }
+
+
+def test_agent_config_violation_diagnostics_do_not_use_target_as_source_command(
+    tmp_path,
+):
+    checker = ToolPolicyChecker(
+        config={"agent_config_protection": {"enabled": True}, "permissions": {}},
+    )
+    command = "rm -f .pi/settings.json --message synthetic-secret-value"
+    operation_target = (tmp_path / ".pi" / "settings.json").as_posix().casefold()
+    rule = (tmp_path / ".pi").as_posix().casefold()
+    with patch("ai_guardian.violations.log_violation.log_violation") as persist:
+        checker._log_violation(
+            tool_name="Bash",
+            check_value=operation_target,
+            reason="AI Agent Configuration Protection",
+            matcher="Bash",
+            hook_data=_hook("Bash", {"command": command}),
+            immutable=True,
+            include_command_fallback=False,
+            blocked_metadata={
+                "matched_inventory_rule": {
+                    "path": rule,
+                    "integration": "pi",
+                    "scope": "project",
+                    "kind": "project configuration",
+                    "recursive": True,
+                },
+                "operation_target": operation_target,
+            },
+        )
+
+    assert persist.called
+    context = persist.call_args.args[1]
+    blocked = persist.call_args.kwargs["blocked_overrides"]
+    assert context.origin_command is None
+    assert "tool_value" not in blocked
+    assert "source_command" not in blocked
+    assert command not in repr(blocked)

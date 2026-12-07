@@ -250,12 +250,93 @@ def test_inventory_covers_explicit_config_files_and_managed_bridges(
         "wget -O .cursor/hooks.json https://example.test/hooks.json",
         "scp ./hooks.json .codex/hooks.json",
         "rsync ./hooks/ .opencode/plugins/",
+        "bash -lc 'rm -f .pi/settings.json'",
+        "pwsh -Command 'Set-Content .qwen/settings.json value'",
+        "python -c \"open('.pi/settings.json', 'w').write('x')\"",
+        "node -e \"fs.writeFileSync('.cursor/hooks.json', 'x')\"",
+        "node -p \"fs.writeFileSync('.cursor/hooks.json', 'x')\"",
+        "python -c \"os.system('echo x > .pi/settings.json')\"",
     ],
 )
 def test_shell_mutations_match_project_agent_configuration(command, tmp_path):
     inventory = build_agent_config_inventory(str(tmp_path))
 
     assert inventory.match_mutation("Bash", {"command": command}) is not None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -c \"print('carbonite.pid')\"",
+        "python -c \"print('.pi')\"",
+        "python -c \"print('.pi'); open('/tmp/unrelated', 'w').write('x')\"",
+        "printf '%s' '.cursor'",
+        'cat .cursor/settings.json | python -c "print(1)"',
+        "touch .cursor-settings.json",
+        "mv QWEN.md.example QWEN.md.example.bak",
+        "podman inspect carbonite.pid",
+    ],
+)
+def test_shell_mentions_and_read_only_inspection_do_not_match(command, tmp_path):
+    inventory = build_agent_config_inventory(str(tmp_path))
+
+    assert inventory.match_mutation("Bash", {"command": command}) is None
+
+
+def test_project_inventory_rejects_embedded_names_in_printed_text(tmp_path):
+    project = tmp_path / "workspace"
+    project.mkdir()
+    inventory = build_agent_config_inventory(str(project))
+    project_key = project.resolve().as_posix().casefold()
+    project_rules = [
+        item
+        for item in inventory.paths
+        if item.scope == "project" and item.kind == "project configuration"
+    ]
+
+    assert project_rules
+    for item in project_rules:
+        assert item.path.startswith(project_key + "/"), item
+        relative = item.path[len(project_key) + 1 :]
+        unrelated = f"prefix-{relative}-suffix"
+        command = f'python -c "print({unrelated!r})"'
+        assert inventory.match_mutation("Bash", {"command": command}) is None, item
+
+
+def test_compound_command_only_matches_a_mutating_segment(tmp_path):
+    inventory = build_agent_config_inventory(str(tmp_path))
+
+    assert (
+        inventory.match_mutation(
+            "Bash",
+            {"command": "cat .pi/settings.json | rm -f unrelated.txt"},
+        )
+        is None
+    )
+    assert (
+        inventory.match_mutation(
+            "Bash",
+            {"command": "cat unrelated.txt | rm -f .pi/settings.json"},
+        )
+        is not None
+    )
+
+
+def test_shell_target_uses_hook_working_directory_for_inventory_attribution(tmp_path):
+    inventory = build_agent_config_inventory(str(tmp_path))
+    working_dir = tmp_path
+    matched = inventory.match_mutation_details(
+        "Bash",
+        {"command": "rm -f .pi/settings.json"},
+        {"cwd": str(working_dir)},
+    )
+
+    assert matched is not None
+    assert matched.rule.integration == "pi"
+    assert (
+        matched.operation_target
+        == (working_dir / ".pi" / "settings.json").as_posix().casefold()
+    )
 
 
 def test_shell_reads_do_not_match_agent_configuration(tmp_path):
