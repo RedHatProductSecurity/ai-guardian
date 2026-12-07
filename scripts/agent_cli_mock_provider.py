@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -309,9 +310,32 @@ def _tool_result_versions(value: Any) -> Iterable[str]:
 
 def _installed_ai_guardian_version() -> str:
     """Read the version from the installed package used by this smoke image."""
-    from ai_guardian import __version__
+    try:
+        from ai_guardian import __version__
 
-    return __version__
+        return __version__
+    except ImportError:
+        # The smoke image installs AI Guardian with uv, while this provider is
+        # intentionally launched by the system Python interpreter.
+        try:
+            result = subprocess.run(
+                ["ai-guardian", "--version"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(
+                "Unable to determine the installed AI Guardian version"
+            ) from exc
+        output = f"{result.stdout}\n{result.stderr}"
+        match = re.search(
+            r"(?<![A-Za-z0-9])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b",
+            output,
+        )
+        if result.returncode != 0 or match is None:
+            raise RuntimeError("Unable to determine the installed AI Guardian version")
+        return match.group(1)
 
 
 def _tool_result_matches_installed_version(output: Any) -> bool:

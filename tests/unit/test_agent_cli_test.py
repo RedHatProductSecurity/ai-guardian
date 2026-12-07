@@ -660,7 +660,44 @@ def test_qwen_mock_configuration_preserves_generated_hooks_mcp_and_controls(
         ],
     }
     assert config["telemetry"] == {"enabled": False, "preserve": True}
+    assert config["tools"] == {"visible": ["mcp__ai-guardian__get_version"]}
     assert not (config_dir / ".qwen").exists()
+
+
+def test_qwen_mock_configuration_preserves_visible_tools(tmp_path, monkeypatch):
+    runner = _load(RUNNER_PATH, "agent_cli_qwen_visible_tools")
+    home = tmp_path / "home"
+    config_dir = home / ".qwen"
+    config_dir.mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    path = config_dir / "settings.json"
+    path.write_text(
+        json.dumps({"tools": {"visible": ["existing_tool"]}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "configure",
+            json.dumps(
+                {
+                    "cli_name": "qwen",
+                    "agent": "default",
+                    "workspace": str(tmp_path),
+                    "base_url": runner.MOCK_URL,
+                    "api_key": runner.MOCK_KEY,
+                    "model": runner.MOCK_MODEL,
+                }
+            ),
+        ],
+    )
+
+    exec(runner._CONFIGURE_AGENT, {})
+
+    config = json.loads(path.read_text(encoding="utf-8"))
+    assert config["tools"] == {
+        "visible": ["existing_tool", "mcp__ai-guardian__get_version"]
+    }
 
 
 @pytest.mark.parametrize(
@@ -2939,6 +2976,34 @@ def test_local_mock_finds_ai_guardian_version_tool_in_native_schemas(tool):
         )
         is None
     )
+
+
+def test_local_mock_reads_version_from_cli_when_package_import_is_unavailable(
+    monkeypatch,
+):
+    mock = _load(MOCK_PATH, "agent_cli_mcp_version_cli_fallback")
+    completed = subprocess.CompletedProcess(
+        ["ai-guardian", "--version"], 0, "ai-guardian 9.8.7-dev\n", ""
+    )
+    calls = []
+    monkeypatch.setitem(sys.modules, "ai_guardian", None)
+    monkeypatch.setattr(
+        mock.subprocess,
+        "run",
+        lambda *args, **kwargs: calls.append((args, kwargs)) or completed,
+    )
+
+    assert mock._installed_ai_guardian_version() == "9.8.7-dev"
+    assert calls == [
+        (
+            (["ai-guardian", "--version"],),
+            {
+                "check": False,
+                "capture_output": True,
+                "text": True,
+            },
+        )
+    ]
 
 
 def test_local_mock_calls_mcp_version_through_opencode_codemode(monkeypatch):
