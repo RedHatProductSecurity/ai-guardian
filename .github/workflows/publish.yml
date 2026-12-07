@@ -38,6 +38,14 @@ permissions:
   actions: read
 
 jobs:
+  litellm-validation-boundary:
+    name: LiteLLM validation trust boundary
+    runs-on: ubuntu-26.04
+    environment: litellm-validation
+    permissions: {}
+    steps:
+      - run: echo "LiteLLM validation runs in the protected validation environment"
+
   build_python:
     if: >-
       github.event_name == 'push' ||
@@ -51,7 +59,7 @@ jobs:
 
   qualify_litellm:
     name: Qualify exact release wheel for LiteLLM
-    needs: build_python
+    needs: [build_python, litellm-validation-boundary]
     uses: ./.github/workflows/litellm-runtime-contract.yml
     permissions:
       contents: read
@@ -382,7 +390,7 @@ jobs:
       contents: read
 
   qualify-litellm:
-    needs: [resolve-source, preflight]
+    needs: [resolve-source, preflight, litellm-validation-boundary]
     if: needs.preflight.outputs.skip != 'true'
     uses: ./.github/workflows/litellm-runtime-contract.yml
     with:

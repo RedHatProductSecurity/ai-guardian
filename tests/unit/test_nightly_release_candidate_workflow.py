@@ -373,7 +373,10 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
     assert source_input["required"] is False
     assert "full" in source_input["description"].lower()
     for name, filename in qualifications.items():
-        assert set(jobs[name]["needs"]) == {"resolve-source", "preflight"}
+        expected_needs = {"resolve-source", "preflight"}
+        if name == "qualify-litellm":
+            expected_needs.add("litellm-validation-boundary")
+        assert set(jobs[name]["needs"]) == expected_needs
         assert jobs[name]["if"] == "needs.preflight.outputs.skip != 'true'"
         assert jobs[name]["uses"] == f"./.github/workflows/{filename}"
         assert "continue-on-error" not in jobs[name]

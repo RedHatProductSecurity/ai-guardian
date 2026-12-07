@@ -1735,8 +1735,17 @@ jobs:
               sys.exit(1)
           PYEOF
 
+  litellm-validation-boundary:
+    name: LiteLLM validation trust boundary
+    runs-on: ubuntu-26.04
+    environment: litellm-validation
+    permissions: {}
+    steps:
+      - run: echo "LiteLLM validation runs in the protected validation environment"
+
   litellm-middleware-runtime:
     name: LiteLLM Middleware Contract
+    needs: litellm-validation-boundary
     uses: ./.github/workflows/litellm-runtime-contract.yml
     with:
       source_ref: ${{ inputs.source_ref || github.sha }}

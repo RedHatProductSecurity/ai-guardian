@@ -32,7 +32,16 @@ permissions:
   contents: read
 
 jobs:
+  validation-boundary:
+    name: LiteLLM validation trust boundary
+    runs-on: ubuntu-26.04
+    environment: litellm-validation
+    permissions: {}
+    steps:
+      - run: echo "LiteLLM validation runs in the protected validation environment"
+
   runtime:
+    needs: validation-boundary
     uses: ./.github/workflows/litellm-runtime-contract.yml
     with:
       source_ref: ${{ github.sha }}

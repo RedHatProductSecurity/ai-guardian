@@ -34,6 +34,10 @@ def test_standalone_validation_covers_integration_and_contract_changes():
     assert len(calls) == 1
     assert calls[0]["uses"] == "./.github/workflows/litellm-runtime-contract.yml"
     assert calls[0]["with"]["source_ref"] == "${{ github.sha }}"
+    assert calls[0]["needs"] == "validation-boundary"
+    assert (
+        definition["jobs"]["validation-boundary"]["environment"] == "litellm-validation"
+    )
 
 
 @pytest.mark.parametrize("name", ["litellm-build.yml", "litellm-runtime-contract.yml"])
@@ -52,7 +56,9 @@ def test_reusable_execution_jobs_use_explicit_validation_trust_boundary():
     for name in ("litellm-build.yml", "litellm-runtime-contract.yml"):
         definition = workflow(name)
         execution_jobs = [
-            job for job in definition["jobs"].values() if "steps" in job and "runs-on" in job
+            job
+            for job in definition["jobs"].values()
+            if "steps" in job and "runs-on" in job
         ]
         assert execution_jobs
         assert all(job["environment"] == "litellm-validation" for job in execution_jobs)
@@ -78,7 +84,7 @@ def test_validation_has_no_publication_or_privileged_pull_request_path(name):
 def test_stable_publication_waits_for_the_actual_release_wheel():
     jobs = workflow("publish.yml")["jobs"]
     gate = jobs["qualify_litellm"]
-    assert gate["needs"] == "build_python"
+    assert set(gate["needs"]) == {"build_python", "litellm-validation-boundary"}
     assert gate["uses"] == "./.github/workflows/litellm-runtime-contract.yml"
     assert gate["with"]["source_ref"] == "${{ github.sha }}"
     assert (
@@ -97,7 +103,12 @@ def test_stable_publication_waits_for_the_actual_release_wheel():
 def test_nightly_promotion_waits_for_the_actual_candidate_wheel():
     jobs = workflow("nightly-release-candidate.yml")["jobs"]
     gate = jobs["qualify-litellm"]
-    assert set(gate["needs"]) == {"resolve-source", "prepare", "build-python"}
+    assert set(gate["needs"]) == {
+        "resolve-source",
+        "prepare",
+        "build-python",
+        "litellm-validation-boundary",
+    }
     assert gate["if"] == "needs.prepare.outputs.reuse == 'false'"
     assert (
         gate["with"]["source_ref"] == "${{ needs.resolve-source.outputs.source_sha }}"

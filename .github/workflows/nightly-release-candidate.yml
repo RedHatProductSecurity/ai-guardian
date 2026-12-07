@@ -279,9 +279,17 @@ jobs:
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_sha }}
 
+  litellm-validation-boundary:
+    name: LiteLLM validation trust boundary
+    runs-on: ubuntu-26.04
+    environment: litellm-validation
+    permissions: {}
+    steps:
+      - run: echo "LiteLLM validation runs in the protected validation environment"
+
   qualify-litellm:
     name: Qualify exact candidate wheel for LiteLLM
-    needs: [resolve-source, prepare, build-python]
+    needs: [resolve-source, prepare, build-python, litellm-validation-boundary]
     if: needs.prepare.outputs.reuse == 'false'
     uses: ./.github/workflows/litellm-runtime-contract.yml
     permissions:
