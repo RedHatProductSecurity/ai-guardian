@@ -57,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow definition or unrelated test count cannot certify an integration.
 
 ### Fixed
+- **Agent configuration protection false positives (#2991):** Match protected
+  configuration names as complete operation targets instead of unbounded command
+  substrings. Keep shell segments and supported interpreter wrappers tied to the
+  mutating operand, and separate matched inventory rules from extracted targets
+  in diagnostics without persisting a command fallback.
 - **Canonical Console IDE selectors (#2977):** Derive IDE Sessions and Hook
   Simulator options from the registry. Keep every canonical integration visible
   in IDE Sessions, with explicit missing-reader explanations; add Kilo SQLite

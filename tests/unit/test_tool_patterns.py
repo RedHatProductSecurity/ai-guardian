@@ -9,6 +9,7 @@ import base64
 
 import pytest
 
+from ai_guardian.ide_registry import SUPPORTED_IDE_REGISTRY
 from ai_guardian.tools.patterns import (
     IMMUTABLE_DENY_PATTERNS,
     MIXED_SETTINGS_PATTERNS,
@@ -215,6 +216,30 @@ class TestImmutableDenyPatterns:
     def test_host_cli_detection_supports_alias_executables(self):
         assert is_host_agent_cli_command("agy --help", ("agy", "antigravity"))
         assert is_host_agent_cli_command("kiro-cli chat", ("kiro-cli", "kiro"))
+
+    @pytest.mark.parametrize(
+        "integration",
+        [
+            integration
+            for integration in SUPPORTED_IDE_REGISTRY
+            if integration.cli_capable
+        ],
+        ids=lambda integration: integration.key,
+    )
+    def test_all_registered_host_clis_keep_boundary_aware_detection(self, integration):
+        for executable in integration.cli_executables:
+            assert is_host_agent_cli_command(
+                f"{executable} --help", integration.cli_executables
+            ), executable
+            for command in (
+                f"python -c \"print('{executable}.pid')\"",
+                f"printf '%s\\n' '{executable} --help'",
+                f"touch /tmp/{executable}.notes",
+                f"git -C {executable} status",
+            ):
+                assert not is_host_agent_cli_command(
+                    command, integration.cli_executables
+                ), command
 
     def test_write_protects_hooks(self):
         patterns = IMMUTABLE_DENY_PATTERNS["Write"]
