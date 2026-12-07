@@ -287,7 +287,7 @@ def test_project_inventory_rejects_embedded_names_in_printed_text(tmp_path):
     project = tmp_path / "workspace"
     project.mkdir()
     inventory = build_agent_config_inventory(str(project))
-    project_key = str(project.resolve()).casefold()
+    project_key = project.resolve().as_posix().casefold()
     project_rules = [
         item
         for item in inventory.paths
@@ -335,7 +335,7 @@ def test_shell_target_uses_hook_working_directory_for_inventory_attribution(tmp_
     assert matched.rule.integration == "pi"
     assert (
         matched.operation_target
-        == str(working_dir / ".pi" / "settings.json").casefold()
+        == (working_dir / ".pi" / "settings.json").as_posix().casefold()
     )
 
 

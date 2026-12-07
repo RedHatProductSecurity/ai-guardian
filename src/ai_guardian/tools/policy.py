@@ -616,6 +616,7 @@ class ToolPolicyChecker:
             f"Tool: {tool_name}\n"
             "Reason: This operation would modify configuration or a managed "
             "integration artifact used by a supported AI coding agent.\n\n"
+            "Protected category: IDE hook configuration and managed agent settings.\n"
             "This operation has been blocked for security.\n"
             "The protected configuration must be managed outside agent-originated "
             "tool calls."

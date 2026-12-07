@@ -264,7 +264,7 @@ def test_protected_shell_diagnostics_separate_rule_from_operation_target(tmp_pat
     assert details["input_diagnostics"]["target_status"] == "known"
     assert details["blocked_metadata"] == {
         "matched_inventory_rule": {
-            "path": str(tmp_path / ".pi").casefold(),
+            "path": (tmp_path / ".pi").as_posix().casefold(),
             "integration": "pi",
             "scope": "project",
             "kind": "project configuration",
@@ -281,8 +281,8 @@ def test_agent_config_violation_diagnostics_do_not_use_target_as_source_command(
         config={"agent_config_protection": {"enabled": True}, "permissions": {}},
     )
     command = "rm -f .pi/settings.json --message synthetic-secret-value"
-    operation_target = str(tmp_path / ".pi" / "settings.json").casefold()
-    rule = str(tmp_path / ".pi").casefold()
+    operation_target = (tmp_path / ".pi" / "settings.json").as_posix().casefold()
+    rule = (tmp_path / ".pi").as_posix().casefold()
     with patch("ai_guardian.violations.log_violation.log_violation") as persist:
         checker._log_violation(
             tool_name="Bash",
