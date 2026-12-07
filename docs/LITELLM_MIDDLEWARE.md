@@ -261,6 +261,45 @@ network access. TLS trust must validate the actual service hostname. A Broker,
 automatic cluster provisioning, and automatic trust enrollment are not part of
 this adapter.
 
+## CI And Release Workflows
+
+LiteLLM has separate orchestration, reusable build/runtime qualification, and
+compatibility monitoring workflows, analogous to the Bifrost workflow surfaces.
+Its deliverable remains the normal AI Guardian Python wheel with the optional
+`litellm` extra, not an independently published package or native plugin.
+
+| Workflow | Trigger / caller | Responsibility |
+|---|---|---|
+| `litellm-middleware.yml` | Relevant pull requests, main pushes, manual dispatch | Read-only installed-wheel validation; fork PRs do not receive publication credentials |
+| `litellm-build.yml` | Reusable workflow | Build the normal wheel at an exact source SHA; retain wheel, SHA-256 checksum and CI provenance |
+| `litellm-runtime-contract.yml` | Standalone validation, Release Readiness, stable/TestPyPI, nightly RC and Early Bird qualification | Install the exact supplied wheel or build once if absent; run related unit/UX contracts and the pinned native probe on Linux Python 3.10/3.12/3.14 |
+| `litellm-compatibility-monitor.yml` | Monthly on the 1st at 09:15 UTC, manual dispatch | Compare the exact pin with newer stable non-yanked PyPI releases and create a deduplicated review issue; never update the pin automatically |
+
+Runtime validation verifies installed package identity, packaged compatibility
+metadata and the wheel hash, then runs outside the checkout without an editable
+install or source-path override. Safe JSON reports contain source/wheel identity,
+Python/runtime versions, test status/counts and native probe case results, not raw
+prompts, responses, daemon credentials, or subprocess logs. Artifact names include
+caller namespace, source SHA, run/attempt and Python version so nested readiness
+and release gates cannot overwrite one another.
+Original release distributions and their separate source-provenance artifact use
+stable source/version names within the same run, preserving their bytes across
+failed-job retries. The shared builder restores and validates both rather than
+rebuilding or overwriting successful artifacts.
+
+Stable and TestPyPI publication waits for qualification of the original Python
+distribution artifact. Nightly promotion separately qualifies the final RC-version
+wheel after readiness, not a rebuilt approximation of it. Early Bird qualifies
+the selected source and the final versioned wheel before publishing those files.
+These gates reuse existing publication/provenance flows; no second PyPI publisher,
+post-tag LiteLLM release dispatcher, or artificial multi-architecture plugin
+archive is added. Qualification reports are CI artifacts, not extra release assets
+that change immutable release inventories.
+
+The runtime matrix certifies only its executed Linux/Python/native-mock scope.
+Workflow definitions and a passing monitor do not establish deployed HTTP proxy,
+real-daemon, container, Kubernetes, OpenShift, Windows, or macOS qualification.
+
 ## Release Qualification
 
 Implementation, focused local validation, native synthetic runtime evidence, and
@@ -276,9 +315,10 @@ cases and actual chat/text mock-stream allow/deny cases with network sends
 forbidden. The built wheel was installed in the isolated pinned environment;
 resource/native-import checks and the full probe passed outside the source tree.
 
-Release Readiness now defines an optional integration job for Python
-3.10/3.12/3.14 that installs `.[dev,litellm]` plus `litellm[proxy]==1.112.2`
-and runs the related contracts/native harness. Actual CI execution is pending;
+Release Readiness invokes the reusable installed-wheel integration gate for Python
+3.10/3.12/3.14 with `litellm[proxy]==1.112.2` and runs the related contracts/native
+harness. The workflow and release-integration contracts are validated locally;
+actual execution of the new CI workflows is pending;
 installing proxy dependencies does not mean the job has certified a deployed
 HTTP proxy. Documentation validation does not run MkDocs or adapter tests.
 

@@ -48,8 +48,26 @@ def test_release_matrix_exercises_pinned_native_probe():
         (ROOT / ".github/workflows/release-readiness.yml").read_text()
     )
     job = workflow["jobs"]["litellm-middleware-runtime"]
-    assert job["strategy"]["matrix"]["python-version"] == ["3.10", "3.12", "3.14"]
-    commands = "\n".join(step.get("run", "") for step in job["steps"])
+    assert job["uses"] == "./.github/workflows/litellm-runtime-contract.yml"
+    assert job["with"]["source_ref"] == "${{ inputs.source_ref || github.sha }}"
+    runtime = yaml.safe_load(
+        (ROOT / ".github/workflows/litellm-runtime-contract.yml").read_text()
+    )
+    matrix_jobs = [
+        definition
+        for definition in runtime["jobs"].values()
+        if "strategy" in definition
+    ]
+    assert len(matrix_jobs) == 1
+    runtime_job = matrix_jobs[0]
+    assert runtime_job["strategy"]["matrix"]["python-version"] == [
+        "3.10",
+        "3.12",
+        "3.14",
+    ]
+    commands = "\n".join(step.get("run", "") for step in runtime_job["steps"])
     assert "litellm[proxy]==1.112.2" in commands
-    assert "tests/unit/test_litellm_compatibility_probe.py" in commands
-    assert "tests/ux/test_litellm_contract.py" in commands
+    assert "scripts/litellm_ci.py" in commands
+    qualifier = (ROOT / "scripts/litellm_ci.py").read_text()
+    assert "tests/unit/test_litellm_compatibility_probe.py" in qualifier
+    assert "tests/ux/test_litellm_contract.py" in qualifier

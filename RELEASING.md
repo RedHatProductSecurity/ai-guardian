@@ -266,6 +266,27 @@ the release issue open until that evidence and the post-release checks exist.
 
 **Requirements**: `gh` CLI (authenticated), `python3`, `git`, `sed`, `curl`, `jq`, `git-cliff` (`brew install git-cliff`). Execution also requires `RTD_API_TOKEN` as described below.
 
+### LiteLLM Wheel Qualification
+
+LiteLLM ships in the normal AI Guardian wheel as an optional integration; it does
+not have a separate native archive or publisher. Release Readiness calls
+`litellm-runtime-contract.yml`, which builds a wheel and qualifies the installed
+artifact against the exact pinned LiteLLM runtime on Linux Python 3.10/3.12/3.14.
+
+The stable/TestPyPI publisher and nightly RC promotion additionally pass their
+original Python distribution artifact into this gate and wait for success, so
+the final versioned wheel is checked rather than a second rebuild. Early Bird
+has both a selected-source gate and a final-wheel gate before its existing
+publication step. Failed or incomplete qualification prevents publication or
+promotion. Existing immutable release/provenance inventories are unchanged;
+sanitized LiteLLM hash/case/test reports are retained as CI artifacts.
+
+`litellm-middleware.yml` provides PR/main/manual validation, and the monthly/manual
+`litellm-compatibility-monitor.yml` creates deduplicated review issues for newer
+stable upstream releases without changing the pin. See the [LiteLLM guide](docs/LITELLM_MIDDLEWARE.md#ci-and-release-workflows)
+for exact workflow boundaries. Native mock qualification is not deployed proxy,
+real-daemon, container, or cluster certification.
+
 ### Real-agent hook smoke test
 
 Release Readiness also invokes the bundled Codex, Gemini, OpenCode, and Pi CLIs in

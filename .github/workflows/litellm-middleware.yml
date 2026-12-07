@@ -1,0 +1,39 @@
+name: LiteLLM Middleware
+
+on:
+  pull_request:
+    paths:
+      - 'src/ai_guardian/middleware/**'
+      - 'tests/unit/test_middleware*'
+      - 'tests/unit/test_litellm*'
+      - 'tests/ux/test_litellm*'
+      - 'tests/fixtures/middleware*'
+      - 'tests/conftest.py'
+      - 'scripts/litellm*'
+      - 'pyproject.toml'
+      - 'hatch_build.py'
+      - '.github/workflows/litellm-*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/ai_guardian/middleware/**'
+      - 'tests/unit/test_middleware*'
+      - 'tests/unit/test_litellm*'
+      - 'tests/ux/test_litellm*'
+      - 'tests/fixtures/middleware*'
+      - 'tests/conftest.py'
+      - 'scripts/litellm*'
+      - 'pyproject.toml'
+      - 'hatch_build.py'
+      - '.github/workflows/litellm-*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    uses: ./.github/workflows/litellm-runtime-contract.yml
+    with:
+      source_ref: ${{ github.sha }}
+      artifact_prefix: litellm-middleware

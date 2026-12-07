@@ -65,13 +65,16 @@ jobs:
         if: github.run_attempt > 1
         env:
           ARTIFACT_NAME: release-python-distributions-${{ inputs.source_ref }}-${{ inputs.version || 'source' }}
+          PROVENANCE_ARTIFACT_NAME: release-python-provenance-${{ inputs.source_ref }}-${{ inputs.version || 'source' }}
         run: |
           set -euo pipefail
           NAMES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.expired == false) | .name')
           while IFS= read -r name; do
             if [[ "$name" == "$ARTIFACT_NAME" ]]; then
-               echo "restored=true" >> "$GITHUB_OUTPUT"
-              break
+                echo "restored=true" >> "$GITHUB_OUTPUT"
+            fi
+            if [[ "$name" == "$PROVENANCE_ARTIFACT_NAME" ]]; then
+              echo "provenance_restored=true" >> "$GITHUB_OUTPUT"
             fi
           done <<< "$NAMES"
       - name: Build distribution packages
@@ -88,11 +91,35 @@ jobs:
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir dist
       - name: Check distribution packages
         run: twine check dist/*
+      - name: Restore original source provenance on retry
+        if: steps.restore-distributions.outputs.provenance_restored == 'true'
+        env:
+          ARTIFACT_NAME: release-python-provenance-${{ inputs.source_ref }}-${{ inputs.version || 'source' }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir dist
+      - name: Bind wheel provenance to the checked-out source
+        if: steps.restore-distributions.outputs.provenance_restored != 'true'
+        run: >-
+          python scripts/litellm_ci.py manifest --source-sha "$SOURCE_SHA"
+          --directory dist --root "$GITHUB_WORKSPACE"
+      - name: Verify source-bound distribution identity
+        run: python scripts/litellm_ci.py select --source-sha "$SOURCE_SHA" --directory dist
       - name: Preserve original release distributions for failed-job retries
         if: steps.restore-distributions.outputs.restored != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: release-python-distributions-${{ inputs.source_ref }}-${{ inputs.version || 'source' }}
-          path: dist/
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload Python source provenance
+        if: steps.restore-distributions.outputs.provenance_restored != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-python-provenance-${{ inputs.source_ref }}-${{ inputs.version || 'source' }}
+          path: |
+            dist/provenance.json
+            dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 30

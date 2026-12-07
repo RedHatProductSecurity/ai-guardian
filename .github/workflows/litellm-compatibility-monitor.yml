@@ -1,0 +1,32 @@
+name: LiteLLM Compatibility Monitor
+
+on:
+  schedule:
+    - cron: "15 9 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# Serialize scheduled and manual runs across refs, including issue discovery/create.
+concurrency:
+  group: litellm-compatibility-monitor
+  cancel-in-progress: false
+
+jobs:
+  check-releases:
+    name: Check for newer stable LiteLLM releases
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Compare exact pin and deduplicate review issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check_litellm_compatibility.py --repo RedHatProductSecurity/ai-guardian --create-issue

@@ -49,6 +49,18 @@ jobs:
     with:
       source_ref: ${{ github.sha }}
 
+  qualify_litellm:
+    name: Qualify exact release wheel for LiteLLM
+    needs: build_python
+    uses: ./.github/workflows/litellm-runtime-contract.yml
+    permissions:
+      contents: read
+    with:
+      source_ref: ${{ github.sha }}
+      wheel_artifact: release-python-distributions-${{ github.sha }}-source
+      provenance_artifact: release-python-provenance-${{ github.sha }}-source
+      artifact_prefix: release-litellm
+
   build_openshell_middleware:
     name: Build OpenShell middleware (${{ matrix.target }})
     # Test tags publish only to TestPyPI and do not create a GitHub release.
@@ -81,14 +93,15 @@ jobs:
   publish:
     name: Build and Publish
     runs-on: ubuntu-26.04
-    needs: [build_python, build_openshell_middleware]
+    needs: [build_python, build_openshell_middleware, qualify_litellm]
     # A skipped binary job is expected for TestPyPI tags and manual runs. A
     # failed production binary build must prevent package/release publication.
     if: >-
       always() &&
       (github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) &&
-      needs.build_python.result == 'success' &&
+       needs.build_python.result == 'success' &&
+       needs.qualify_litellm.result == 'success' &&
       (needs.build_openshell_middleware.result == 'success' ||
       needs.build_openshell_middleware.result == 'skipped')
     environment: ${{ contains(github.ref, '-test') && 'testpypi' || 'production' }}
@@ -368,9 +381,19 @@ jobs:
     permissions:
       contents: read
 
+  qualify-litellm:
+    needs: [resolve-source, preflight]
+    if: needs.preflight.outputs.skip != 'true'
+    uses: ./.github/workflows/litellm-runtime-contract.yml
+    with:
+      source_ref: ${{ needs.resolve-source.outputs.source_sha }}
+      artifact_prefix: early-bird-litellm
+    permissions:
+      contents: read
+
   publish_early_bird:
     name: Publish Early Bird package
-    needs: [resolve-source, preflight, qualify-tests, qualify-lint, qualify-smoke, qualify-scenarios]
+    needs: [resolve-source, preflight, qualify-tests, qualify-lint, qualify-smoke, qualify-scenarios, qualify-litellm]
     if: >-
       (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.mode == 'early-bird')) &&
@@ -432,9 +455,27 @@ jobs:
       - name: Install and smoke-test exact validated distributions
         run: |
           python -m venv /tmp/early-bird-venv
-          /tmp/early-bird-venv/bin/python -m pip install --quiet dist/*.whl
+          WHEELS=(dist/*.whl)
+          test "${#WHEELS[@]}" = 1
+          /tmp/early-bird-venv/bin/python -m pip install --quiet "${WHEELS[0]}[dev,litellm]" 'litellm[proxy]==1.112.2'
           /tmp/early-bird-venv/bin/python -c 'import ai_guardian; print(ai_guardian.__version__)'
           unzip -p dist/*.whl ai_guardian/EARLY_BIRD_PROVENANCE
+
+      - name: Qualify exact Early Bird wheel for LiteLLM
+        working-directory: ${{ runner.temp }}
+        run: >-
+          /tmp/early-bird-venv/bin/python -I "$GITHUB_WORKSPACE/scripts/litellm_ci.py" qualify
+          --directory "$GITHUB_WORKSPACE/dist/" --source-sha "$SOURCE_SHA" --root "$GITHUB_WORKSPACE"
+          --installed true --output "$RUNNER_TEMP/litellm-early-bird-summary.json"
+
+      - name: Retain sanitized Early Bird LiteLLM qualification
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: early-bird-litellm-final-${{ needs.resolve-source.outputs.source_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/litellm-early-bird-summary.json
+          if-no-files-found: error
+          retention-days: 365
 
       - name: Upload provenance and checksums
         env:

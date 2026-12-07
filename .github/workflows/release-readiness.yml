@@ -1736,36 +1736,13 @@ jobs:
           PYEOF
 
   litellm-middleware-runtime:
-    name: LiteLLM Middleware Contract (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-26.04
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.12", "3.14"]
-    env:
-      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.source_ref || github.sha }}
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install optional pinned integration and proxy harness
-        run: python -m pip install '.[dev,litellm]' 'litellm[proxy]==1.112.2'
-      - name: Verify neutral contracts and native pinned runtime
-        run: >-
-          python -m pytest
-          tests/unit/test_middleware_contract.py
-          tests/unit/test_middleware_client.py
-          tests/unit/test_middleware_envelopes.py
-          tests/unit/test_middleware_stream.py
-          tests/unit/test_litellm_guardrail.py
-          tests/unit/test_litellm_packaging.py
-          tests/unit/test_litellm_compatibility_probe.py
-          tests/ux/test_litellm_contract.py -v
+    name: LiteLLM Middleware Contract
+    uses: ./.github/workflows/litellm-runtime-contract.yml
+    with:
+      source_ref: ${{ inputs.source_ref || github.sha }}
+      artifact_prefix: readiness-litellm
+    permissions:
+      contents: read
 
   openshell-middleware-runtime:
     name: OpenShell Middleware Compatibility & Runtime Tests
