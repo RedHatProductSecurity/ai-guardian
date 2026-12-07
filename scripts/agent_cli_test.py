@@ -353,6 +353,12 @@ elif cli == 'qwen':
     cfg.setdefault('modelProviders', {})['openai']=[{
         'id':model, 'envKey':'OPENAI_API_KEY', 'baseUrl':url}]
     cfg.setdefault('telemetry', {})['enabled']=False
+    tools_config=cfg.setdefault('tools', {})
+    if not isinstance(tools_config, dict): tools_config={}; cfg['tools']=tools_config
+    visible_tools=tools_config.setdefault('visible', [])
+    if not isinstance(visible_tools, list): visible_tools=[]; tools_config['visible']=visible_tools
+    if 'mcp__ai-guardian__get_version' not in visible_tools:
+        visible_tools.append('mcp__ai-guardian__get_version')
     path.write_text(json.dumps(cfg), encoding='utf-8')
 elif cli == 'gemini':
     path=Path.home()/'.gemini'/'settings.json'
