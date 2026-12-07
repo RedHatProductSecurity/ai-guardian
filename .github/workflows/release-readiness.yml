@@ -1745,13 +1745,25 @@ jobs:
 
   litellm-middleware-runtime:
     name: LiteLLM Middleware Contract
-    needs: litellm-validation-boundary
+    needs: [litellm-validation-boundary, litellm-build-python]
     uses: ./.github/workflows/litellm-runtime-contract.yml
     with:
       source_ref: ${{ inputs.source_ref || github.sha }}
+      wheel_artifact: release-python-distributions-${{ inputs.source_ref || github.sha }}-source
+      provenance_artifact: release-python-provenance-${{ inputs.source_ref || github.sha }}-source
       artifact_prefix: readiness-litellm
     permissions:
       contents: read
+
+  litellm-build-python:
+    name: Build LiteLLM qualification wheel
+    needs: litellm-validation-boundary
+    uses: ./.github/workflows/python-distributions-build.yml
+    with:
+      source_ref: ${{ inputs.source_ref || github.sha }}
+    permissions:
+      contents: read
+      actions: read
 
   openshell-middleware-runtime:
     name: OpenShell Middleware Compatibility & Runtime Tests

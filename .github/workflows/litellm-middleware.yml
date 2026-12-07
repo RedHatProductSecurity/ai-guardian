@@ -41,8 +41,16 @@ jobs:
       - run: echo "LiteLLM validation runs in the protected validation environment"
 
   runtime:
-    needs: validation-boundary
+    needs: [validation-boundary, build]
     uses: ./.github/workflows/litellm-runtime-contract.yml
+    with:
+      source_ref: ${{ github.sha }}
+      wheel_artifact: ${{ needs.build.outputs.wheel_artifact }}
+      artifact_prefix: litellm-middleware
+
+  build:
+    needs: validation-boundary
+    uses: ./.github/workflows/litellm-build.yml
     with:
       source_ref: ${{ github.sha }}
       artifact_prefix: litellm-middleware

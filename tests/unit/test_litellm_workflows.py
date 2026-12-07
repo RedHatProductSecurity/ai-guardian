@@ -31,10 +31,18 @@ def test_standalone_validation_covers_integration_and_contract_changes():
             assert any(fnmatch.fnmatchcase(script, pattern) for pattern in paths)
         assert ".github/workflows/litellm-*.yml" in paths
     calls = [job for job in definition["jobs"].values() if "uses" in job]
-    assert len(calls) == 1
-    assert calls[0]["uses"] == "./.github/workflows/litellm-runtime-contract.yml"
-    assert calls[0]["with"]["source_ref"] == "${{ github.sha }}"
-    assert calls[0]["needs"] == "validation-boundary"
+    assert len(calls) == 2
+    build = next(job for job in calls if job["uses"].endswith("litellm-build.yml"))
+    runtime = next(
+        job for job in calls if job["uses"].endswith("litellm-runtime-contract.yml")
+    )
+    assert build["with"]["source_ref"] == "${{ github.sha }}"
+    assert build["needs"] == "validation-boundary"
+    assert runtime["with"]["source_ref"] == "${{ github.sha }}"
+    assert runtime["needs"] == ["validation-boundary", "build"]
+    assert (
+        runtime["with"]["wheel_artifact"] == "${{ needs.build.outputs.wheel_artifact }}"
+    )
     assert (
         definition["jobs"]["validation-boundary"]["environment"] == "litellm-validation"
     )
@@ -48,7 +56,7 @@ def test_reusable_jobs_checkout_exact_input_without_credentials(name):
     for job in definition["jobs"].values():
         for step in job.get("steps", []):
             if step.get("uses", "").startswith("actions/checkout@"):
-                assert step["with"]["ref"] == "${{ inputs.source_ref }}"
+                assert "ref" not in step["with"]
                 assert step["with"]["persist-credentials"] is False
 
 

@@ -308,6 +308,8 @@ def _assert_selected_source_graph(workflow, selected_sha, caller_sha, visited):
                 assert settings["repository"] == "maximhq/bifrost"
                 assert settings["ref"] == "${{ env.BIFROST_REVISION }}"
                 continue
+            if "ref" not in settings:
+                continue
             assert expressions.get(settings.get("ref"), caller_sha) == selected_sha
 
 
@@ -321,7 +323,7 @@ def test_selected_sha_reaches_every_nested_readiness_checkout():
         "bifrost-runtime-contract.yml",
         "orphan-recovery.yml",
         "litellm-runtime-contract.yml",
-        "litellm-build.yml",
+        "python-distributions-build.yml",
     }
 
 
@@ -375,7 +377,7 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
     for name, filename in qualifications.items():
         expected_needs = {"resolve-source", "preflight"}
         if name == "qualify-litellm":
-            expected_needs.add("litellm-validation-boundary")
+            expected_needs.update({"litellm-validation-boundary", "build-litellm"})
         assert set(jobs[name]["needs"]) == expected_needs
         assert jobs[name]["if"] == "needs.preflight.outputs.skip != 'true'"
         assert jobs[name]["uses"] == f"./.github/workflows/{filename}"
@@ -386,7 +388,6 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
     assert visited == {
         *qualifications.values(),
         "orphan-recovery.yml",
-        "litellm-build.yml",
     }
     publish_steps = jobs["publish_early_bird"]["steps"]
     assert (

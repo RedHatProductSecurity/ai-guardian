@@ -28,35 +28,34 @@ jobs:
       wheel_artifact: ${{ steps.identity.outputs.wheel_artifact }}
     steps:
       - name: Validate immutable inputs
-        id: identity
         env:
-          SOURCE_SHA: ${{ inputs.source_ref }}
           PREFIX: ${{ inputs.artifact_prefix }}
         run: |
           set -euo pipefail
-          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$PREFIX" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]]
-          printf 'wheel_artifact=%s-wheel-%s-%s-%s\n' "$PREFIX" "$SOURCE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_ref }}
           persist-credentials: false
       - name: Verify exact source
         env:
-          SOURCE_SHA: ${{ inputs.source_ref }}
-        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          EXPECTED_SHA: ${{ inputs.source_ref }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Record checked-out source identity
+        id: identity
+        env:
+          PREFIX: ${{ inputs.artifact_prefix }}
+        run: |
+          SOURCE_SHA="$(git rev-parse HEAD)"
+          echo "SOURCE_SHA=$SOURCE_SHA" >> "$GITHUB_ENV"
+          printf 'wheel_artifact=%s-wheel-%s-%s-%s\n' "$PREFIX" "$SOURCE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Build normal distribution wheel
-        env:
-          AI_GUARDIAN_BUILD_COMMIT: ${{ inputs.source_ref }}
         run: |
           python -m pip install build
-          python -m build --wheel --outdir dist
+          AI_GUARDIAN_BUILD_COMMIT="$SOURCE_SHA" python -m build --wheel --outdir dist
       - name: Record checksums and provenance
-        env:
-          SOURCE_SHA: ${{ inputs.source_ref }}
         run: python scripts/litellm_ci.py manifest --source-sha "$SOURCE_SHA" --directory dist
       - uses: actions/upload-artifact@v7
         with:

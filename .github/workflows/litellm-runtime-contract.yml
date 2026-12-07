@@ -8,8 +8,8 @@ on:
         required: true
         type: string
       wheel_artifact:
-        description: Existing original release-python artifact; empty builds the normal wheel
-        default: ''
+        description: Existing original release-python or LiteLLM build artifact
+        required: true
         type: string
       provenance_artifact:
         description: Optional full-SHA provenance sidecars for the original wheel artifact
@@ -24,16 +24,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    if: inputs.wheel_artifact == ''
-    uses: ./.github/workflows/litellm-build.yml
-    with:
-      source_ref: ${{ inputs.source_ref }}
-      artifact_prefix: ${{ inputs.artifact_prefix }}
-
   runtime:
-    needs: build
-    if: always()
     runs-on: ubuntu-26.04
     environment: litellm-validation
     timeout-minutes: 30
@@ -77,20 +68,16 @@ jobs:
           [[ "$PREFIX" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]]
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_ref }}
           persist-credentials: false
-      - name: Verify exact source
+      - name: Record test harness identity
         id: source
-        env:
-          SOURCE_SHA: ${{ inputs.source_ref }}
-        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+        run: echo "test_harness_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - uses: actions/download-artifact@v8
-        if: inputs.wheel_artifact != '' || needs.build.result == 'success'
         with:
-          name: ${{ inputs.wheel_artifact || needs.build.outputs.wheel_artifact }}
+          name: ${{ inputs.wheel_artifact }}
           path: ${{ runner.temp }}/litellm-wheel
       - name: Download original wheel provenance
         if: inputs.provenance_artifact != ''

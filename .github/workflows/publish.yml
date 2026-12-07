@@ -389,12 +389,25 @@ jobs:
     permissions:
       contents: read
 
-  qualify-litellm:
+  build-litellm:
+    name: Build Early Bird LiteLLM qualification wheel
     needs: [resolve-source, preflight, litellm-validation-boundary]
+    if: needs.preflight.outputs.skip != 'true'
+    uses: ./.github/workflows/python-distributions-build.yml
+    with:
+      source_ref: ${{ needs.resolve-source.outputs.source_sha }}
+    permissions:
+      contents: read
+      actions: read
+
+  qualify-litellm:
+    needs: [resolve-source, preflight, litellm-validation-boundary, build-litellm]
     if: needs.preflight.outputs.skip != 'true'
     uses: ./.github/workflows/litellm-runtime-contract.yml
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_sha }}
+      wheel_artifact: release-python-distributions-${{ needs.resolve-source.outputs.source_sha }}-source
+      provenance_artifact: release-python-provenance-${{ needs.resolve-source.outputs.source_sha }}-source
       artifact_prefix: early-bird-litellm
     permissions:
       contents: read
