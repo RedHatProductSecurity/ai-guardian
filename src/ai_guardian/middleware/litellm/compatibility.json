@@ -1,0 +1,52 @@
+{
+  "contract": "ai-guardian.middleware",
+  "contract_version": 1,
+  "runtime": "litellm",
+  "runtime_version": "1.112.2",
+  "optional_extra": "litellm",
+  "guardrail_class": "ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail",
+  "proxy_modes": ["pre_call", "post_call"],
+  "registration": "operator_owned_default_on",
+  "proxy_call_types": [
+    "completion",
+    "acompletion",
+    "text_completion",
+    "atext_completion",
+    "embedding",
+    "aembedding",
+    "responses",
+    "aresponses",
+    "anthropic_messages"
+  ],
+  "supported_codec": "bounded_nonstream_text_tool_schemas_arguments_and_validated_numeric_embeddings",
+  "streaming_codec": "single_choice_chat_text_plain_content_or_refusal_without_tool_deltas",
+  "streaming_excluded": ["mixed_content_refusal_channels", "logprobs", "unqualified_chunk_fields"],
+  "streaming": "buffer_until_finish_and_daemon_approval_before_replay",
+  "replay_limit_environment": "AI_GUARDIAN_LITELLM_MAX_REPLAY_BYTES",
+  "replay_limit_default_payload_multiplier": 4,
+  "sdk_entry_point": "guarded_acompletion",
+  "sdk_scope": "async_chat_only_no_retries_or_fallbacks_with_outer_response_cache_stream_gates",
+  "request_disable_switch": false,
+  "capability_discovery": {
+    "active": false,
+    "registration_verified": false,
+    "enabled_modes": []
+  },
+  "qualification_status": "local_and_pinned_native_synthetic_evidence_http_deployment_and_ci_pending",
+  "excluded": [
+    "responses_streaming",
+    "anthropic_messages_streaming",
+    "embedding_streaming",
+    "nontext_embeddings",
+    "media",
+    "realtime",
+    "batch",
+    "files",
+    "passthrough",
+    "tool_streams",
+    "multiple_streaming_choices",
+    "all_mcp_operations",
+    "synchronous_sdk_calls",
+    "raw_unregistered_sdk"
+  ]
+}

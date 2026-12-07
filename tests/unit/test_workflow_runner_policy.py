@@ -159,7 +159,12 @@ def test_publish_workflow_builds_validated_openshell_release_targets():
     assert "sync_rust_middleware_version.py" in build_steps
 
     publish_job = workflow["jobs"]["publish"]
-    assert set(publish_job["needs"]) == {"build_python", "build_openshell_middleware"}
+    assert set(publish_job["needs"]) == {
+        "build_python",
+        "build_openshell_middleware",
+        "qualify_litellm",
+    }
+    assert "needs.qualify_litellm.result == 'success'" in publish_job["if"]
     publish_text = workflow_path.read_text(encoding="utf-8")
     assert "actions/upload-artifact@v7" in json.dumps(builder)
     assert "actions/download-artifact@v8" in publish_text
@@ -235,7 +240,7 @@ def test_publish_keeps_middleware_archives_out_of_pypi_packages():
     download = next(step for step in steps if "gh run download" in step.get("run", ""))
     assert "gh run download" not in restore["run"]
     assert "--dir dist" in download["run"]
-    assert saved["with"]["path"] == "dist/"
+    assert saved["with"]["path"].splitlines() == ["dist/*.whl", "dist/*.tar.gz"]
     build = next(
         step for step in steps if step.get("name") == "Build distribution packages"
     )

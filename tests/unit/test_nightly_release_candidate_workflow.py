@@ -78,6 +78,7 @@ def test_readiness_is_called_for_selected_sha_before_promotion():
         "build-python",
         "build-openshell",
         "build-bifrost",
+        "qualify-litellm",
     }
     assert "needs.readiness.result == 'success'" in promote["if"]
 
@@ -282,6 +283,7 @@ def test_readiness_verifies_first_version_line_and_about_metadata_parity():
 def _assert_selected_source_graph(workflow, selected_sha, caller_sha, visited):
     expressions = {
         "${{ inputs.source_ref || github.sha }}": selected_sha or caller_sha,
+        "${{ inputs.source_ref }}": selected_sha,
         "${{ needs.resolve-source.outputs.source_sha }}": selected_sha,
     }
     for job in workflow["jobs"].values():
@@ -306,6 +308,8 @@ def _assert_selected_source_graph(workflow, selected_sha, caller_sha, visited):
                 assert settings["repository"] == "maximhq/bifrost"
                 assert settings["ref"] == "${{ env.BIFROST_REVISION }}"
                 continue
+            if "ref" not in settings:
+                continue
             assert expressions.get(settings.get("ref"), caller_sha) == selected_sha
 
 
@@ -318,6 +322,8 @@ def test_selected_sha_reaches_every_nested_readiness_checkout():
         "container-build-validation.yml",
         "bifrost-runtime-contract.yml",
         "orphan-recovery.yml",
+        "litellm-runtime-contract.yml",
+        "python-distributions-build.yml",
     }
 
 
@@ -336,6 +342,7 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
         "qualify-lint": "lint.yml",
         "qualify-smoke": "smoke-tests.yml",
         "qualify-scenarios": "scenario-tests.yml",
+        "qualify-litellm": "litellm-runtime-contract.yml",
     }
     assert set(jobs["publish_early_bird"]["needs"]) == {
         "resolve-source",
@@ -368,14 +375,20 @@ def test_early_bird_qualifies_selected_sha_without_historical_check_runs():
     assert source_input["required"] is False
     assert "full" in source_input["description"].lower()
     for name, filename in qualifications.items():
-        assert set(jobs[name]["needs"]) == {"resolve-source", "preflight"}
+        expected_needs = {"resolve-source", "preflight"}
+        if name == "qualify-litellm":
+            expected_needs.update({"litellm-validation-boundary", "build-litellm"})
+        assert set(jobs[name]["needs"]) == expected_needs
         assert jobs[name]["if"] == "needs.preflight.outputs.skip != 'true'"
         assert jobs[name]["uses"] == f"./.github/workflows/{filename}"
         assert "continue-on-error" not in jobs[name]
     qualification_graph = {"jobs": {name: jobs[name] for name in qualifications}}
     visited = set()
     _assert_selected_source_graph(qualification_graph, "a" * 40, "b" * 40, visited)
-    assert visited == {*qualifications.values(), "orphan-recovery.yml"}
+    assert visited == {
+        *qualifications.values(),
+        "orphan-recovery.yml",
+    }
     publish_steps = jobs["publish_early_bird"]["steps"]
     assert (
         publish_steps[0]["with"]["ref"]
@@ -702,6 +715,7 @@ def test_default_source_remains_original_trigger_sha_when_main_advances_on_retry
     [
         ("missing", True, False),
         ("found", True, True),
+        ("found-with-provenance", True, True),
         ("api-failed", False, False),
         ("download-failed", False, False),
     ],
@@ -716,6 +730,7 @@ def test_retry_restore_distinguishes_absence_from_api_and_download_failures(
 if [[ "$1" == api ]]; then
   [[ "$MODE" != api-failed ]] || exit 1
   if [[ "$MODE" != missing ]]; then printf '%s\\n' "$ARTIFACT_NAME"; fi
+  if [[ "$MODE" == found-with-provenance ]]; then printf '%s\\n' "$PROVENANCE_ARTIFACT_NAME"; fi
 else
   printf '%s\\n' "$*" >> "$CAPTURE"
   [[ "$MODE" != download-failed ]] || exit 1
@@ -728,6 +743,7 @@ fi
         "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
         "MODE": mode,
         "ARTIFACT_NAME": "exact-source-artifact",
+        "PROVENANCE_ARTIFACT_NAME": "exact-source-provenance",
         "GITHUB_OUTPUT": str(output),
         "GITHUB_REPOSITORY": "owner/repo",
         "GITHUB_RUN_ID": "42",
@@ -741,7 +757,11 @@ fi
         capture_output=True,
         text=True,
     )
-    if filename != "bifrost-build.yml" and mode in {"found", "download-failed"}:
+    if filename != "bifrost-build.yml" and mode in {
+        "found",
+        "found-with-provenance",
+        "download-failed",
+    }:
         assert result.returncode == 0, result.stderr
         assert not capture.exists()
         download = next(s for s in steps if "gh run download" in s.get("run", ""))
@@ -757,8 +777,14 @@ fi
         restored or (filename != "bifrost-build.yml" and mode == "download-failed")
     )
     if output.exists():
-        assert output.read_text() == "restored=true\n"
-    if mode in {"found", "download-failed"}:
+        expected = "restored=true\n"
+        if (
+            filename == "python-distributions-build.yml"
+            and mode == "found-with-provenance"
+        ):
+            expected += "provenance_restored=true\n"
+        assert output.read_text() == expected
+    if mode in {"found", "found-with-provenance", "download-failed"}:
         assert (
             "run download 42 --repo owner/repo --name exact-source-artifact"
             in capture.read_text()

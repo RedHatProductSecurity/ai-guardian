@@ -2,7 +2,9 @@
 
 > Shared semantic contract: [MIDDLEWARE_CONTRACT.md](MIDDLEWARE_CONTRACT.md)
 > (`ai-guardian.middleware` v1). This document describes OpenShell-specific
-> protocol and deployment behavior.
+> protocol and deployment behavior. For shared daemon, policy, credential, and
+> verification preparation, start with
+> [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md).
 
 AI Guardian's OpenShell middleware is an **external Rust supervisor service**.
 It is not an `ai-guardian` subcommand and it is not part of sandbox creation.
@@ -134,8 +136,8 @@ an unavailable daemon still blocks delivery, including for bodyless responses.
 - A host address reachable by both the gateway and OpenShell supervisors.
 - The Rust middleware binary obtained from a GitHub release asset, or a local
   Rust toolchain when building from source.
-- An AI Guardian daemon reachable by the Rust process. The default deployment
-  uses the same user's protected Unix socket.
+- Complete the shared daemon and policy preparation in
+  [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#prepare-the-shared-daemon-and-policy).
 
 The Rust service is plaintext-only in the current OpenShell contract. Bind it
 to a restricted, reachable host address; do not use `0.0.0.0` or another
@@ -144,11 +146,11 @@ of the service if the deployment requires transport protection.
 
 The daemon connection belongs to the external Rust service, not to the
 OpenShell sandbox. `AI_GUARDIAN_MIDDLEWARE_BIND` is the middleware listener
-address; it is different from the daemon address. Keep
-`AI_GUARDIAN_DAEMON_SOCKET` when the middleware and daemon share a host, or set
-`AI_GUARDIAN_DAEMON_URL` and its authentication token when the daemon runs at a
-provided remote IP. The native OpenShell sandbox itself does not need an AI
-Guardian daemon or hooks for middleware scanning.
+address; it is different from the daemon address. Configure the shared daemon
+socket or verified HTTPS transport in the middleware service environment as
+described by [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#shared-daemon-transport).
+The native OpenShell sandbox itself does not need an AI Guardian daemon or hooks
+for middleware scanning.
 
 ## Tray workflow
 
@@ -245,20 +247,12 @@ not required.
 
 ## 2. Start the external service
 
-Start the ordinary AI Guardian daemon separately if it is not already running.
-The middleware process is then managed like any other OpenShell supervisor
-extension—not by an AI Guardian lifecycle command.
-
-Check and start the scanning daemon with its existing AI Guardian commands:
-
-```bash
-ai-guardian daemon status
-# If it is not running:
-ai-guardian daemon start -b
-```
-
-These commands manage the daemon backend used for scanning and audit records;
-they do not start or stop the external Rust middleware.
+Complete the shared daemon preparation in
+[Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#prepare-the-shared-daemon-and-policy)
+before starting the external service. The Rust middleware process is then
+managed like any other OpenShell supervisor extension, not by an AI Guardian
+lifecycle command. The shared daemon commands manage the scanning backend; they
+do not start or stop this external Rust service.
 
 For a local qualification, run the binary directly in one terminal:
 
@@ -312,8 +306,8 @@ commands for launchd, Homebrew, or Kubernetes.
 The binary requires `AI_GUARDIAN_OPENSHELL_VERSION` so a direct deployment
 cannot accidentally run against an unqualified OpenShell release. Check the
 installed CLI with `openshell --version` before setting the service variable.
-It defaults to the daemon Unix socket; set `AI_GUARDIAN_DAEMON_URL` and an
-authenticated token only for a deliberately remote daemon deployment.
+Configure its daemon socket or remote endpoint using the shared daemon transport
+guidance; do not put credentials in this service command or its logs.
 
 Useful runtime variables:
 
@@ -322,11 +316,6 @@ Useful runtime variables:
 | `AI_GUARDIAN_OPENSHELL_VERSION` | Qualified OpenShell release marker; required |
 | `AI_GUARDIAN_MIDDLEWARE_BIND` | Restricted listener address; default `127.0.0.1:50051` |
 | `AI_GUARDIAN_MIDDLEWARE_REGISTRATION` | Gateway registration name; default `content-guard-test` |
-| `AI_GUARDIAN_MIDDLEWARE_MAX_PAYLOAD_BYTES` | Bounded payload size |
-| `AI_GUARDIAN_DAEMON_SOCKET` | Daemon Unix socket override |
-| `AI_GUARDIAN_DAEMON_URL` | Explicit remote daemon REST endpoint |
-| `AI_GUARDIAN_DAEMON_TOKEN_FILE` | Token file for the remote daemon |
-| `AI_GUARDIAN_DAEMON_TOKEN` | Token override for the remote daemon |
 | `RUST_LOG` | Rust service logging filter |
 
 ## 3. Register it in the OpenShell gateway

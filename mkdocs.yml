@@ -157,10 +157,12 @@ nav:
       - Compliance Audit Logging: AUDIT_LOGGING.md
       - Early Bird PyPI Builds: EARLY_BIRD.md
       - Middleware:
+          - Onboarding: MIDDLEWARE_ONBOARDING.md
           - Shared Contract: MIDDLEWARE_CONTRACT.md
           - OpenShell Supervisor: OPENSHELL_MIDDLEWARE.md
           - Bifrost Architecture: BIFROST_MIDDLEWARE_ARCHITECTURE.md
           - Bifrost Compatibility: BIFROST_COMPATIBILITY.md
+          - LiteLLM Guardrail: LITELLM_MIDDLEWARE.md
   - Reference:
       - Potential Integrations: POTENTIAL_INTEGRATIONS.md
       - Remote Broker Architecture: REMOTE_BROKER_ARCHITECTURE.md

@@ -3831,6 +3831,9 @@ def test_release_readiness_job_names_describe_all_checked_scopes():
         "config-validation": "Configuration, Migration & Security Feature Qualification",
         "install-script": "POSIX Install Tests (Linux/macOS, Python ${{ matrix.python-version }})",
         "mcp-server": "MCP Initialize & Read-Only Tool JSON-RPC Calls",
+        "litellm-middleware-runtime": "LiteLLM Middleware Contract",
+        "litellm-validation-boundary": "LiteLLM validation trust boundary",
+        "litellm-build-python": "Build LiteLLM qualification wheel",
         "openshell-middleware-runtime": "OpenShell Middleware Compatibility & Runtime Tests",
         "bifrost-runtime-contract": "Bifrost Runtime Contract",
     }

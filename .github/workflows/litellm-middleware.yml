@@ -1,0 +1,56 @@
+name: LiteLLM Middleware
+
+on:
+  pull_request:
+    paths:
+      - 'src/ai_guardian/middleware/**'
+      - 'tests/unit/test_middleware*'
+      - 'tests/unit/test_litellm*'
+      - 'tests/ux/test_litellm*'
+      - 'tests/fixtures/middleware*'
+      - 'tests/conftest.py'
+      - 'scripts/litellm*'
+      - 'pyproject.toml'
+      - 'hatch_build.py'
+      - '.github/workflows/litellm-*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/ai_guardian/middleware/**'
+      - 'tests/unit/test_middleware*'
+      - 'tests/unit/test_litellm*'
+      - 'tests/ux/test_litellm*'
+      - 'tests/fixtures/middleware*'
+      - 'tests/conftest.py'
+      - 'scripts/litellm*'
+      - 'pyproject.toml'
+      - 'hatch_build.py'
+      - '.github/workflows/litellm-*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validation-boundary:
+    name: LiteLLM validation trust boundary
+    runs-on: ubuntu-26.04
+    environment: litellm-validation
+    permissions: {}
+    steps:
+      - run: echo "LiteLLM validation runs in the protected validation environment"
+
+  runtime:
+    needs: [validation-boundary, build]
+    uses: ./.github/workflows/litellm-runtime-contract.yml
+    with:
+      source_ref: ${{ github.sha }}
+      wheel_artifact: ${{ needs.build.outputs.wheel_artifact }}
+      artifact_prefix: litellm-middleware
+
+  build:
+    needs: validation-boundary
+    uses: ./.github/workflows/litellm-build.yml
+    with:
+      source_ref: ${{ github.sha }}
+      artifact_prefix: litellm-middleware

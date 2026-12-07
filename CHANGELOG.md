@@ -8,6 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **LiteLLM middleware setup command (#2985):** Add
+  `ai-guardian setup --middleware litellm install` to generate an isolated,
+  credential-free LiteLLM YAML configuration and protected daemon environment
+  template. Reuse the global `on_scan_error` policy, support local Unix-socket
+  and remote HTTPS daemon transport paths, and keep provider credentials and
+  daemon token contents out of generated files and AI Guardian configuration.
+- **LiteLLM workflow and release qualification parity (#2985):** Add dedicated
+  PR/main/manual validation, reusable immutable wheel build and installed-runtime
+  gates, and monthly stable-version monitoring with deduplicated review issues.
+  Block stable/TestPyPI, nightly RC promotion, and Early Bird publication on the
+  exact final wheel's pinned-runtime qualification; retain sanitized checksums,
+  provenance and case/test reports without introducing a second publisher or
+  changing immutable release asset inventories. Deployment qualification remains
+  separate from native mock and workflow-contract evidence.
+- **Optional LiteLLM middleware packaging and deployment contract (#2985):** Add
+  the `litellm` extra pinned to `litellm==1.112.2` (MIT outside the separately
+  licensed upstream enterprise directory), compatibility metadata, and an
+  operator guide for native guardrail registration and daemon transport. Keep
+  base installation independent; document nonstream chat/text, text embeddings,
+  Responses, Anthropic and tool-content scope, the narrower buffered streaming
+  codec, and the explicit no-retry async SDK helper. Separate focused local and
+  pinned synthetic Router retry/fallback evidence from pending deployed HTTP
+  proxy, CI, container, Kubernetes, and OpenShift qualification.
 - **GitHub Discussions discoverability (#2972):** Keep the public support route
   visible after the local export default change with Web Console guidance, setup
   comments, documentation, and explicit per-bundle CLI destination overrides.

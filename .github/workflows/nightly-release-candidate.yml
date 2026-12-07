@@ -279,13 +279,34 @@ jobs:
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_sha }}
 
+  litellm-validation-boundary:
+    name: LiteLLM validation trust boundary
+    runs-on: ubuntu-26.04
+    environment: litellm-validation
+    permissions: {}
+    steps:
+      - run: echo "LiteLLM validation runs in the protected validation environment"
+
+  qualify-litellm:
+    name: Qualify exact candidate wheel for LiteLLM
+    needs: [resolve-source, prepare, build-python, litellm-validation-boundary]
+    if: needs.prepare.outputs.reuse == 'false'
+    uses: ./.github/workflows/litellm-runtime-contract.yml
+    permissions:
+      contents: read
+    with:
+      source_ref: ${{ needs.resolve-source.outputs.source_sha }}
+      wheel_artifact: release-python-distributions-${{ needs.resolve-source.outputs.source_sha }}-${{ needs.prepare.outputs.rc_version }}
+      provenance_artifact: release-python-provenance-${{ needs.resolve-source.outputs.source_sha }}-${{ needs.prepare.outputs.rc_version }}
+      artifact_prefix: candidate-litellm
+
   promote:
     name: Promote validated RC
-    needs: [resolve-source, prepare, readiness, build-python, build-openshell, build-bifrost]
+    needs: [resolve-source, prepare, readiness, build-python, build-openshell, build-bifrost, qualify-litellm]
     if: >-
       needs.readiness.result == 'success' && needs.prepare.outputs.reuse == 'false' &&
       needs.build-python.result == 'success' && needs.build-openshell.result == 'success' &&
-      needs.build-bifrost.result == 'success'
+      needs.build-bifrost.result == 'success' && needs.qualify-litellm.result == 'success'
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -339,12 +360,13 @@ jobs:
             --notes "Nightly Release Candidate validated by Release Readiness. Source SHA: $SOURCE_SHA. Readiness: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   report-failure:
-    name: Report nightly readiness failure
-    needs: [resolve-source, preflight, readiness]
+    name: Report nightly qualification failure
+    needs: [resolve-source, preflight, readiness, qualify-litellm]
     if: >-
       ${{ always() && needs.resolve-source.result == 'success' &&
       needs.preflight.result == 'success' && needs.preflight.outputs.skip != 'true' &&
-      needs.readiness.result != 'success' }}
+       (needs.readiness.result != 'success' ||
+       needs.qualify-litellm.result == 'failure' || needs.qualify-litellm.result == 'cancelled') }}
     runs-on: ubuntu-26.04
     steps:
       - name: Create or update deduplicated failure issue
@@ -352,24 +374,30 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const title = '[Nightly RC] Release Readiness failure';
+            const title = '[Nightly RC] Release qualification failure';
+            const legacyTitle = '[Nightly RC] Release Readiness failure';
             const sha = '${{ needs.resolve-source.outputs.source_sha }}';
+            const readiness = '${{ needs.readiness.result }}';
+            const litellm = '${{ needs.qualify-litellm.result }}';
+            const stage = readiness !== 'success' ? 'Release Readiness' : 'Exact candidate LiteLLM wheel';
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const body = `Nightly RC validation did not pass for commit \`${sha}\`.
+            const body = `Nightly RC qualification did not pass for commit \`${sha}\`.
 
             - Workflow run: [${context.runId}](${runUrl})
             - Readiness result: \`${{ needs.readiness.result }}\`
+            - Failed stage: \`${stage}\`
+            - Exact candidate LiteLLM result: \`${litellm}\`
             - No RC was published.
 
             Re-run the workflow for this SHA after investigating the failing readiness job.`;
-            const { data: issues } = await github.rest.issues.listForRepo({
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               state: 'open',
               labels: 'nightly-rc-failure',
               per_page: 100,
             });
-            const existing = issues.find(issue => issue.title === title);
+            const existing = issues.find(issue => issue.title === title || issue.title === legacyTitle);
             if (existing) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,

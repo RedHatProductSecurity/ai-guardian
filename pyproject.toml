@@ -79,6 +79,9 @@ anthropic = [
 openai = [
   "openai>=1.0.0",
 ]
+litellm = [
+  "litellm==1.112.2",
+]
 all-providers = [
   "anthropic>=0.30.0",
   "openai>=1.0.0",
@@ -116,6 +119,7 @@ path = "hatch_build.py"
 "README.md" = "ai_guardian/README.md"
 "pyproject.toml" = "ai_guardian/pyproject.toml"
 "src/ai_guardian/middleware/openshell/compatibility.json" = "ai_guardian/middleware/openshell/compatibility.json"
+"src/ai_guardian/middleware/litellm/compatibility.json" = "ai_guardian/middleware/litellm/compatibility.json"
 # Keep the native Bifrost compatibility contract available to the installed CLI.
 "go/bifrost-middleware/compatibility.json" = "ai_guardian/middleware/bifrost/compatibility.json"
 # The sandbox command composes the same OpenShell baseline and agent policies

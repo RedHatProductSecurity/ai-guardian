@@ -429,6 +429,43 @@ def _handle_bifrost_install_command(args):
         return 1
 
 
+def _handle_litellm_install_command(args):
+    """Generate isolated LiteLLM configuration and daemon environment files."""
+    from ai_guardian.litellm_installer import LiteLLMInstallError
+
+    try:
+        from ai_guardian.litellm_installer import (
+            format_install_result,
+            install_litellm,
+        )
+
+        result = install_litellm(
+            destination=getattr(args, "destination", None),
+            project_dir=getattr(args, "project_dir", None),
+            daemon_socket=getattr(args, "daemon_socket", None),
+            daemon_url=getattr(args, "daemon_url", ""),
+            daemon_ca_file=getattr(args, "daemon_ca_file", None),
+            daemon_token_file=getattr(args, "daemon_token_file", None),
+            failure_mode=getattr(args, "failure_mode", None),
+            timeout_seconds=getattr(args, "middleware_timeout", 10.0),
+            max_payload_bytes=getattr(args, "middleware_max_payload", 262144),
+            replay_bytes=getattr(args, "middleware_replay", None),
+            dry_run=getattr(args, "dry_run", False),
+            force=getattr(args, "force", False),
+        )
+        if getattr(args, "json_output", False):
+            print(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+        else:
+            print(format_install_result(result))
+        return 0
+    except (LiteLLMInstallError, OSError, ValueError) as exc:
+        if getattr(args, "json_output", False):
+            print(json.dumps({"error": str(exc)}, sort_keys=True))
+        else:
+            print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
 def main():
     """Main entry point for the hook."""
     if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
@@ -491,6 +528,11 @@ def main():
                 "installed integrations that are not healthy, skips configured "
                 "integrations, and lets you select which pending integrations to "
                 "configure."
+                " Use `--middleware bifrost install` for the verified native Bifrost "
+                "plugin or `--middleware litellm install` to generate isolated "
+                "LiteLLM guardrail configuration and daemon environment files; "
+                "neither middleware command installs provider credentials or starts "
+                "the external gateway."
             ),
         )
         setup_parser.add_argument(
@@ -610,7 +652,7 @@ def main():
         # Middleware installer namespace (Issue #2971)
         setup_parser.add_argument(
             "--middleware",
-            choices=("bifrost",),
+            choices=("bifrost", "litellm"),
             help="Select a middleware integration instead of configuring IDE hooks",
         )
         setup_parser.add_argument(
@@ -646,6 +688,44 @@ def main():
             default="glibc",
             metavar="LIBC",
             help="Middleware host C library tuple (default: glibc)",
+        )
+        setup_parser.add_argument(
+            "--daemon-socket",
+            help="LiteLLM local AI Guardian daemon socket path",
+        )
+        setup_parser.add_argument(
+            "--daemon-url",
+            help="LiteLLM remote AI Guardian HTTPS daemon URL",
+        )
+        setup_parser.add_argument(
+            "--daemon-ca-file",
+            help="LiteLLM remote daemon CA file",
+        )
+        setup_parser.add_argument(
+            "--daemon-token-file",
+            help="LiteLLM remote daemon token file (path only; token is never written)",
+        )
+        setup_parser.add_argument(
+            "--failure-mode",
+            choices=("fail_open", "fail_closed"),
+            help="LiteLLM inspection failure policy (defaults to global on_scan_error)",
+        )
+        setup_parser.add_argument(
+            "--middleware-timeout",
+            type=float,
+            default=10.0,
+            help="LiteLLM daemon inspection timeout in seconds",
+        )
+        setup_parser.add_argument(
+            "--middleware-max-payload",
+            type=int,
+            default=262144,
+            help="LiteLLM maximum inspected payload size in bytes",
+        )
+        setup_parser.add_argument(
+            "--middleware-replay",
+            type=int,
+            help="LiteLLM maximum buffered stream replay size in bytes",
         )
 
         # IDE setup state subcommand
@@ -2137,7 +2217,9 @@ def main():
                 if args.middleware_command != "install":
                     setup_parser.print_help()
                     return 1
-                return _handle_bifrost_install_command(args)
+                if args.middleware == "bifrost":
+                    return _handle_bifrost_install_command(args)
+                return _handle_litellm_install_command(args)
             if args.middleware_command:
                 print(
                     "Error: --middleware is required for middleware commands",
