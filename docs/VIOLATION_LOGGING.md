@@ -409,15 +409,31 @@ hook open. Hooks handled by the long-running daemon retain asynchronous dispatch
 On Linux, when `notify-send` and an action-capable desktop notification service
 are available, violation alerts expose an **Open** action. The action is handled
 by a detached helper and opens the default browser at the current local Console
-route, including the source daemon for tray-relayed remote alerts. The helper
-reads the Console port only when the user clicks; if the Console is not ready,
-the route is invalid, or the browser cannot launch, the alert remains delivered
-and no sensitive fallback content is shown. macOS notifications, Windows balloon
-tips, and Linux providers that do not expose reliable actions retain the existing
-non-clickable alert behavior. Clicking is never required for detection, logging,
-delivery idempotency, or remote fallback. Console routing fails closed when
-discovered daemon names are ambiguous rather than opening a different daemon's
-record.
+route, including the source daemon for tray-relayed remote alerts. On macOS, an
+installed `terminal-notifier` provider registers a native Notification Center
+**Open** action whose callback remains available after the hook or producer
+exits. The callback resolves the same local Console route.
+
+The helper reads the Console port only when the user clicks; if the Console is
+not ready, the route is invalid, or the browser cannot launch, the alert remains
+delivered and no sensitive fallback content is shown. If `terminal-notifier` or
+its notification provider is unavailable, macOS falls back to a plain
+`osascript` alert without claiming that it is clickable. Windows balloon tips
+and Linux providers that do not expose reliable actions retain a plain alert.
+Clicking is never required for detection, logging, delivery idempotency, or
+remote fallback.
+Console routing fails closed when discovered daemon names are ambiguous rather
+than opening a different daemon's record. The action payload contains only the
+sanitized daemon label and opaque violation ID; detected values, prompts,
+commands, paths, and response content are never placed in the notification or
+worker command.
+
+Qualification status for issue #3000: automated tests cover command construction,
+safe callback routing, dismissal behavior, provider failure, and privacy
+boundaries. Native macOS Notification Center and KDE desktop runs were not
+available in the Linux headless validation environment, so neither platform is
+claimed qualified here. A release qualification must run both checks on logged-
+in graphical sessions and record any provider failure as a plain-alert result.
 
 ## Remote violation history mirroring
 

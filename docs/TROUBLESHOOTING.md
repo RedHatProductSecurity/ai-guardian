@@ -396,14 +396,13 @@ health result was not emitted by the running tray version.
 For reliable macOS delivery:
 
 1. In **System Settings → Notifications**, allow notifications for the sender
-   shown by macOS. The notification transport uses `osascript`, so macOS may
-   list the sender as **Script Editor** even when the tray was launched from
-   the installed application bundle.
+   shown by macOS. Clickable violation alerts use the optional native
+   `terminal-notifier` provider; if it is not installed or permission is denied,
+   AI Guardian uses a plain `osascript` alert without an Open action.
 2. Prefer the installed tray application when notification identity matters:
    `ai-guardian tray --install` creates `~/Applications/AI Guardian Tray.app`
-   with the AI Guardian bundle identifier and icon. This gives the tray
-   process a stable macOS identity; the `osascript` notification may still be
-   attributed to Script Editor.
+   with the AI Guardian bundle identifier and icon. This gives tray-owned
+   notifications a stable macOS identity.
 3. Start the tray from a logged-in graphical session. A terminal-only or
    remote session cannot display macOS dialogs, so use the CLI setup command
    when no desktop session is available.
