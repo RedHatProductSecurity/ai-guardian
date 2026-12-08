@@ -137,7 +137,7 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
               output.write("## Bifrost runtime contract\n\n")
               output.write("Canonical Docker image: `golang:${GO_VERSION}-bookworm`\n\n")
-              output.write("Contract tests cover allow, denial, pause, failure modes, streaming, credential isolation, and MCP paths.\n")
+              output.write("Contract tests cover allow, denial, fallback terminality, pause, failure modes, streaming, credential isolation, and MCP paths.\n")
           PY
           cp "${RUNNER_TEMP}/bifrost-runtime-summary.json" bifrost-runtime-summary.json
 

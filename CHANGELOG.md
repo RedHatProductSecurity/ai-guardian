@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repository tuple references. Reuse one labeled compatibility-review issue
   with immutable source links and a manual qualification checklist; keep the
   monitor review-only and fail explicitly on API errors.
+- **Bifrost fallback terminality qualification (#2997):** Add a pinned-runtime
+  integration test that drives Bifrost's real Gemini-to-OpenRouter fallback loop
+  and proves explicit AI Guardian denials return terminal 403 errors without
+  attempting either provider. Document the separate deployed TEST-gateway
+  qualification sequence and sanitized evidence boundary.
 - **Clickable violation desktop alerts (#2994):** Add a privacy-safe Linux
   notification action that opens the matching local or tray-relayed remote
   violation detail route using only the opaque ID and sanitized daemon name.
