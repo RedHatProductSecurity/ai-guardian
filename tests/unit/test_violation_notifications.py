@@ -142,6 +142,159 @@ def test_alert_copy_distinguishes_non_blocking_and_redacted_outcomes(
     assert f"Action taken: {action_label}" in sent[0][1]
 
 
+def test_default_desktop_transport_receives_local_click_target(tmp_path, monkeypatch):
+    sender = Mock(return_value=True)
+    monkeypatch.setattr("ai_guardian.tray.notifications.show_notification", sender)
+    service = _service(
+        tmp_path / "notifications.sqlite3",
+        daemon_name="local daemon/one",
+    )
+
+    service.notify_local("ssrf_blocked", "high", "viol_0123456789abcdef")
+
+    assert sender.call_args.args[0] == "AI Guardian violation: SSRF blocked"
+    assert sender.call_args.kwargs["wait"] is True
+    assert sender.call_args.kwargs["click_target"] == (
+        "local daemon/one",
+        "viol_0123456789abcdef",
+    )
+
+
+def test_default_desktop_transport_receives_remote_source_click_target(
+    tmp_path, monkeypatch
+):
+    sender = Mock(return_value=True)
+    monkeypatch.setattr("ai_guardian.tray.notifications.show_notification", sender)
+    service = _service(tmp_path / "notifications.sqlite3")
+    event = {
+        "id": "viol_abcdef0123456789",
+        "timestamp": "2026-11-02T12:00:00Z",
+        "category": "Prompt injection",
+        "violation_type": "prompt_injection",
+        "severity": "high",
+        "source_daemon": "remote / one",
+        "delivery": {"desktop": "failed", "email": "not_configured"},
+    }
+
+    assert service.relay_remote_event("a" * 64, event) is True
+    assert sender.call_args.kwargs["click_target"] == (
+        "remote / one",
+        "viol_abcdef0123456789",
+    )
+
+
+def test_remote_relay_binds_click_route_to_discovered_target_name(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from ai_guardian.daemon.notification_relay import (
+        relay_remote_violation_notifications,
+    )
+
+    sender = Mock(return_value=True)
+    service = _service(tmp_path / "notifications.sqlite3", desktop_sender=sender)
+    monkeypatch.setattr(
+        ViolationNotificationService,
+        "from_global_config",
+        classmethod(lambda _cls: service),
+    )
+    target = SimpleNamespace(
+        name="trusted remote",
+        runtime="manual",
+        status="running",
+        url="https://remote.example",
+    )
+
+    class Client:
+        def get_violations(self, _target, limit):
+            assert limit == 1000
+            return {
+                "notification_events": [
+                    {
+                        "id": "viol_0123456789abcdef",
+                        "category": "Sensitive finding",
+                        "violation_type": "secret_detected",
+                        "severity": "high",
+                        "source_daemon": "untrusted remote name",
+                        "delivery": {"desktop": "failed"},
+                    }
+                ],
+                "violations": [],
+            }
+
+    assert relay_remote_violation_notifications(Client(), [target]) == 1
+    sender.assert_called_once_with(
+        "AI Guardian violation: Sensitive finding",
+        "Severity: high\n"
+        "Protection outcome: Unknown\n"
+        "Action taken: Unknown\n"
+        "Redaction status: Not redacted\n"
+        "Originating daemon: trusted remote",
+    )
+
+
+def test_violation_detail_url_quotes_daemon_and_opaque_id():
+    from ai_guardian.tray.menu import build_violation_detail_url
+
+    assert build_violation_detail_url(
+        "remote / one?prod", "viol_0123456789abcdef", 35931
+    ) == (
+        "http://127.0.0.1:35931/remote%20%2F%20one%3Fprod/violation-detail"
+        "?id=viol_0123456789abcdef"
+    )
+
+
+def test_open_violation_detail_fails_closed_without_console_or_browser(
+    tmp_path, monkeypatch
+):
+    from ai_guardian.tray.menu import open_violation_detail
+
+    monkeypatch.setattr("ai_guardian.config.utils.get_state_dir", lambda: tmp_path)
+    browser = Mock(return_value=True)
+    monkeypatch.setattr("ai_guardian.desktop_utils.open_url", browser)
+
+    assert open_violation_detail("remote / one", "viol_0123456789abcdef") is False
+    browser.assert_not_called()
+
+
+def test_open_violation_detail_returns_browser_failure_without_retry(
+    tmp_path, monkeypatch
+):
+    from ai_guardian.tray.menu import open_violation_detail
+
+    (tmp_path / "web-console.port").write_text("35931")
+    monkeypatch.setattr("ai_guardian.config.utils.get_state_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        "ai_guardian.tray.menu._is_web_console_ready", lambda _port: True
+    )
+    browser = Mock(return_value=False)
+    monkeypatch.setattr("ai_guardian.desktop_utils.open_url", browser)
+
+    assert open_violation_detail("remote / one", "viol_0123456789abcdef") is False
+    browser.assert_called_once_with(
+        "http://127.0.0.1:35931/remote%20%2F%20one/violation-detail"
+        "?id=viol_0123456789abcdef"
+    )
+
+
+def test_open_violation_detail_does_not_launch_against_stale_port_marker(
+    tmp_path, monkeypatch
+):
+    from ai_guardian.tray.menu import open_violation_detail
+
+    (tmp_path / "web-console.port").write_text("35931")
+    monkeypatch.setattr("ai_guardian.config.utils.get_state_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        "ai_guardian.tray.menu._is_web_console_ready", lambda _port: False
+    )
+    browser = Mock(return_value=True)
+    monkeypatch.setattr("ai_guardian.desktop_utils.open_url", browser)
+
+    assert open_violation_detail("remote / one", "viol_0123456789abcdef") is False
+    browser.assert_not_called()
+
+
 def test_missing_type_preferences_default_to_desktop_only():
     preferences = notifications.get_notification_preferences({})
 

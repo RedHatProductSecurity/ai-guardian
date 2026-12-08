@@ -8,12 +8,80 @@ All functions are stateless or static — state management remains on DaemonTray
 """
 
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
+_SAFE_EVENT_ID_RE = re.compile(r"^viol_[0-9a-fA-F]{8,64}$", re.ASCII)
 
-def show_notification(title, message, *, wait=False):
-    """Show a desktop notification and optionally report command success."""
+
+def _safe_click_target(click_target):
+    """Return a validated ``(daemon_name, violation_id)`` action target."""
+    if not isinstance(click_target, (tuple, list)) or len(click_target) != 2:
+        return None
+    daemon_name, violation_id = click_target
+    if (
+        not isinstance(daemon_name, str)
+        or not daemon_name
+        or len(daemon_name) > 128
+        or any(not character.isprintable() for character in daemon_name)
+        or not isinstance(violation_id, str)
+        or not _SAFE_EVENT_ID_RE.fullmatch(violation_id)
+    ):
+        return None
+    return daemon_name, violation_id
+
+
+def _spawn_linux_violation_notification(title, message, click_target):
+    """Show an action-capable notification outside the producer lifecycle."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    target = _safe_click_target(click_target)
+    if target is None or shutil.which("notify-send") is None:
+        return False
+    daemon_name, violation_id = target
+    command = [
+        sys.executable,
+        "-E",
+        "-m",
+        "ai_guardian.tray.notification_action_worker",
+        title,
+        message,
+        daemon_name,
+        violation_id,
+    ]
+    options = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "close_fds": True,
+        "cwd": str(Path(__file__).resolve().parents[2]),
+    }
+    if os.name == "nt":
+        options["creationflags"] = getattr(
+            subprocess, "DETACHED_PROCESS", getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        )
+    else:
+        options["start_new_session"] = True
+    try:
+        subprocess.Popen(command, **options)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        logger.warning("Could not start clickable violation notification")
+        return False
+    return True
+
+
+def show_notification(title, message, *, wait=False, click_target=None):
+    """Show a desktop notification and optionally report command success.
+
+    Linux action-capable notification daemons can receive a safe violation
+    target as ``(daemon_name, violation_id)``. Other providers retain the
+    existing non-clickable notification behavior.
+    """
     import platform
     import subprocess
 
@@ -30,6 +98,10 @@ def show_notification(title, message, *, wait=False):
                 f'display notification "{safe_msg}" with title "{safe_title}"',
             ]
         elif system == "Linux":
+            if click_target is not None and _spawn_linux_violation_notification(
+                title, message, click_target
+            ):
+                return True
             command = ["notify-send", title, message]
         elif system == "Windows":
             safe_title = title.replace("'", "''").replace("`", "``").replace("$", "`$")

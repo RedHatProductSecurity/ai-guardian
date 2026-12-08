@@ -6,6 +6,7 @@ from tray lifecycle. All functions are stateless.
 """
 
 import logging
+from urllib.parse import quote
 
 logger = logging.getLogger(__name__)
 
@@ -376,9 +377,59 @@ def open_web_console(daemon_name="", page=""):
     port_file = get_state_dir() / "web-console.port"
     try:
         port = int(port_file.read_text().strip())
-        path = f"/{daemon_name}" if daemon_name else ""
+        path = f"/{quote(str(daemon_name), safe='')}" if daemon_name else ""
         if page:
             path = f"{path}/{page}"
         return open_url(f"http://127.0.0.1:{port}{path}")
     except (ValueError, OSError):
+        return False
+
+
+def build_violation_detail_url(daemon_name, violation_id, port):
+    """Build a safe local Console URL for one opaque violation ID."""
+    from ai_guardian.violations.notifications import safe_event_id
+
+    if (
+        not isinstance(daemon_name, str)
+        or not daemon_name
+        or len(daemon_name) > 128
+        or any(not character.isprintable() for character in daemon_name)
+        or not isinstance(violation_id, str)
+        or safe_event_id(violation_id) != violation_id
+        or not isinstance(port, int)
+        or not 1 <= port <= 65535
+    ):
+        return None
+    return (
+        f"http://127.0.0.1:{port}/{quote(daemon_name, safe='')}/violation-detail"
+        f"?id={quote(violation_id, safe='')}"
+    )
+
+
+def _is_web_console_ready(port):
+    """Check the port marker's server before launching a browser."""
+    import socket
+
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def open_violation_detail(daemon_name, violation_id):
+    """Open one violation detail page, returning false when Console is unavailable."""
+    from ai_guardian.config.utils import get_state_dir
+    from ai_guardian.desktop_utils import open_url
+
+    try:
+        port = int((get_state_dir() / "web-console.port").read_text().strip())
+        url = build_violation_detail_url(daemon_name, violation_id, port)
+        if url is None or not _is_web_console_ready(port):
+            return False
+        return open_url(url) is True
+    except (OSError, ValueError, TypeError):
+        return False
+    except Exception:
+        logger.warning("Could not open violation Console detail page")
         return False

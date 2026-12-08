@@ -375,8 +375,11 @@ save. A per-type email preference can be changed only after the alert recipient
 and usable TLS SMTP transport (including any configured authentication) are ready.
 
 Alerts include only a fixed violation category, severity, protection outcome,
-effective action, redaction status, and originating daemon. They never include
-detected secrets, PII, scanned content, file paths, commands, or scanner details.
+effective action, redaction status, and originating daemon. Desktop violation
+alerts also carry the opaque violation ID and sanitized daemon name as click
+metadata; these values are used only to build the Console detail route. Alerts
+never include detected secrets, PII, scanned content, file paths, commands, or
+scanner details.
 Email alerts use the SMTP host and authentication configured
 under `support.email`, but use their own `violation_notifications.email.recipient`;
 the support-bundle destination is not used. TLS is required (port 465 uses
@@ -402,6 +405,19 @@ When a hook falls back to direct processing because the daemon is unavailable,
 it commits the privacy-safe event to the outbox before returning its response.
 A detached worker delivers selected channels without keeping the short-lived IDE
 hook open. Hooks handled by the long-running daemon retain asynchronous dispatch.
+
+On Linux, when `notify-send` and an action-capable desktop notification service
+are available, violation alerts expose an **Open** action. The action is handled
+by a detached helper and opens the default browser at the current local Console
+route, including the source daemon for tray-relayed remote alerts. The helper
+reads the Console port only when the user clicks; if the Console is not ready,
+the route is invalid, or the browser cannot launch, the alert remains delivered
+and no sensitive fallback content is shown. macOS notifications, Windows balloon
+tips, and Linux providers that do not expose reliable actions retain the existing
+non-clickable alert behavior. Clicking is never required for detection, logging,
+delivery idempotency, or remote fallback. Console routing fails closed when
+discovered daemon names are ambiguous rather than opening a different daemon's
+record.
 
 ## Remote violation history mirroring
 

@@ -77,6 +77,11 @@ def relay_remote_violation_notifications(client: Any, targets: Iterable[Any]) ->
             for event in events:
                 try:
                     relay_event = event
+                    target_name = getattr(target, "name", None)
+                    if isinstance(event, dict) and isinstance(target_name, str):
+                        # Bind the click route to the discovered target rather
+                        # than trusting a remote display-name field.
+                        relay_event = {**event, "source_daemon": target_name}
                     if (
                         isinstance(event, dict)
                         and event.get("violation_type")
@@ -84,7 +89,10 @@ def relay_remote_violation_notifications(client: Any, targets: Iterable[Any]) ->
                     ):
                         inferred_type = violation_types_by_id.get(event.get("id", ""))
                         if inferred_type:
-                            relay_event = {**event, "violation_type": inferred_type}
+                            relay_event = {
+                                **relay_event,
+                                "violation_type": inferred_type,
+                            }
                     if service.relay_remote_event(source_key, relay_event):
                         relayed += 1
                 except Exception:

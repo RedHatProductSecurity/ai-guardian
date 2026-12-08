@@ -783,7 +783,7 @@ class ViolationNotificationService:
         self.alert_email = email if isinstance(email, dict) else {}
         self.smtp_config = smtp_config if isinstance(smtp_config, dict) else {}
         self.store = store or NotificationStore()
-        self.desktop_sender = desktop_sender or self._desktop_sender
+        self.desktop_sender = desktop_sender
         self.background = background
         self.daemon_name = _display_name(daemon_name or platform.node())
 
@@ -810,10 +810,15 @@ class ViolationNotificationService:
         )
 
     @staticmethod
-    def _desktop_sender(title: str, message: str) -> bool:
+    def _desktop_sender(
+        title: str, message: str, *, click_target: tuple[str, str] | None = None
+    ) -> bool:
         from ai_guardian.tray.notifications import show_notification
 
-        return show_notification(title, message, wait=True) is True
+        return (
+            show_notification(title, message, wait=True, click_target=click_target)
+            is True
+        )
 
     def _channel_statuses(self, violation_type: Any) -> dict[str, str]:
         type_key = _safe_violation_type(violation_type)
@@ -1038,11 +1043,15 @@ class ViolationNotificationService:
                     f"Redaction status: {protection['redaction_label']}\n"
                     f"Originating daemon: {event['source_daemon']}"
                 )
-                delivery_status = (
-                    "delivered"
-                    if self.desktop_sender(title, message) is True
-                    else "failed"
-                )
+                if self.desktop_sender is None:
+                    delivered = self._desktop_sender(
+                        title,
+                        message,
+                        click_target=(event["source_daemon"], event["id"]),
+                    )
+                else:
+                    delivered = self.desktop_sender(title, message) is True
+                delivery_status = "delivered" if delivered else "failed"
             else:
                 recipient = self.alert_email.get("recipient", "")
                 if not _smtp_ready(self.smtp_config, recipient):

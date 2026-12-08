@@ -4,7 +4,10 @@ import pytest
 
 pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
 
-from ai_guardian.web.pages.violation_detail import _find_violation_by_id
+from ai_guardian.web.pages.violation_detail import (
+    _find_violation_by_id,
+    _get_unique_target_by_name,
+)
 
 
 class TestFindViolationById:
@@ -44,7 +47,37 @@ class TestFindViolationById:
             {"id": "viol_dup00001", "violation_type": "second"},
         ]
         result = _find_violation_by_id(violations, "viol_dup00001")
+        assert result is not None
         assert result["violation_type"] == "first"
+
+    def test_matches_legacy_raw_id_by_its_opaque_projection(self):
+        from ai_guardian.violations.notifications import safe_event_id
+
+        raw_id = "legacy-id-with-private-value"
+        violations = [{"id": raw_id, "violation_type": "secret_detected"}]
+        result = _find_violation_by_id(violations, safe_event_id(raw_id))
+        assert result is not None
+        assert result["violation_type"] == "secret_detected"
+
+
+class TestUniqueTargetByName:
+    def test_returns_the_only_matching_target(self):
+        from types import SimpleNamespace
+
+        target = SimpleNamespace(name="remote", status="running")
+        service = SimpleNamespace(targets=[target])
+        assert _get_unique_target_by_name(service, "remote") is target
+
+    def test_fails_closed_for_duplicate_names(self):
+        from types import SimpleNamespace
+
+        service = SimpleNamespace(
+            targets=[
+                SimpleNamespace(name="remote", status="running"),
+                SimpleNamespace(name="remote", status="paused"),
+            ]
+        )
+        assert _get_unique_target_by_name(service, "remote") is None
 
 
 class TestViolationDetailPageImports:
