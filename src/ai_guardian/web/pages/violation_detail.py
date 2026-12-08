@@ -10,6 +10,7 @@ from ai_guardian.violations.guidance import (
     IMMUTABLE_VIOLATION_NOTICE,
     get_resolution_instructions,
 )
+from ai_guardian.violations.notifications import safe_event_id
 from ai_guardian.violations.utils import (
     is_immutable_violation,
     is_mirrored_violation,
@@ -39,9 +40,19 @@ from ai_guardian.web.pages.violations import (
 def _find_violation_by_id(violations, violation_id):
     """Find a violation by its ID in a list of violation dicts."""
     for v in violations:
-        if v.get("id") == violation_id:
+        raw_id = v.get("id")
+        if raw_id == violation_id or safe_event_id(raw_id) == violation_id:
             return v
     return None
+
+
+def _get_unique_target_by_name(service, daemon_name):
+    """Resolve one Console target without guessing between duplicate names."""
+    targets = getattr(service, "targets", None)
+    if targets is not None:
+        matches = [target for target in targets if target.name == daemon_name]
+        return matches[0] if len(matches) == 1 else None
+    return service.get_target_by_name(daemon_name)
 
 
 def create_violation_detail_page(service, daemon_name: str):
@@ -72,7 +83,7 @@ def create_violation_detail_page(service, daemon_name: str):
 
         async def load_violation():
             await run.io_bound(service.refresh_targets)
-            target = service.get_target_by_name(daemon_name)
+            target = _get_unique_target_by_name(service, daemon_name)
 
             all_violations = []
             if target:

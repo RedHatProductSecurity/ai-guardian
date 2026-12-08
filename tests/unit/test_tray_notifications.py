@@ -60,6 +60,78 @@ def test_waiting_notification_reports_timeout_and_missing_command(monkeypatch):
     assert notifications.show_notification("AI Guardian", "Alert", wait=True) is False
 
 
+def test_linux_violation_notification_starts_detached_action_worker(monkeypatch):
+    popen = Mock()
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
+
+    assert (
+        notifications.show_notification(
+            "AI Guardian violation: SSRF blocked",
+            "Severity: high\nOriginating daemon: remote / one",
+            wait=True,
+            click_target=("remote / one", "viol_0123456789abcdef"),
+        )
+        is True
+    )
+
+    command = popen.call_args.args[0]
+    options = popen.call_args.kwargs
+    assert command[-4:] == [
+        "AI Guardian violation: SSRF blocked",
+        "Severity: high\nOriginating daemon: remote / one",
+        "remote / one",
+        "viol_0123456789abcdef",
+    ]
+    assert command[-2] == "remote / one"
+    assert command[-4] == "AI Guardian violation: SSRF blocked"
+    assert command[-5] == "ai_guardian.tray.notification_action_worker"
+    assert options["stdin"] is subprocess.DEVNULL
+    assert options["stdout"] is subprocess.DEVNULL
+    assert options["stderr"] is subprocess.DEVNULL
+    assert options["close_fds"] is True
+    assert options["start_new_session"] is True
+
+
+def test_invalid_click_target_falls_back_to_non_clickable_notification(monkeypatch):
+    run = Mock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
+
+    assert (
+        notifications.show_notification(
+            "AI Guardian", "Alert", wait=True, click_target=("daemon", "raw-id")
+        )
+        is True
+    )
+    run.assert_called_once_with(
+        ["notify-send", "AI Guardian", "Alert"],
+        check=False,
+        timeout=5,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def test_non_linux_violation_notification_preserves_provider_fallback(monkeypatch):
+    run = Mock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert (
+        notifications.show_notification(
+            "AI Guardian",
+            "Alert",
+            wait=True,
+            click_target=("daemon", "viol_0123456789abcdef"),
+        )
+        is True
+    )
+    run.assert_called_once()
+
+
 def test_unsupported_platform_returns_false(monkeypatch):
     run = Mock()
     monkeypatch.setattr(platform, "system", lambda: "FreeBSD")

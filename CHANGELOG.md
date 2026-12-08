@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Clickable violation desktop alerts (#2994):** Add a privacy-safe Linux
+  notification action that opens the matching local or tray-relayed remote
+  violation detail route using only the opaque ID and sanitized daemon name.
+  Keep macOS, Windows, and action-unsupported Linux providers on the existing
+  non-clickable alert fallback without affecting detection or delivery.
 - **LiteLLM middleware setup command (#2985):** Add
   `ai-guardian setup --middleware litellm install` to generate an isolated,
   credential-free LiteLLM YAML configuration and protected daemon environment

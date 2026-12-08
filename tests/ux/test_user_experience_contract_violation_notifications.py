@@ -17,6 +17,9 @@ Expected experience:
 - Neither channel includes secrets, PII, prompts, commands, paths or scan content.
 - Remote attribution identifies the originating daemon, and an ambiguous send is
   not retried locally.
+- On Linux action-capable desktop notifications expose an Open action using only
+  the opaque violation ID and sanitized daemon route; providers without reliable
+  actions keep the existing alert without opening a browser.
 
 Manual verification:
 1. Open the daemon's Violation Logging page and confirm the distinct global
@@ -45,12 +48,14 @@ import inspect
 from concurrent.futures import ThreadPoolExecutor
 import copy
 import threading
+from unittest.mock import Mock
 
 import pytest
 
 pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
 
 from ai_guardian.violations.notifications import (
+    NotificationStore,
     VIOLATION_NOTIFICATION_TYPES,
     ViolationNotificationService,
     get_notification_preferences,
@@ -340,3 +345,42 @@ def test_tray_relays_remote_events_and_uses_bounded_notification_projection():
     assert '"uncertain"' in projection_source
     assert "source_daemon" in projection_source
     assert "blocked" not in projection_source
+
+
+def test_desktop_violation_action_uses_safe_local_console_routing(
+    monkeypatch, tmp_path
+):
+    """USER EXPERIENCE: opening an alert targets only its safe detail route."""
+    from ai_guardian.tray import notifications as tray_notifications
+    from ai_guardian.tray.menu import build_violation_detail_url
+
+    source = inspect.getsource(tray_notifications.show_notification)
+    sender = Mock(return_value=True)
+    monkeypatch.setattr(tray_notifications, "show_notification", sender)
+    service = ViolationNotificationService(
+        {"by_type": {}, "email": {"recipient": ""}},
+        store=NotificationStore(tmp_path / "notifications.sqlite3"),
+        background=False,
+        daemon_name="remote / one",
+    )
+
+    service.notify_local(
+        "secret_detected",
+        "high",
+        "viol_0123456789abcdef",
+        action_taken="block",
+        redaction_status="not_redacted",
+    )
+
+    assert sender.call_args.kwargs["click_target"] == (
+        "remote / one",
+        "viol_0123456789abcdef",
+    )
+    route = build_violation_detail_url("remote / one", "viol_0123456789abcdef", 35931)
+    assert route == (
+        "http://127.0.0.1:35931/remote%20%2F%20one/violation-detail"
+        "?id=viol_0123456789abcdef"
+    )
+    event = service.store.recent_local_events()[0]
+    assert not {"blocked", "context", "path", "command", "prompt"} & event.keys()
+    assert "non-clickable notification behavior" in source
