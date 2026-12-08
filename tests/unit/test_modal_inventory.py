@@ -204,7 +204,6 @@ tray/plugins.py:_show_linux_snooze_dialog 1
 daemon/client.py:start_daemon_background 3
 daemon/desktop.py:WindowsDesktop._create_lnk 1
 daemon/multi_client.py:_launch_macos 3
-tray/notification_action_worker.py:_show_plain_notification 1
 tray/notifications.py:show_notification 2
 tray/plugins.py:send_notification 3
 ui/monitor.py:list_monitors 1

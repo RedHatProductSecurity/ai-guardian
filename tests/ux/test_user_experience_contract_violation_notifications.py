@@ -17,7 +17,7 @@ Expected experience:
 - Neither channel includes secrets, PII, prompts, commands, paths or scan content.
 - Remote attribution identifies the originating daemon, and an ambiguous send is
   not retried locally.
-- On Linux and macOS action-capable desktop notifications expose an Open action
+- On Linux, macOS and Windows action-capable desktop notifications expose a View action
   using only the opaque violation ID and sanitized daemon route; providers
   without reliable actions keep the existing alert without opening a browser.
 
@@ -41,7 +41,19 @@ Manual verification:
    Confirm a remotely delivered or uncertain channel does not produce a duplicate.
 8. With the daemon unavailable, trigger a direct-mode hook violation. Confirm the
    hook returns without waiting for delivery, the privacy-safe event is committed
-   to the outbox before exit, and the detached worker sends the configured alert.
+    to the outbox before exit, and the detached worker sends the configured alert.
+9. On macOS (terminal-notifier 3.x), Linux GNOME/KDE (notify-send with actions and
+   gdbus), and Windows 10/11 (windows-toasts 1.3.1–1.x), inspect a synthetic alert.
+   Hover/expand it or open Notification Center to see View. Select View and repeat
+   with a body click. Each opens the matching daemon's detail page once.
+10. Repeat after the producer exits and after the Console changes port. Dismiss,
+    expire, or ignore other alerts: no browser opens. Actions live for five minutes;
+    Windows popup fading must not disable its Notification Center action early.
+11. Remove/deny the provider or use an unsupported version: plain fallback does not
+    promise View. Headless mode shows no alert. Unavailable Console, ambiguous daemon
+    names, or browser failure never navigate to a different record or re-alert.
+12. Record OS/provider versions and screenshots on each desktop; automated mocks
+    and synthetic subprocess checks are not native visibility/activation evidence.
 """
 
 import inspect
@@ -383,21 +395,88 @@ def test_desktop_violation_action_uses_safe_local_console_routing(
     )
     event = service.store.recent_local_events()[0]
     assert not {"blocked", "context", "path", "command", "prompt"} & event.keys()
-    assert "_spawn_macos_violation_notification" in source
-    assert "_spawn_linux_violation_notification" in source
+    assert "_spawn_detached_violation_notification" in source
 
 
-def test_macos_notification_contract_keeps_activation_and_fallback_fail_safe():
-    """USER EXPERIENCE: macOS activation survives the producer and dismissal is inert."""
-    from ai_guardian.tray import notifications
-    from ai_guardian.tray import notification_action_worker
+@pytest.mark.parametrize(
+    "system,result",
+    [
+        ("Darwin", "View"),
+        ("Darwin", "@ACTIONCLICKED"),
+        ("Linux", "view"),
+        ("Linux", "default"),
+        ("Windows", "view"),
+    ],
+)
+def test_native_view_contract_opens_one_safe_route(
+    monkeypatch, tmp_path, system, result
+):
+    """USER EXPERIENCE: explicit View/body action opens the originating record once."""
+    from types import SimpleNamespace
+    from ai_guardian.tray import notification_action_worker as worker
 
-    notification_source = inspect.getsource(
-        notifications._spawn_macos_violation_notification
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", "auto")
+    monkeypatch.setattr(worker.platform, "system", lambda: system)
+    monkeypatch.setattr(
+        worker, "_macos_provider", lambda: "/provider/terminal-notifier"
     )
-    worker_source = inspect.getsource(notification_action_worker)
-    assert "terminal-notifier" in notification_source
-    assert "shlex.join" in notification_source
-    assert '"--open"' in worker_source
-    assert "_show_plain_notification" in worker_source
-    assert "NSUserNotificationCenter" not in worker_source
+    monkeypatch.setattr(worker, "_linux_actions_available", lambda: True)
+    run = Mock(return_value=SimpleNamespace(returncode=0, stdout=result))
+    monkeypatch.setattr(worker.subprocess, "run", run)
+    monkeypatch.setattr(
+        "ai_guardian.tray.windows_notification.show_violation_toast",
+        lambda *_args, **_kwargs: True,
+    )
+    monkeypatch.setattr("ai_guardian.config.utils.get_state_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        "ai_guardian.tray.menu._is_web_console_ready", lambda _port: True
+    )
+    (tmp_path / "web-console.port").write_text("35932")
+    browser = Mock(return_value=True)
+    monkeypatch.setattr("ai_guardian.desktop_utils.open_url", browser)
+    assert (
+        worker.main(
+            [
+                "AI Guardian violation: Sensitive finding",
+                "Severity: high",
+                "remote / one",
+                "viol_0123456789abcdef",
+            ]
+        )
+        == 0
+    )
+    browser.assert_called_once_with(
+        "http://127.0.0.1:35932/remote%20%2F%20one/violation-detail?id=viol_0123456789abcdef"
+    )
+    if system != "Windows":
+        assert "View" in repr(run.call_args.args[0])
+        assert "-execute" not in run.call_args.args[0]
+
+
+@pytest.mark.parametrize("system", ["Darwin", "Linux", "Windows"])
+@pytest.mark.parametrize("outcome", [False, None])
+def test_inert_actions_and_plain_fallback_never_open_browser(
+    monkeypatch, system, outcome
+):
+    """USER EXPERIENCE: delivery/dismissal/failure never masquerades as activation."""
+    from ai_guardian.tray import notification_action_worker as worker
+
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", "auto")
+    monkeypatch.setattr(worker.platform, "system", lambda: system)
+    monkeypatch.setattr(worker, "_show_action_notification", lambda *_args: outcome)
+    monkeypatch.setattr(
+        "ai_guardian.tray.windows_notification.show_violation_toast",
+        lambda *_args, **_kwargs: outcome,
+    )
+    fallback = Mock(return_value=True)
+    browser = Mock()
+    monkeypatch.setattr(worker, "_show_plain_notification", fallback)
+    monkeypatch.setattr("ai_guardian.desktop_utils.open_url", browser)
+    assert (
+        worker.main(["Title", "Severity: high", "daemon", "viol_0123456789abcdef"]) == 0
+    )
+    browser.assert_not_called()
+    if outcome is None:
+        fallback.assert_called_once_with("Title", "Severity: high")
+    else:
+        fallback.assert_not_called()
