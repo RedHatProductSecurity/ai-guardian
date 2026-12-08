@@ -26,6 +26,45 @@ payloads remain inside the ephemeral runner. The architecture-specific
 artifact builds and dynamic host/plugin loading; this runtime gate does not
 replace that matrix or claim unsupported Bifrost versions and platforms.
 
+## Monthly Compatibility Monitor
+
+`.github/workflows/bifrost-compatibility-monitor.yml` runs on the first day of
+each month at 09:00 UTC and can also be started manually. It invokes
+`scripts/check_bifrost_compatibility.py` in review-only mode. The monitor reads
+the qualified tuple from `go/bifrost-middleware/compatibility.json`, then:
+
+- compares stable `transports/vX.Y.Z` releases from the upstream Bifrost
+  repository and resolves the exact annotated-tag commit;
+- reads the candidate Bifrost `core/go.mod` requirement when a newer or
+  retagged transport is available;
+- checks the stable Go download list, including patch releases on the current
+  Go minor line; and
+- verifies that `go.mod`, both Bifrost build/runtime workflows, and
+  `scripts/nightly_rc.py` still carry the contract's Bifrost revision, version,
+  and Go toolchain.
+
+When a release, toolchain, source requirement, revision, or local reference
+changes, the workflow creates or updates one open issue titled **Bifrost
+compatibility review** with the candidate versions, immutable source links, and
+the manual qualification checklist. The `bifrost-compatibility` label is
+created or refreshed for that issue. API failures fail the monitor with an
+explicit error; they are never treated as a clean no-update result. The
+monitor does not change pins, rebuild plugins, publish assets, close issues, or
+advertise support.
+
+### Manual Qualification Sequence
+
+1. Select one Bifrost revision and exact Go toolchain, then update the
+   compatibility contract and every validated reference together.
+2. Rebuild the Linux amd64 and arm64 plugins from that exact source/toolchain
+   tuple and regenerate artifact names, checksums, and provenance.
+3. Run the Go unit tests and dynamic host/plugin load checks on both
+   architectures.
+4. Run the reusable Bifrost runtime contract and inspect the resulting
+   qualification evidence.
+5. Update this guide and advertised support only after all gates pass. Do not
+   use live credentials or live providers for qualification.
+
 ## Scope and Architecture
 
 Bifrost is an inference gateway, not an AI coding-agent host. The existing AI
