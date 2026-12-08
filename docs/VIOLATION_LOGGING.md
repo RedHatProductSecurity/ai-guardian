@@ -406,34 +406,85 @@ it commits the privacy-safe event to the outbox before returning its response.
 A detached worker delivers selected channels without keeping the short-lived IDE
 hook open. Hooks handled by the long-running daemon retain asynchronous dispatch.
 
-On Linux, when `notify-send` and an action-capable desktop notification service
-are available, violation alerts expose an **Open** action. The action is handled
-by a detached helper and opens the default browser at the current local Console
-route, including the source daemon for tray-relayed remote alerts. On macOS, an
-installed `terminal-notifier` provider registers a native Notification Center
-**Open** action whose callback remains available after the hook or producer
-exits. The callback resolves the same local Console route.
+### View notification details
 
-The helper reads the Console port only when the user clicks; if the Console is
-not ready, the route is invalid, or the browser cannot launch, the alert remains
-delivered and no sensitive fallback content is shown. If `terminal-notifier` or
-its notification provider is unavailable, macOS falls back to a plain
-`osascript` alert without claiming that it is clickable. Windows balloon tips
-and Linux providers that do not expose reliable actions retain a plain alert.
-Clicking is never required for detection, logging, delivery idempotency, or
-remote fallback.
-Console routing fails closed when discovered daemon names are ambiguous rather
-than opening a different daemon's record. The action payload contains only the
-sanitized daemon label and opaque violation ID; detected values, prompts,
-commands, paths, and response content are never placed in the notification or
-worker command.
+Action-capable providers request a native **View** button. Select it, or click
+the body where supported, to open the default browser at the originating daemon's
+violation-detail page in the local Web Console. OS presentation controls whether
+View appears immediately, on hover/expansion, or in Notification Center. Action
+alerts include a short hover/expand cue; plain fallbacks never promise View.
+The cue is the first body line so a collapsed alert does not hide it behind
+the summary. macOS **Banners** disappear after a few seconds but remain in
+Notification Center during the action window. macOS **Alerts** style stays
+onscreen until dismissed; AI Guardian does not change this OS preference.
 
-Qualification status for issue #3000: automated tests cover command construction,
-safe callback routing, dismissal behavior, provider failure, and privacy
-boundaries. Native macOS Notification Center and KDE desktop runs were not
-available in the Linux headless validation environment, so neither platform is
-claimed qualified here. A release qualification must run both checks on logged-
-in graphical sessions and record any provider failure as a plain-alert result.
+| Platform | Action provider and prerequisites | Presentation and fallback |
+|----------|-----------------------------------|---------------------------|
+| macOS 10.14+ | Separately installed `terminal-notifier` **3.x**, a logged-in graphical session, and Notification Center permission for its app bundle. Discovery checks PATH, standard Homebrew bin locations, and `/Applications` or `~/Applications` app bundles. | Hover or expand for **View**; Alerts style can expose the button immediately. Both View and body clicks return an interactive result to the detached worker. Missing, unsupported (including 2.x), or rejected providers fall back to plain `osascript` delivery. |
+| Linux GNOME/KDE | `notify-send` with `--action` and `--wait` (libnotify **0.8+**), `gdbus` from GLib, DISPLAY/Wayland session, and a session notification server advertising `actions`. Both CLI flags and server capabilities are checked before posting. | **View** is an explicit action; the default body action is retained. Expand or inspect notification history if buttons are hidden. Unsupported/unknown capabilities use a plain `notify-send` alert. |
+| Windows 10/11 | `windows-toasts` **>=1.3.1,<2**, installed automatically on Windows with AI Guardian, usable WinRT bindings, an interactive desktop, and permission to register the current user's AI Guardian notification identity. Python 3.10 resolves 1.3.1; Python 3.11+ can resolve 1.4.x. | Native toast **View** button, also available on expansion. Uses AI Guardian's own app identity rather than Command Prompt's. Provider/registration/permission failure before delivery falls back to the existing plain balloon transport. |
+
+`terminal-notifier` is an external MIT-licensed tool (not bundled); follow its
+[installation instructions](https://github.com/julienXX/terminal-notifier#installation)
+and verify `terminal-notifier -version` reports 3.x. Homebrew installations may
+still provide an older version: check the installed version rather than assuming
+installation implies button support. Windows-Toasts is Apache-2.0 licensed;
+its PyWinRT bindings are MIT licensed. Linux system packages remain OS-managed.
+AI Guardian never installs an OS provider, changes notification permissions, or
+registers a shell/protocol activation handler during delivery. Windows registers
+only a fixed per-user app identity/display name, not event content or a command.
+
+All three platforms wait for actions in a **detached worker**, not in the hook
+or tray producer. View remains live for **five minutes**, even after the producer
+exits; a Windows popup fading into Notification Center does not end that wait.
+The provider is asked to expire/withdraw the alert at the end of its lifetime.
+Some Linux servers may retain a historical alert after expiration; its action is
+no longer live. A tray/worker restart, removed Python environment, or terminated
+provider can also end activation availability. This is not a permanent deep link.
+
+Receipt, dismissal, expiration, failed/unknown action results, and headless mode
+never launch a browser. The helper reads the Console port **at activation time**;
+an unavailable Console, invalid target, or failed browser launch does not re-alert
+or expose content. Discovered daemon-name ambiguity fails closed in the Console
+rather than showing another daemon's record. Routing uses only the sanitized
+daemon label and opaque violation ID, never detected values, prompts, commands,
+credentials, scanned content, or file paths. No provider stderr or exception
+payload is included in notification diagnostics.
+
+Plain fallback happens only when no action alert was submitted or the provider
+reports a definite rejection. A timeout or uncertain post-submit failure is not
+retried, preventing duplicate alerts. Successful handoff/delivery does **not**
+prove native button visibility or browser activation. Existing outbox/channel
+deduplication is unchanged; activation is never required for detection, history,
+or delivery accounting. Explicit headless UI preference suppresses violation UI.
+
+### Qualification evidence (#3004)
+
+Development environment inspected on 2026-12-08: macOS 27.2.1 arm64, Python
+3.12.11. The system interpreter reported installed AI Guardian 1.24.0-dev and a
+transport with the optional macOS callback; this checkout reports 1.25.0-dev.
+`terminal-notifier` was absent from PATH, standard Homebrew bins, and both standard
+app-bundle locations. The inspected transport therefore selects plain
+`osascript`, which has no detail callback; no registered native callback failure
+was reproduced. This diagnoses the missing-provider path in this environment,
+**not** the exact historical daemon/tray process or the user's original click.
+No provider was installed and no permission settings were changed.
+
+| Evidence | Status |
+|----------|--------|
+| Provider/version discovery, explicit View/body results, inert dismissal/timeouts, privacy, remote source routing, deduplication, and complete notification UX contract | Covered by focused unit/UX tests; see `tests/unit/test_tray_notifications.py`, `test_notification_action_worker.py`, `test_windows_notification.py`, `test_violation_notifications.py`, and `tests/ux/test_user_experience_contract_violation_notifications.py`. |
+| Producer exit and changed Console port | Real detached-process unit test using synthetic provider/browser; not native qualification. |
+| macOS Notification Center, Windows 10/11, Linux GNOME and KDE | **Pending graphical validation**; no screenshot or native action execution evidence collected. |
+
+Before claiming native support qualified, record actual AI Guardian and running
+daemon/tray versions, OS/build, architecture, provider version, installation
+method and GUI session. For **each** desktop, capture View visibility (including
+hover/expansion), then test View and body activation for local, detached direct
+hook, and tray-relayed remote events after the producer exits. Change the Console
+port before activation. Test dismissal, five-minute expiration, unavailable
+Console/browser, unsupported/missing provider, and denied permission. Record
+screenshots or equivalent observations using synthetic content only. A command
+mock, successful process launch, or workflow definition is not this evidence.
 
 ## Remote violation history mirroring
 

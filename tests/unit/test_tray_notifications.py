@@ -2,12 +2,18 @@
 
 import os
 import platform
-import shlex
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from ai_guardian.tray import notifications
+
+
+@pytest.fixture(autouse=True)
+def graphical_session(monkeypatch):
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", "auto")
 
 
 def test_waiting_notification_reports_command_success(monkeypatch):
@@ -120,73 +126,77 @@ def test_invalid_click_target_falls_back_to_plain_notification(monkeypatch):
     )
 
 
-def test_macos_violation_notification_starts_detached_action_worker(monkeypatch):
-    run = Mock(return_value=SimpleNamespace(returncode=0))
-    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+@pytest.mark.parametrize("system", ["Darwin", "Linux", "Windows"])
+def test_violation_wait_only_waits_for_detached_handoff(monkeypatch, system):
+    popen = Mock()
+    run = Mock(side_effect=AssertionError("Producer must not wait for user action"))
+    monkeypatch.setattr(platform, "system", lambda: system)
+    monkeypatch.setattr(subprocess, "Popen", popen)
     monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/" + name)
 
-    assert (
-        notifications.show_notification(
-            "AI Guardian",
-            "Alert",
-            wait=True,
-            click_target=("daemon", "viol_0123456789abcdef"),
-        )
-        is True
-    )
-
-    command = run.call_args.args[0]
-    assert command[:5] == [
-        "terminal-notifier",
-        "-title",
+    assert notifications.show_notification(
         "AI Guardian",
-        "-message",
         "Alert",
-    ]
-    callback = shlex.split(command[command.index("-execute") + 1])
-    assert callback[-3:] == [
-        "--open",
-        "daemon",
+        wait=True,
+        click_target=("remote / one", "viol_0123456789abcdef"),
+    )
+    command = popen.call_args.args[0]
+    assert command[-5:] == [
+        "ai_guardian.tray.notification_action_worker",
+        "AI Guardian",
+        "Alert",
+        "remote / one",
         "viol_0123456789abcdef",
     ]
-    assert command[-2:] == ["-group", "ai-guardian-viol_0123456789abcdef"]
+    assert "-execute" not in command
+    assert "web-console.port" not in repr(command)
+    run.assert_not_called()
 
 
-def test_macos_provider_timeout_does_not_duplicate_plain_alert(monkeypatch):
-    run = Mock(side_effect=subprocess.TimeoutExpired("terminal-notifier", 5))
-    monkeypatch.setattr(platform, "system", lambda: "Darwin")
-    monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/" + name)
-
-    assert (
-        notifications.show_notification(
-            "AI Guardian",
-            "Alert",
-            wait=True,
-            click_target=("daemon", "viol_0123456789abcdef"),
-        )
-        is True
+def test_headless_violation_does_not_start_ui(monkeypatch):
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", "headless")
+    popen = Mock()
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    assert not notifications.show_notification(
+        "AI Guardian", "Alert", click_target=("daemon", "viol_0123456789abcdef")
     )
-    run.assert_called_once()
+    popen.assert_not_called()
 
 
-def test_macos_missing_provider_falls_back_to_plain_notification(monkeypatch):
-    run = Mock(return_value=SimpleNamespace(returncode=0))
-    monkeypatch.setattr(platform, "system", lambda: "Darwin")
-    monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr("shutil.which", lambda _name: None)
+def test_windows_handoff_detaches_without_console_or_inherited_pipes(monkeypatch):
+    import sys
 
-    assert (
-        notifications.show_notification(
-            "AI Guardian",
-            "Alert",
-            wait=True,
-            click_target=("daemon", "viol_0123456789abcdef"),
+    popen = Mock()
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(subprocess, "DETACHED_PROCESS", 8, raising=False)
+    # Only the worker's local import sees this OS facade; pathlib retains the
+    # actual host OS, so the test remains runnable outside Windows.
+    with monkeypatch.context() as context:
+        context.setitem(sys.modules, "os", SimpleNamespace(name="nt"))
+        assert notifications._spawn_detached_violation_notification(
+            "AI Guardian", "Alert", ("daemon", "viol_0123456789abcdef")
         )
-        is True
+    options = popen.call_args.kwargs
+    assert options["creationflags"] == 8
+    assert "start_new_session" not in options
+    assert options["stdin"] is subprocess.DEVNULL
+    assert options["stdout"] is subprocess.DEVNULL
+    assert options["stderr"] is subprocess.DEVNULL
+
+
+def test_worker_start_failure_preserves_plain_alert(monkeypatch):
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(subprocess, "Popen", Mock(side_effect=OSError))
+    run = Mock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(subprocess, "run", run)
+    assert notifications.show_notification(
+        "AI Guardian",
+        "Alert",
+        wait=True,
+        click_target=("daemon", "viol_0123456789abcdef"),
     )
     assert run.call_args.args[0][0] == "osascript"
+    assert "View" not in run.call_args.args[0][-1]
 
 
 def test_macos_invalid_click_target_falls_back_to_plain_notification(monkeypatch):

@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Cross-platform violation notification View actions (#3004):** Request a native
+  **View** button on macOS (`terminal-notifier` 3.x), Linux (action-capable
+  `notify-send` and notification server), and Windows 10/11 (native toasts).
+  Replace the earlier macOS shell callback with a detached interactive worker;
+  retain Linux body activation and resolve the Console port at click time.
+  Put a truthful hover/expand cue first, keep actions live for five minutes after
+  the producer exits, and retain plain fallbacks without advertising View.
+  Dismissal, expiration, headless mode, and uncertain delivery never trigger
+  navigation or duplicate alerts. Document the diagnosed missing-provider macOS
+  path separately from still-pending graphical macOS/Windows/GNOME/KDE validation.
+- **New Windows notification dependency:** `windows-toasts>=1.3.1,<2`
+  (Apache-2.0; Windows-only) supplies native toast buttons and callbacks; its
+  PyWinRT bindings are MIT licensed. macOS's separately provisioned
+  `terminal-notifier` remains an external MIT-licensed tool, not a bundled asset.
 - **Persistent macOS violation notification actions (#3000):** An installed
   `terminal-notifier` provider now registers a native action that preserves the
   originating daemon and opaque violation ID after the producer exits, opening
