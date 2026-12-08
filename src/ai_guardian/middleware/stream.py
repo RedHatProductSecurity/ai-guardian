@@ -47,7 +47,20 @@ async def gate_stream(
                     raise UnsupportedContent("incomplete_stream")
             else:
                 # Multiple choices and tool/event codecs need independent terminal tracking.
-                if completed or len(choices) != 1:
+                if completed:
+                    if len(choices) != 1 or "usage" not in data:
+                        raise UnsupportedContent("unsupported_stream")
+                    usage_choice = as_mapping(choices[0])
+                    if (
+                        set(usage_choice) - {"index", "delta"}
+                        or "delta" not in usage_choice
+                        or usage_choice.get("index", 0) != 0
+                        or as_mapping(usage_choice.get("delta", {}))
+                    ):
+                        raise UnsupportedContent("unsupported_stream")
+                    retained.append(copy.deepcopy(chunk))
+                    continue
+                if len(choices) != 1:
                     raise UnsupportedContent("unsupported_stream")
                 choice = as_mapping(choices[0])
                 if (

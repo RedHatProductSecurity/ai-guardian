@@ -97,6 +97,33 @@ async def test_native_text_terminal_chunk_may_omit_text_after_text_chunks():
 
 
 @pytest.mark.asyncio
+async def test_proxy_usage_chunk_with_empty_choice_is_replayed_after_completion():
+    items = [
+        chunk("complete", "stop"),
+        {
+            "id": "response",
+            "object": "chat.completion.chunk",
+            "created": 1,
+            "model": "synthetic",
+            "choices": [{"index": 0, "delta": {}}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+        },
+    ]
+    checked = []
+
+    async def inspect(content):
+        checked.append(content)
+
+    assert [
+        value
+        async for value in gate_stream(
+            source(items), inspect, content_limit=1000, replay_limit=10000
+        )
+    ] == items
+    assert checked == ["complete"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "extra",
     [
