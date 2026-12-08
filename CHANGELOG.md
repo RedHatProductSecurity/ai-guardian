@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Bifrost Go-toolchain compatibility monitoring (#2986):** Extend the existing
+  monthly Bifrost monitor to check stable Go releases, candidate Bifrost
+  `core/go.mod` requirements, exact upstream tag revisions, and all duplicated
+  repository tuple references. Reuse one labeled compatibility-review issue
+  with immutable source links and a manual qualification checklist; keep the
+  monitor review-only and fail explicitly on API errors.
 - **Clickable violation desktop alerts (#2994):** Add a privacy-safe Linux
   notification action that opens the matching local or tray-relayed remote
   violation detail route using only the opaque ID and sanitized daemon name.
