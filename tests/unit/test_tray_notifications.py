@@ -2,6 +2,7 @@
 
 import platform
 import subprocess
+import os
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -91,7 +92,10 @@ def test_linux_violation_notification_starts_detached_action_worker(monkeypatch)
     assert options["stdout"] is subprocess.DEVNULL
     assert options["stderr"] is subprocess.DEVNULL
     assert options["close_fds"] is True
-    assert options["start_new_session"] is True
+    if os.name == "nt":
+        assert "creationflags" in options
+    else:
+        assert options["start_new_session"] is True
 
 
 def test_invalid_click_target_falls_back_to_non_clickable_notification(monkeypatch):
