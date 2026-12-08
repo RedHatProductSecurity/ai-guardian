@@ -14,6 +14,9 @@ runtime image, checks the matching dynamic plugin load, and executes the local
 mock-daemon/provider contract tests. The test lane covers:
 
 - clean allow and explicit daemon denial, including terminal 403 behavior;
+- the real pinned Bifrost fallback loop: a clean Gemini transport failure reaches
+  the configured OpenRouter fallback, while an explicit daemon block reaches
+  neither provider;
 - paused-daemon pass-through without a persisted violation;
 - daemon-unavailable behavior in fail-open and fail-closed modes;
 - buffered streaming enforcement and cancellation/failure handling;
@@ -64,6 +67,43 @@ advertise support.
    qualification evidence.
 5. Update this guide and advertised support only after all gates pass. Do not
    use live credentials or live providers for qualification.
+
+### Fallback Denial Qualification (#2997)
+
+The reusable Go test `TestRuntimeContractUsesBifrostFallbackLoop` runs
+`bifrost.Bifrost.ChatCompletionRequest` against the pinned Bifrost source rather
+than calling `PreLLMHook` directly. It uses local HTTP fixtures for a Gemini
+primary and OpenRouter fallback and asserts both sides of the invariant:
+
+- a clean verdict followed by a controlled primary transport failure reaches the
+  fallback, re-enters `PreLLMHook`, and scans the fallback response before
+  returning it;
+- a daemon block returns `ai_guardian_denied` with HTTP 403 and
+  `AllowFallbacks=false`, with zero requests to both providers.
+
+This is deterministic pinned-runtime evidence, not proof that a deployed TEST
+gateway has the plugin loaded. Complete the following isolated TEST-gateway
+sequence before treating the deployment as qualified:
+
+1. Confirm the gateway uses the exact qualified Bifrost/plugin tuple and that
+   the plugin-loaded status and daemon health are visible in operator logs.
+2. Run a harmless request through the route whose configured primary is Gemini
+   and fallback is OpenRouter. Use a controlled test-only primary transport
+   failure, not a production outage. Record only correlation ID, provider
+   route, status, and request counts. The clean request must reach OpenRouter
+   after the Gemini failure.
+3. Repeat the same logical route with the approved daemon synthetic-secret
+   fixture. Do not use a real credential or place the fixture in shell history,
+   source control, or shared logs. The client must receive a 403 security
+   denial, and gateway/upstream logs must show no Gemini or OpenRouter provider
+   request for that attempt.
+4. Compare the gateway route/access logs with daemon decision records. Preserve
+   only sanitized metadata and reason codes; omit prompts, credentials, tokens,
+   and raw provider bodies from the qualification evidence.
+
+The mock-runtime test and this deployed TEST sequence are separate evidence
+layers. A passing unit or workflow run must not be reported as deployed
+protection verification.
 
 ## Scope and Architecture
 

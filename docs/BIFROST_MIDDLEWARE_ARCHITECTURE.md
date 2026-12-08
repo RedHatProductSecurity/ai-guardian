@@ -6,9 +6,9 @@
 > credential, and installer steps, start with
 > [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md).
 
-**Issue:** #2862 (architecture spike); implementation follow-up: #2861  
+**Issue:** #2862 (architecture spike); implementation follow-up: #2861; fallback qualification: #2997
 **Status:** Implemented native-plugin contract and runtime validation reference
-**Updated:** 2026-11-28
+**Updated:** 2026-12-08
 
 ## Decision Summary
 
@@ -367,6 +367,15 @@ The security decision is evaluated before every provider attempt. A denial is a
 terminal security outcome for the logical request, not a retryable upstream
 failure. The plugin must preserve a denial marker in request context and tests
 must prove that configured fallback providers are not attempted after denial.
+
+The pinned runtime test `TestRuntimeContractUsesBifrostFallbackLoop` drives
+Bifrost's actual `ChatCompletionRequest` path with a Gemini primary and
+OpenRouter fallback. It proves that a clean primary transport failure can use
+the fallback and that each attempt re-enters the request hook. It also proves
+that a daemon block returns `ai_guardian_denied` with `AllowFallbacks=false`
+before either provider receives a request. This synthetic test does not replace
+the deployed TEST-gateway qualification sequence in
+`docs/BIFROST_COMPATIBILITY.md`.
 
 Clean verdicts may be evaluated again for each attempt because destination-aware
 policy can differ by provider, region, or local/cloud classification.
