@@ -163,6 +163,7 @@ def test_console_violation_details_show_effective_action_and_redaction_status():
     }
 
     assert _violation_outcome_items(violation) == [
+        ("Protection", "Applied (content redacted)"),
         ("Action Taken", "Allowed"),
         ("Redaction Status", "Redacted"),
     ]
@@ -173,6 +174,7 @@ def test_console_violation_details_show_effective_action_and_redaction_status():
         _render_violation_detail
     )
     markdown = _format_violation_markdown(violation)
+    assert "**Protection:** Applied (content redacted)" in markdown
     assert "**Action Taken:** Allowed" in markdown
     assert "**Redaction Status:** Redacted" in markdown
 
@@ -215,6 +217,8 @@ def test_terminal_violation_history_shows_safe_outcome_badges(capsys):
         assert _handle_violations_command(args) == 0
 
     output = capsys.readouterr().out
+    assert "[Protection: Not applied (warning only)]" in output
+    assert "[Protection: Unknown]" in output
     assert "[Action Taken: Warned]" in output
     assert "[Redaction Status: Not applicable]" in output
     assert "[Action Taken: Unknown]" in output
@@ -237,6 +241,7 @@ def test_terminal_outcome_badges_use_color_only_for_interactive_output(monkeypat
     with patch("ai_guardian.cli_handlers.sys.stdout", terminal):
         colored = _format_violation_outcome_badges(violation)
     assert colored == [
+        "\033[1;37;42m[Protection: Applied (content redacted)]\033[0m",
         "\033[1;37;42m[Action Taken: Allowed]\033[0m",
         "\033[1;37;42m[Redaction Status: Redacted]\033[0m",
     ]
@@ -244,7 +249,11 @@ def test_terminal_outcome_badges_use_color_only_for_interactive_output(monkeypat
     monkeypatch.setenv("NO_COLOR", "")
     with patch("ai_guardian.cli_handlers.sys.stdout", terminal):
         plain = _format_violation_outcome_badges(violation)
-    assert plain == ["[Action Taken: Allowed]", "[Redaction Status: Redacted]"]
+    assert plain == [
+        "[Protection: Applied (content redacted)]",
+        "[Action Taken: Allowed]",
+        "[Redaction Status: Redacted]",
+    ]
 
 
 def test_fetched_history_guidance_distinguishes_response_from_remote_document():

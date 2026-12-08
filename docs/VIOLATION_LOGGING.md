@@ -148,6 +148,26 @@ read older entries can treat missing policy/outcome fields as legacy metadata.
 Current REST, SDK, MCP, mirror, support-bundle, and Console projections preserve
 their existing shapes and expose only validated outcome labels.
 
+Severity and protection outcome answer different questions. **Severity** describes
+the potential impact or urgency of the finding; it does not prove that the
+operation was stopped. **Protection outcome** describes what actually happened:
+
+| Protection outcome | Meaning | Typical action/redaction labels |
+|--------------------|---------|----------------------------------|
+| `Applied (operation blocked)` | The operation was stopped and detected content was withheld. | `Blocked` / `Not redacted (content withheld by blocking)` |
+| `Applied (content redacted)` | Sensitive content was replaced before the operation continued. | `Allowed` / `Redacted` |
+| `Not applied (warning only)` | A warning was recorded, but the operation was not blocked. | `Warned` |
+| `Not applied (logged only)` | The finding was recorded without blocking or replacement. | `Logged` |
+| `Not applied (allowed)` | The operation continued without a protective replacement. | `Allowed` / `Not redacted` or `Not applicable` |
+| `Unknown` | The available legacy or remote metadata cannot establish the final outcome. | `Unknown` |
+
+The Console, CLI, desktop alerts, email alerts, and safe support diagnostics use
+this distinction. In particular, `Not redacted` on a blocked finding means that
+the content was withheld by blocking; it does not mean that the content was
+allowed through. Support reviewers should use the protection outcome together
+with severity when deciding whether a finding represents a successful control,
+a non-blocking observation, or an outcome that needs investigation.
+
 ### Tool Input Diagnostics
 
 New tool-permission records add optional `blocked.input_diagnostics` with integer
@@ -354,9 +374,10 @@ keys remain accepted for older configurations and are removed by the next Consol
 save. A per-type email preference can be changed only after the alert recipient
 and usable TLS SMTP transport (including any configured authentication) are ready.
 
-Alerts include only a fixed violation category, severity, and originating daemon.
-They never include detected secrets, PII, scanned content, file paths, commands,
-or scanner details. Email alerts use the SMTP host and authentication configured
+Alerts include only a fixed violation category, severity, protection outcome,
+effective action, redaction status, and originating daemon. They never include
+detected secrets, PII, scanned content, file paths, commands, or scanner details.
+Email alerts use the SMTP host and authentication configured
 under `support.email`, but use their own `violation_notifications.email.recipient`;
 the support-bundle destination is not used. TLS is required (port 465 uses
 implicit TLS; other ports use STARTTLS). Environment-variable SMTP credentials

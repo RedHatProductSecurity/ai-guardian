@@ -492,3 +492,61 @@ def safe_violation_outcome(
         "action_taken": normalize_action_taken(action_taken),
         "redaction_status": normalize_redaction_status(redaction_status),
     }
+
+
+def violation_protection_outcome(
+    action_taken: Any = None, redaction_status: Any = None
+) -> Dict[str, str]:
+    """Return safe presentation labels for severity-independent outcomes.
+
+    The persisted ``action_taken`` and ``redaction_status`` fields remain the
+    source of truth.  These additional labels are presentation-only and keep a
+    blocked finding visibly separate from a warning, log, or allowed result.
+    """
+    outcome = safe_violation_outcome(action_taken, redaction_status)
+    action_labels = {
+        "block": "Blocked",
+        "warn": "Warned",
+        "log": "Logged",
+        "allow": "Allowed",
+        "unknown": "Unknown",
+    }
+    redaction_labels = {
+        "redacted": "Redacted",
+        "not_redacted": "Not redacted",
+        "not_applicable": "Not applicable",
+        "unknown": "Unknown",
+    }
+    action = outcome["action_taken"]
+    redaction = outcome["redaction_status"]
+    if action == "block":
+        protection_label = "Applied (operation blocked)"
+        protection_detail = "The operation was blocked; detected content was withheld."
+    elif redaction == "redacted":
+        protection_label = "Applied (content redacted)"
+        protection_detail = "Sensitive content was redacted before it continued."
+    elif action == "warn":
+        protection_label = "Not applied (warning only)"
+        protection_detail = "The operation was not blocked."
+    elif action == "log":
+        protection_label = "Not applied (logged only)"
+        protection_detail = "The operation was not blocked."
+    elif action == "allow":
+        protection_label = "Not applied (allowed)"
+        protection_detail = "The operation was allowed to continue."
+    else:
+        protection_label = "Unknown"
+        protection_detail = "The final protection outcome is unknown."
+
+    if action == "block" and redaction == "not_redacted":
+        redaction_label = "Not redacted (content withheld by blocking)"
+    else:
+        redaction_label = redaction_labels[redaction]
+
+    return {
+        **outcome,
+        "action_label": action_labels[action],
+        "redaction_label": redaction_label,
+        "protection_label": protection_label,
+        "protection_detail": protection_detail,
+    }

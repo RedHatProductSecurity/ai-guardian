@@ -56,6 +56,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   actual CI/manual passed, pending and excluded evidence per layer; a registry,
   workflow definition or unrelated test count cannot certify an integration.
 
+### Changed
+- **Protection outcome presentation (#2990):** Distinguish severity from the
+  effective protection result across Console, CLI, desktop, email, and safe
+  support diagnostics. Blocked findings now identify protection as applied and
+  explain that unredacted content was withheld by blocking; warning, logged,
+  allowed, and redacted outcomes remain distinct without changing persisted
+  violation field semantics.
+
 ### Fixed
 - **Agent configuration protection false positives (#2991):** Match protected
   configuration names as complete operation targets instead of unbounded command

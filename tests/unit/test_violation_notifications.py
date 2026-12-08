@@ -57,7 +57,11 @@ def test_local_alert_is_minimal_and_independent_of_history_storage(tmp_path):
     assert sent == [
         (
             "AI Guardian violation: Sensitive finding",
-            "Severity: critical\nOriginating daemon: local-daemon",
+            "Severity: critical\n"
+            "Protection outcome: Unknown\n"
+            "Action taken: Unknown\n"
+            "Redaction status: Not redacted\n"
+            "Originating daemon: local-daemon",
         )
     ]
     event = service.store.recent_local_events()[0]
@@ -67,12 +71,75 @@ def test_local_alert_is_minimal_and_independent_of_history_storage(tmp_path):
         "category": "Sensitive finding",
         "violation_type": "secret_detected",
         "severity": "critical",
+        "action_taken": "unknown",
+        "redaction_status": "not_redacted",
         "source_daemon": "local-daemon",
         "delivery": {"desktop": "delivered", "email": "not_configured"},
     }
     assert "blocked" not in event
     assert "context" not in event
     assert "scanned content" not in repr(event)
+
+
+def test_blocked_alert_explains_that_protection_was_applied(tmp_path):
+    sent = []
+    service = _service(
+        tmp_path / "notifications.sqlite3",
+        desktop_sender=lambda title, message: sent.append((title, message)) or True,
+    )
+
+    service.notify_local(
+        "secret_detected",
+        "critical",
+        "viol_0123456789abcdef",
+        action_taken="block",
+        redaction_status="not_redacted",
+    )
+
+    assert sent == [
+        (
+            "AI Guardian violation: Sensitive finding",
+            "Severity: critical\n"
+            "Protection outcome: Applied (operation blocked)\n"
+            "Action taken: Blocked\n"
+            "Redaction status: Not redacted (content withheld by blocking)\n"
+            "Originating daemon: local-daemon",
+        )
+    ]
+    event = service.store.recent_local_events()[0]
+    assert event["action_taken"] == "block"
+    assert event["redaction_status"] == "not_redacted"
+
+
+@pytest.mark.parametrize(
+    ("action_taken", "redaction_status", "protection_label", "action_label"),
+    [
+        ("warn", "not_applicable", "Not applied (warning only)", "Warned"),
+        ("log", "not_applicable", "Not applied (logged only)", "Logged"),
+        ("allow", "not_applicable", "Not applied (allowed)", "Allowed"),
+        ("allow", "redacted", "Applied (content redacted)", "Allowed"),
+    ],
+)
+def test_alert_copy_distinguishes_non_blocking_and_redacted_outcomes(
+    tmp_path, action_taken, redaction_status, protection_label, action_label
+):
+    sent = []
+    service = _service(
+        tmp_path / f"notifications-{action_taken}-{redaction_status}.sqlite3",
+        desktop_sender=lambda title, message: sent.append((title, message)) or True,
+    )
+
+    service.notify_local(
+        "prompt_injection",
+        "high",
+        None,
+        action_taken=action_taken,
+        redaction_status=redaction_status,
+    )
+
+    assert len(sent) == 1
+    assert f"Protection outcome: {protection_label}" in sent[0][1]
+    assert f"Action taken: {action_label}" in sent[0][1]
 
 
 def test_missing_type_preferences_default_to_desktop_only():
@@ -116,7 +183,11 @@ def test_per_type_preferences_control_local_channels(tmp_path, monkeypatch):
     assert email_sender.call_args.args[0]["violation_type"] == "secret_detected"
     desktop_sender.assert_called_once_with(
         "AI Guardian violation: Tool permission",
-        "Severity: high\nOriginating daemon: local-daemon",
+        "Severity: high\n"
+        "Protection outcome: Unknown\n"
+        "Action taken: Unknown\n"
+        "Redaction status: Not applicable\n"
+        "Originating daemon: local-daemon",
     )
     deliveries = {
         event["violation_type"]: event["delivery"]
@@ -184,6 +255,8 @@ def test_notification_store_adds_violation_type_to_existing_outbox(tmp_path):
         connection.close()
 
     assert "violation_type" in columns
+    assert "action_taken" in columns
+    assert "redaction_status" in columns
 
 
 def test_local_retry_does_not_send_same_channel_twice(tmp_path):
@@ -271,7 +344,11 @@ def test_detached_worker_delivers_persisted_event_once(tmp_path):
     assert sent == [
         (
             "AI Guardian violation: Tool permission",
-            "Severity: high\nOriginating daemon: local-daemon",
+            "Severity: high\n"
+            "Protection outcome: Unknown\n"
+            "Action taken: Unknown\n"
+            "Redaction status: Not applicable\n"
+            "Originating daemon: local-daemon",
         )
     ]
     assert service.store.recent_local_events()[0]["delivery"]["desktop"] == "delivered"
@@ -289,6 +366,8 @@ def test_normal_notification_handoff_remains_async(monkeypatch):
         "tool_permission",
         "high",
         "viol_0123456789abcdef",
+        None,
+        None,
     )
 
 
@@ -360,9 +439,41 @@ def test_violation_alert_invocation_is_independent_of_history_logging(
     )
 
     notify.assert_called_once_with(
-        "prompt_injection", "warning", "viol_abcdef0123456789"
+        "prompt_injection",
+        "warning",
+        "viol_abcdef0123456789",
+        action_taken="allow",
+        redaction_status="not_applicable",
     )
     assert not (tmp_path / "violations.jsonl").exists()
+
+
+def test_violation_alert_carries_effective_block_outcome(tmp_path, monkeypatch):
+    from ai_guardian.violations.logger import ViolationLogger
+
+    notify = Mock()
+    monkeypatch.setattr(ViolationLogger, "_notify_violation", notify)
+    logger = ViolationLogger(
+        log_path=tmp_path / "violations.jsonl",
+        config={"enabled": False, "log_types": []},
+    )
+
+    logger.log_violation(
+        "secret_detected",
+        blocked={"file_path": "src/config.py"},
+        context={},
+        action_taken="block",
+        redaction_status="not_redacted",
+        violation_id="viol_0123456789abcdef",
+    )
+
+    notify.assert_called_once_with(
+        "secret_detected",
+        "warning",
+        "viol_0123456789abcdef",
+        action_taken="block",
+        redaction_status="not_redacted",
+    )
 
 
 def test_remote_success_suppresses_local_duplicate(tmp_path):
@@ -399,7 +510,11 @@ def test_remote_failure_falls_back_locally_once(tmp_path):
     assert local.relay_remote_event("b" * 64, remote_event) is False
     local_send.assert_called_once_with(
         "AI Guardian violation: Prompt injection",
-        "Severity: high\nOriginating daemon: remote-daemon",
+        "Severity: high\n"
+        "Protection outcome: Unknown\n"
+        "Action taken: Unknown\n"
+        "Redaction status: Not applicable\n"
+        "Originating daemon: remote-daemon",
     )
 
 
@@ -461,7 +576,11 @@ def test_remote_fallback_uses_the_exact_local_violation_type_preference(tmp_path
     assert local.relay_remote_event("e" * 64, prompt_event) is True
     local_send.assert_called_once_with(
         "AI Guardian violation: Prompt injection",
-        "Severity: high\nOriginating daemon: remote-daemon",
+        "Severity: high\n"
+        "Protection outcome: Unknown\n"
+        "Action taken: Unknown\n"
+        "Redaction status: Not applicable\n"
+        "Originating daemon: remote-daemon",
     )
 
 
@@ -588,6 +707,9 @@ def test_smtp_email_contains_only_the_safe_envelope_and_uses_starttls(monkeypatc
         "AI Guardian detected a violation.\n\n"
         "Category: Sensitive finding\n"
         "Severity: critical\n"
+        "Protection outcome: Unknown\n"
+        "Action taken: Unknown\n"
+        "Redaction status: Unknown\n"
         "Originating daemon: remote-daemon\n"
     )
     assert "blocked" not in message.get_content()
@@ -710,7 +832,11 @@ def test_remote_old_daemon_fallback_uses_only_curated_fields(tmp_path, monkeypat
     assert relay_remote_violation_notifications(Client(), [target]) == 1
     assert send.call_args.args == (
         "AI Guardian violation: Sensitive finding",
-        "Severity: high\nOriginating daemon: remote-daemon",
+        "Severity: high\n"
+        "Protection outcome: Unknown\n"
+        "Action taken: Unknown\n"
+        "Redaction status: Not redacted\n"
+        "Originating daemon: remote-daemon",
     )
     assert "private-scanned-content" not in repr(send.call_args)
     assert "private-prompt-content" not in repr(send.call_args)
@@ -768,7 +894,11 @@ def test_older_notification_outbox_uses_curated_violation_type_for_fallback(
     assert relay_remote_violation_notifications(Client(), [target]) == 1
     send.assert_called_once_with(
         "AI Guardian violation: Sensitive finding",
-        "Severity: high\nOriginating daemon: remote-daemon",
+        "Severity: high\n"
+        "Protection outcome: Unknown\n"
+        "Action taken: Unknown\n"
+        "Redaction status: Not redacted\n"
+        "Originating daemon: remote-daemon",
     )
 
 
