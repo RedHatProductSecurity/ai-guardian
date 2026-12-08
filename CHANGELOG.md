@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Persistent macOS violation notification actions (#3000):** An installed
+  `terminal-notifier` provider now registers a native action that preserves the
+  originating daemon and opaque violation ID after the producer exits, opening
+  the existing local Console detail route only for an explicit activation.
+  Unsupported or unavailable providers fall back to a plain alert without
+  claiming click support; notification payloads remain privacy-safe.
 - **Bifrost Go-toolchain compatibility monitoring (#2986):** Extend the existing
   monthly Bifrost monitor to check stable Go releases, candidate Bifrost
   `core/go.mod` requirements, exact upstream tag revisions, and all duplicated
@@ -17,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Clickable violation desktop alerts (#2994):** Add a privacy-safe Linux
   notification action that opens the matching local or tray-relayed remote
   violation detail route using only the opaque ID and sanitized daemon name.
-  Keep macOS, Windows, and action-unsupported Linux providers on the existing
-  non-clickable alert fallback without affecting detection or delivery.
+  Keep Windows and action-unsupported Linux providers on the plain alert
+  fallback without affecting detection or delivery.
 - **LiteLLM middleware setup command (#2985):** Add
   `ai-guardian setup --middleware litellm install` to generate an isolated,
   credential-free LiteLLM YAML configuration and protected daemon environment

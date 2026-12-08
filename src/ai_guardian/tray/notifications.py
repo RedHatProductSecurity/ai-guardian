@@ -32,16 +32,15 @@ def _safe_click_target(click_target):
     return daemon_name, violation_id
 
 
-def _spawn_linux_violation_notification(title, message, click_target):
-    """Show an action-capable notification outside the producer lifecycle."""
+def _spawn_detached_violation_notification(title, message, click_target):
+    """Run the action-capable notification worker outside the producer."""
     import os
-    import shutil
     import subprocess
     import sys
     from pathlib import Path
 
     target = _safe_click_target(click_target)
-    if target is None or shutil.which("notify-send") is None:
+    if target is None:
         return False
     daemon_name, violation_id = target
     command = [
@@ -75,12 +74,72 @@ def _spawn_linux_violation_notification(title, message, click_target):
     return True
 
 
+def _spawn_linux_violation_notification(title, message, click_target):
+    """Show an action-capable Linux notification outside the producer lifecycle."""
+    import shutil
+
+    if shutil.which("notify-send") is None:
+        return False
+    return _spawn_detached_violation_notification(title, message, click_target)
+
+
+def _spawn_macos_violation_notification(title, message, click_target):
+    """Register a persistent macOS action with the native terminal-notifier app."""
+    import shlex
+    import shutil
+    import subprocess
+    import sys
+
+    target = _safe_click_target(click_target)
+    if target is None or shutil.which("terminal-notifier") is None:
+        return False
+
+    daemon_name, violation_id = target
+    callback = shlex.join(
+        [
+            sys.executable,
+            "-E",
+            "-m",
+            "ai_guardian.tray.notification_action_worker",
+            "--open",
+            daemon_name,
+            violation_id,
+        ]
+    )
+    command = [
+        "terminal-notifier",
+        "-title",
+        title,
+        "-message",
+        message,
+        "-execute",
+        callback,
+        "-group",
+        f"ai-guardian-{violation_id}",
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            check=False,
+            timeout=5,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except subprocess.TimeoutExpired:
+        # Registration may have succeeded before terminal-notifier stopped
+        # responding; do not emit a duplicate plain alert in that case.
+        return True
+    except OSError:
+        return False
+    return result.returncode == 0
+
+
 def show_notification(title, message, *, wait=False, click_target=None):
     """Show a desktop notification and optionally report command success.
 
-    Linux action-capable notification daemons can receive a safe violation
-    target as ``(daemon_name, violation_id)``. Other providers retain the
-    existing non-clickable notification behavior.
+    Linux and macOS action-capable notification providers can receive a safe
+    violation target as ``(daemon_name, violation_id)``. Providers without a
+    reliable action callback retain the plain notification fallback.
     """
     import platform
     import subprocess
@@ -88,6 +147,10 @@ def show_notification(title, message, *, wait=False, click_target=None):
     system = platform.system()
     try:
         if system == "Darwin":
+            if click_target is not None and _spawn_macos_violation_notification(
+                title, message, click_target
+            ):
+                return True
             from ai_guardian.daemon.multi_client import _escape_for_applescript
 
             safe_title = _escape_for_applescript(title)

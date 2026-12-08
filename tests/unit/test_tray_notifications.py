@@ -1,8 +1,9 @@
 """Tests for desktop-notification command success reporting."""
 
-import platform
-import subprocess
 import os
+import platform
+import shlex
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -98,7 +99,7 @@ def test_linux_violation_notification_starts_detached_action_worker(monkeypatch)
         assert options["start_new_session"] is True
 
 
-def test_invalid_click_target_falls_back_to_non_clickable_notification(monkeypatch):
+def test_invalid_click_target_falls_back_to_plain_notification(monkeypatch):
     run = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(platform, "system", lambda: "Linux")
     monkeypatch.setattr(subprocess, "run", run)
@@ -119,10 +120,44 @@ def test_invalid_click_target_falls_back_to_non_clickable_notification(monkeypat
     )
 
 
-def test_non_linux_violation_notification_preserves_provider_fallback(monkeypatch):
+def test_macos_violation_notification_starts_detached_action_worker(monkeypatch):
     run = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(platform, "system", lambda: "Darwin")
     monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/" + name)
+
+    assert (
+        notifications.show_notification(
+            "AI Guardian",
+            "Alert",
+            wait=True,
+            click_target=("daemon", "viol_0123456789abcdef"),
+        )
+        is True
+    )
+
+    command = run.call_args.args[0]
+    assert command[:5] == [
+        "terminal-notifier",
+        "-title",
+        "AI Guardian",
+        "-message",
+        "Alert",
+    ]
+    callback = shlex.split(command[command.index("-execute") + 1])
+    assert callback[-3:] == [
+        "--open",
+        "daemon",
+        "viol_0123456789abcdef",
+    ]
+    assert command[-2:] == ["-group", "ai-guardian-viol_0123456789abcdef"]
+
+
+def test_macos_provider_timeout_does_not_duplicate_plain_alert(monkeypatch):
+    run = Mock(side_effect=subprocess.TimeoutExpired("terminal-notifier", 5))
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/" + name)
 
     assert (
         notifications.show_notification(
@@ -134,6 +169,39 @@ def test_non_linux_violation_notification_preserves_provider_fallback(monkeypatc
         is True
     )
     run.assert_called_once()
+
+
+def test_macos_missing_provider_falls_back_to_plain_notification(monkeypatch):
+    run = Mock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr("shutil.which", lambda _name: None)
+
+    assert (
+        notifications.show_notification(
+            "AI Guardian",
+            "Alert",
+            wait=True,
+            click_target=("daemon", "viol_0123456789abcdef"),
+        )
+        is True
+    )
+    assert run.call_args.args[0][0] == "osascript"
+
+
+def test_macos_invalid_click_target_falls_back_to_plain_notification(monkeypatch):
+    run = Mock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert (
+        notifications.show_notification(
+            "AI Guardian", "Alert", wait=True, click_target=("daemon", "raw-id")
+        )
+        is True
+    )
+    run.assert_called_once()
+    assert run.call_args.args[0][0] == "osascript"
 
 
 def test_unsupported_platform_returns_false(monkeypatch):

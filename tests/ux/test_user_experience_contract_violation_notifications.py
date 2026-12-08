@@ -17,9 +17,9 @@ Expected experience:
 - Neither channel includes secrets, PII, prompts, commands, paths or scan content.
 - Remote attribution identifies the originating daemon, and an ambiguous send is
   not retried locally.
-- On Linux action-capable desktop notifications expose an Open action using only
-  the opaque violation ID and sanitized daemon route; providers without reliable
-  actions keep the existing alert without opening a browser.
+- On Linux and macOS action-capable desktop notifications expose an Open action
+  using only the opaque violation ID and sanitized daemon route; providers
+  without reliable actions keep the existing alert without opening a browser.
 
 Manual verification:
 1. Open the daemon's Violation Logging page and confirm the distinct global
@@ -383,4 +383,21 @@ def test_desktop_violation_action_uses_safe_local_console_routing(
     )
     event = service.store.recent_local_events()[0]
     assert not {"blocked", "context", "path", "command", "prompt"} & event.keys()
-    assert "non-clickable notification behavior" in source
+    assert "_spawn_macos_violation_notification" in source
+    assert "_spawn_linux_violation_notification" in source
+
+
+def test_macos_notification_contract_keeps_activation_and_fallback_fail_safe():
+    """USER EXPERIENCE: macOS activation survives the producer and dismissal is inert."""
+    from ai_guardian.tray import notifications
+    from ai_guardian.tray import notification_action_worker
+
+    notification_source = inspect.getsource(
+        notifications._spawn_macos_violation_notification
+    )
+    worker_source = inspect.getsource(notification_action_worker)
+    assert "terminal-notifier" in notification_source
+    assert "shlex.join" in notification_source
+    assert '"--open"' in worker_source
+    assert "_show_plain_notification" in worker_source
+    assert "NSUserNotificationCenter" not in worker_source
