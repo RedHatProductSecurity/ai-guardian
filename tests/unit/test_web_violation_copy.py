@@ -25,20 +25,27 @@ def test_outcome_badges_render_as_rounded_semantic_chips():
         assert _render_violation_outcome_badges(
             {
                 "action_taken": "block",
-                "redaction_status": "not_applicable",
+                "redaction_status": "not_redacted",
             }
         )
 
     assert [item.args for item in badge.call_args_list] == [
+        ("Protection: Applied (operation blocked)",),
         ("Action Taken: Blocked",),
-        ("Redaction Status: Not applicable",),
+        ("Redaction Status: Not redacted (content withheld by blocking)",),
     ]
     assert [item.kwargs["color"] for item in badge.call_args_list] == [
+        "positive",
         "negative",
-        "blue-grey",
+        "grey",
     ]
-    assert badge_element.props.call_args_list == [call("rounded"), call("rounded")]
+    assert badge_element.props.call_args_list == [
+        call("rounded"),
+        call("rounded"),
+        call("rounded"),
+    ]
     assert badge_element.props.return_value.classes.call_args_list == [
+        call("text-xs"),
         call("text-xs"),
         call("text-xs"),
     ]
@@ -98,6 +105,7 @@ class TestFormatViolationMarkdown:
 
         assert "**Action Taken:** Allowed" in md
         assert "**Redaction Status:** Redacted" in md
+        assert "**Protection:** Applied (content redacted)" in md
 
     def test_invalid_outcome_values_are_not_copied(self):
         md = _format_violation_markdown(
@@ -110,6 +118,7 @@ class TestFormatViolationMarkdown:
         )
 
         assert "private-value-must-not-appear" not in md
+        assert "**Protection:** Unknown" in md
         assert "**Action Taken:** Unknown" in md
         assert "**Redaction Status:** Unknown" in md
 

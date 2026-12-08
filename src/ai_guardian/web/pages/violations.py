@@ -244,32 +244,16 @@ def _violation_outcome_items(violation: dict) -> list[tuple[str, str]]:
     """Return validated action/redaction labels for Console display and copy."""
     if "action_taken" not in violation and "redaction_status" not in violation:
         return []
-    from ai_guardian.violations.decision import safe_violation_outcome
+    from ai_guardian.violations.decision import violation_protection_outcome
 
-    outcome = safe_violation_outcome(
+    outcome = violation_protection_outcome(
         violation.get("action_taken"), violation.get("redaction_status")
     )
-    items = []
-    action_labels = {
-        "block": "Blocked",
-        "warn": "Warned",
-        "log": "Logged",
-        "allow": "Allowed",
-        "unknown": "Unknown",
-    }
-    action_label = action_labels.get(outcome["action_taken"])
-    if action_label:
-        items.append(("Action Taken", action_label))
-    redaction_labels = {
-        "redacted": "Redacted",
-        "not_redacted": "Not redacted",
-        "not_applicable": "Not applicable",
-        "unknown": "Unknown",
-    }
-    redaction_label = redaction_labels.get(outcome["redaction_status"])
-    if redaction_label:
-        items.append(("Redaction Status", redaction_label))
-    return items
+    return [
+        ("Protection", outcome["protection_label"]),
+        ("Action Taken", outcome["action_label"]),
+        ("Redaction Status", outcome["redaction_label"]),
+    ]
 
 
 def _render_violation_outcome_badges(violation: dict) -> bool:
@@ -278,24 +262,34 @@ def _render_violation_outcome_badges(violation: dict) -> bool:
     if not items:
         return False
 
-    action_colors = {
-        "Blocked": "negative",
-        "Warned": "warning",
-        "Logged": "info",
-        "Allowed": "positive",
-        "Unknown": "grey",
-    }
-    redaction_colors = {
-        "Redacted": "positive",
-        "Not redacted": "grey",
-        "Not applicable": "blue-grey",
-        "Unknown": "grey",
+    colors = {
+        "Protection": {
+            "Applied (operation blocked)": "positive",
+            "Applied (content redacted)": "positive",
+            "Not applied (warning only)": "warning",
+            "Not applied (logged only)": "info",
+            "Not applied (allowed)": "warning",
+            "Unknown": "grey",
+        },
+        "Action Taken": {
+            "Blocked": "negative",
+            "Warned": "warning",
+            "Logged": "info",
+            "Allowed": "positive",
+            "Unknown": "grey",
+        },
+        "Redaction Status": {
+            "Redacted": "positive",
+            "Not redacted": "grey",
+            "Not redacted (content withheld by blocking)": "grey",
+            "Not applicable": "blue-grey",
+            "Unknown": "grey",
+        },
     }
 
     with ui.row().classes("items-center gap-1 flex-wrap mt-1"):
         for label, value in items:
-            colors = action_colors if label == "Action Taken" else redaction_colors
-            ui.badge(f"{label}: {value}", color=colors.get(value, "grey")).props(
+            ui.badge(f"{label}: {value}", color=colors[label].get(value, "grey")).props(
                 "rounded"
             ).classes("text-xs")
     return True

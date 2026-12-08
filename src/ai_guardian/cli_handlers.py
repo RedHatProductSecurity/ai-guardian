@@ -152,27 +152,15 @@ def _format_violation_outcome_badges(violation):
     if "action_taken" not in violation and "redaction_status" not in violation:
         return []
 
-    from ai_guardian.violations.decision import safe_violation_outcome
+    from ai_guardian.violations.decision import violation_protection_outcome
 
-    outcome = safe_violation_outcome(
+    outcome = violation_protection_outcome(
         violation.get("action_taken"), violation.get("redaction_status")
     )
-    action_labels = {
-        "block": "Blocked",
-        "warn": "Warned",
-        "log": "Logged",
-        "allow": "Allowed",
-        "unknown": "Unknown",
-    }
-    redaction_labels = {
-        "redacted": "Redacted",
-        "not_redacted": "Not redacted",
-        "not_applicable": "Not applicable",
-        "unknown": "Unknown",
-    }
     badges = [
-        f"[Action Taken: {action_labels[outcome['action_taken']]}]",
-        f"[Redaction Status: {redaction_labels[outcome['redaction_status']]}]",
+        f"[Protection: {outcome['protection_label']}]",
+        f"[Action Taken: {outcome['action_label']}]",
+        f"[Redaction Status: {outcome['redaction_label']}]",
     ]
     if (
         os.environ.get("NO_COLOR") is not None
@@ -181,7 +169,15 @@ def _format_violation_outcome_badges(violation):
     ):
         return badges
 
-    colors = {
+    protection_colors = {
+        "Applied (operation blocked)": "1;37;42",
+        "Applied (content redacted)": "1;37;42",
+        "Not applied (warning only)": "1;30;43",
+        "Not applied (logged only)": "1;37;44",
+        "Not applied (allowed)": "1;30;43",
+        "Unknown": "1;30;47",
+    }
+    outcome_colors = {
         "block": "1;37;41",
         "warn": "1;30;43",
         "log": "1;37;44",
@@ -191,9 +187,10 @@ def _format_violation_outcome_badges(violation):
         "not_applicable": "1;37;100",
         "unknown": "1;30;47",
     }
+    color_keys = ("protection_label", "action_taken", "redaction_status")
     return [
-        f"\033[{colors[outcome[key]]}m{badge}\033[0m"
-        for badge, key in zip(badges, ("action_taken", "redaction_status"))
+        f"\033[{protection_colors[outcome[key]] if key == 'protection_label' else outcome_colors[outcome[key]]}m{badge}\033[0m"
+        for badge, key in zip(badges, color_keys)
     ]
 
 
@@ -290,6 +287,20 @@ def _format_violation_detail(violation):
             value = _humanize_violation_detail_key(value)
         lines.append(f"{label}: {_format_violation_detail_scalar(value)}")
 
+    if "action_taken" in violation or "redaction_status" in violation:
+        from ai_guardian.violations.decision import violation_protection_outcome
+
+        outcome = violation_protection_outcome(
+            violation.get("action_taken"), violation.get("redaction_status")
+        )
+        lines.extend(
+            [
+                f"Protection: {outcome['protection_label']}",
+                f"Action Taken: {outcome['action_label']}",
+                f"Redaction Status: {outcome['redaction_label']}",
+            ]
+        )
+
     resolved = violation.get("resolved")
     if isinstance(resolved, bool):
         lines.append(f"Status: {'Resolved' if resolved else 'Unresolved'}")
@@ -302,6 +313,8 @@ def _format_violation_detail(violation):
         "timestamp",
         "violation_type",
         "severity",
+        "action_taken",
+        "redaction_status",
         "resolved",
     }
     for key, value in violation.items():

@@ -18,6 +18,7 @@ from ai_guardian.violations.decision import (
     normalize_redaction_status,
     safe_policy_decision,
     safe_violation_outcome,
+    violation_protection_outcome,
 )
 from ai_guardian.violations.logger import ViolationLogger
 
@@ -114,6 +115,35 @@ def test_violation_outcome_normalization_uses_fixed_display_safe_values():
     )
     assert action_taken_from_policy_decision({"decision": "block"}) == "block"
     assert action_taken_from_policy_decision({"decision": "redact"}) == "unknown"
+
+
+def test_violation_protection_outcome_distinguishes_block_and_non_block_results():
+    assert violation_protection_outcome("block", "not_redacted") == {
+        "action_taken": "block",
+        "redaction_status": "not_redacted",
+        "action_label": "Blocked",
+        "redaction_label": "Not redacted (content withheld by blocking)",
+        "protection_label": "Applied (operation blocked)",
+        "protection_detail": (
+            "The operation was blocked; detected content was withheld."
+        ),
+    }
+    assert (
+        violation_protection_outcome("warn", "not_applicable")["protection_label"]
+        == "Not applied (warning only)"
+    )
+    assert (
+        violation_protection_outcome("log", "not_applicable")["protection_label"]
+        == "Not applied (logged only)"
+    )
+    assert (
+        violation_protection_outcome("allow", "not_applicable")["protection_label"]
+        == "Not applied (allowed)"
+    )
+    assert (
+        violation_protection_outcome("allow", "redacted")["protection_label"]
+        == "Applied (content redacted)"
+    )
 
 
 def test_policy_decision_serialization_keeps_schema_valid_for_bad_metadata():

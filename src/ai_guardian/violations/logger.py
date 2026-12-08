@@ -258,7 +258,17 @@ class ViolationLogger:
             from ai_guardian.violations.notifications import new_violation_event_id
 
             violation_id = new_violation_event_id()
-        self._notify_violation(violation_type, severity, violation_id)
+        notification_outcome = safe_violation_outcome(
+            action_taken,
+            redaction_status if redaction_status is not None else "not_redacted",
+        )
+        self._notify_violation(
+            violation_type,
+            severity,
+            violation_id,
+            action_taken=notification_outcome["action_taken"],
+            redaction_status=notification_outcome["redaction_status"],
+        )
         if not self._is_logging_enabled() or not self._should_log_type(violation_type):
             return
 
@@ -451,7 +461,56 @@ class ViolationLogger:
             from ai_guardian.violations.notifications import new_violation_event_id
 
             violation_id = new_violation_event_id()
-        self._notify_violation(violation_type, severity, violation_id)
+
+        notification_type = _safe_violation_label(violation_type)
+        notification_context = context if isinstance(context, dict) else {}
+        notification_decision = safe_policy_decision(policy_decision)
+        if notification_decision is None:
+            notification_decision = PolicyDecision.from_violation(
+                violation_type,
+                blocked=blocked if isinstance(blocked, dict) else {},
+                context=notification_context,
+                severity=severity,
+                violation_id=violation_id,
+            ).to_dict()
+        notification_action = normalize_action_taken(action_taken)
+        if notification_action == "unknown":
+            notification_action = normalize_action_taken(
+                notification_context.get("action_taken")
+                or notification_context.get("action")
+            )
+        if notification_action == "unknown":
+            notification_action = action_taken_from_policy_decision(
+                notification_decision
+            )
+        notification_blocked = blocked if isinstance(blocked, dict) else {}
+        notification_redaction_count = notification_blocked.get("redaction_count")
+        notification_default_redaction = "not_applicable"
+        if notification_type == "secret_redaction":
+            notification_default_redaction = (
+                "redacted"
+                if (
+                    type(notification_redaction_count) is int
+                    and notification_redaction_count > 0
+                )
+                or notification_context.get("action") == "redacted"
+                else "not_redacted"
+            )
+        notification_outcome = safe_violation_outcome(
+            notification_action,
+            (
+                redaction_status
+                if redaction_status is not None
+                else notification_default_redaction
+            ),
+        )
+        self._notify_violation(
+            violation_type,
+            severity,
+            violation_id,
+            action_taken=notification_outcome["action_taken"],
+            redaction_status=notification_outcome["redaction_status"],
+        )
 
         # Check if logging is enabled
         if not self._is_logging_enabled():
@@ -604,7 +663,12 @@ class ViolationLogger:
 
     @staticmethod
     def _notify_violation(
-        violation_type: str, severity: str, violation_id: Optional[str]
+        violation_type: str,
+        severity: str,
+        violation_id: Optional[str],
+        *,
+        action_taken: Any = None,
+        redaction_status: Any = None,
     ) -> None:
         """Queue alerts independently of history logging and scanner outcomes."""
         try:
@@ -612,7 +676,13 @@ class ViolationLogger:
                 schedule_violation_notification,
             )
 
-            schedule_violation_notification(violation_type, severity, violation_id)
+            schedule_violation_notification(
+                violation_type,
+                severity,
+                violation_id,
+                action_taken=action_taken,
+                redaction_status=redaction_status,
+            )
         except Exception:
             logger.warning("Could not queue violation notification; details withheld")
 

@@ -311,6 +311,8 @@ def test_alert_summary_has_no_raw_finding_or_tool_fields():
         "category": "Sensitive finding",
         "violation_type": "secret_detected",
         "severity": "high",
+        "action_taken": "unknown",
+        "redaction_status": "not_redacted",
         "source_daemon": "source-daemon",
     }
     assert not {"blocked", "context", "suggestion", "path", "command"} & event.keys()
