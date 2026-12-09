@@ -80,7 +80,6 @@ class TestConfigFieldHelp:
         assert "ask:block" in text
         assert "Allow Once / Block" in text
         assert "post-tool" in text
-
     def test_pii_help_documents_supported_actions_and_history_category(self):
         expected_actions = (
             "block",
