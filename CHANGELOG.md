@@ -101,6 +101,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Cross-platform notification CI isolation (#3004):** Make repository `scripts`
+  an explicit package so an installed namesake cannot shadow release/scanner
+  tooling during Windows test collection. Set explicit pytest log-capture levels
+  for notification privacy assertions so quiet logging left by earlier tests
+  cannot cause empty captures on Ubuntu or Windows; retain safe-warning and
+  no-payload-leak assertions.
 - **LiteLLM proxy streaming compatibility (#2998):** Accept LiteLLM 1.112.2's
   usage-only terminal chunk with an empty choice delta after a completed stream,
   while continuing to reject content-bearing or otherwise unqualified late

@@ -1,5 +1,6 @@
 """Windows native toasts are isolated from WinRT and the real user's registry."""
 
+import logging
 import sys
 import threading
 from types import ModuleType, SimpleNamespace
@@ -118,6 +119,7 @@ def test_known_failed_toast_allows_plain_fallback(provider):
 
 
 def test_uncertain_show_failure_does_not_duplicate_alert(provider, caplog):
+    caplog.set_level(logging.WARNING, logger=windows.__name__)
     provider.toaster.show_toast.side_effect = RuntimeError("private event data")
     assert (
         windows.show_violation_toast("Title", "Message", TARGET, timeout=300) is False
@@ -166,9 +168,11 @@ def test_python310_compatible_provider_remains_supported(provider, monkeypatch):
 
 
 def test_cleanup_failure_does_not_lose_an_explicit_activation(provider, caplog):
+    caplog.set_level(logging.DEBUG, logger=windows.__name__)
     provider.toaster.show_toast.side_effect = lambda toast: toast.on_activated(
         SimpleNamespace(arguments="view")
     )
     provider.toaster.remove_toast.side_effect = RuntimeError("private provider output")
     assert windows.show_violation_toast("Title", "Message", TARGET, timeout=300) is True
+    assert "Could not withdraw completed violation toast" in caplog.text
     assert "private provider output" not in caplog.text
