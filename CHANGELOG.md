@@ -93,6 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow definition or unrelated test count cannot certify an integration.
 
 ### Changed
+- **GitHub Actions workflow audit (#3006):** Document all repository workflow
+  callers, cadence, ownership, run-history interpretation, and keep decisions
+  in `docs/GITHUB_ACTIONS.md`; remove the stale `publish-test.yml` CODEOWNERS
+  entry and tighten checkout/issue permissions for scheduled maintenance.
 - **Protection outcome presentation (#2990):** Distinguish severity from the
   effective protection result across Console, CLI, desktop, email, and safe
   support diagnostics. Blocked findings now identify protection as applied and

@@ -42,6 +42,25 @@ def test_linux_workflows_use_the_ubuntu_26_runner():
         assert "ubuntu-26.04" in workflow, workflow_name
 
 
+def test_scheduled_issue_jobs_use_least_privilege_permissions():
+    """Maintenance jobs can check out code and update issues, nothing more."""
+    expected = {
+        "integration-tests.yml": "version-health-check",
+        "parser-compat.yml": "format-version-check",
+        "pattern-research-reminder.yml": "create-reminder",
+    }
+
+    for workflow_name, job_name in expected.items():
+        workflow = yaml.safe_load(
+            (WORKFLOW_DIR / workflow_name).read_text(encoding="utf-8")
+        )
+        assert workflow["permissions"] == {"contents": "read"}
+        assert workflow["jobs"][job_name]["permissions"] == {
+            "contents": "read",
+            "issues": "write",
+        }
+
+
 def test_test_workflow_keeps_coverage_on_the_pinned_linux_matrix():
     """Coverage uploads must follow the pinned matrix label."""
     workflow = (WORKFLOW_DIR / "test.yml").read_text(encoding="utf-8")

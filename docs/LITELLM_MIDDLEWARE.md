@@ -240,6 +240,11 @@ Its deliverable remains the normal AI Guardian Python wheel with the optional
 | `litellm-runtime-contract.yml` | Standalone validation, Release Readiness, stable/TestPyPI, nightly RC and Early Bird qualification | Install the exact supplied wheel or build once if absent; run related unit/UX contracts and the pinned native probe on Linux Python 3.10/3.12/3.14 |
 | `litellm-compatibility-monitor.yml` | Monthly on the 1st at 09:15 UTC, manual dispatch | Compare the exact pin with newer stable non-yanked PyPI releases and create a deduplicated review issue; never update the pin automatically |
 
+The workflow was added after the December 1, 2026 schedule. Manual dispatch
+[#48210363146](https://github.com/RedHatProductSecurity/ai-guardian/actions/runs/48210363146)
+passed on December 9, 2026; the first eligible scheduled verification is
+January 1, 2027 at 09:15 UTC.
+
 Runtime validation verifies installed package identity, packaged compatibility
 metadata and the wheel hash, then runs outside the checkout without an editable
 install or source-path override. Safe JSON reports contain source/wheel identity,

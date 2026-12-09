@@ -7,7 +7,6 @@
 # Critical workflow files - require owner approval for changes
 # These workflows control PyPI publishing and security monitoring
 /.github/workflows/publish.yml @itdove
-/.github/workflows/publish-test.yml @itdove
 /.github/workflows/tag-monitor.yml @itdove
 
 # Release management documentation - require owner approval

@@ -378,7 +378,8 @@ git init
 Run the same scan in CI/CD:
 
 ```yaml
-# .github/workflows/security.yml
+# Illustrative example only; this repository does not ship
+# .github/workflows/security.yml.
 name: Security Scan
 on: [push, pull_request]
 
