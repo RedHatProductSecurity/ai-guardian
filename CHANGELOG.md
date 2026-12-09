@@ -122,6 +122,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Pattern-server cache diagnostics (#3017):** Distinguish fresh caches rejected
+  for missing or invalid SHA-256 pins or failed verification from genuinely
+  expired caches while preserving fail-closed behavior.
 - **Test notification labeling (#3019):** Add an explicit opt-in path that
   prefixes desktop test/diagnostic notification titles with `TEST — ` across
   action-capable and plain fallback transports without changing production

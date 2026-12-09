@@ -1,6 +1,8 @@
 """UX security contracts for remote pattern-server trust decisions."""
 
 import hashlib
+import json
+import logging
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlparse
 
@@ -28,6 +30,71 @@ def test_unpinned_remote_patterns_remain_inactive(tmp_path, monkeypatch):
     with patch("ai_guardian.patterns.server.requests.get") as request:
         assert client._fetch_patterns() is False
         request.assert_not_called()
+
+
+def test_fresh_cache_with_invalid_pin_reports_integrity_failure(tmp_path, caplog):
+    """A fresh cache with an invalid pin must not be reported as expired."""
+    from ai_guardian.patterns.server import PatternServerClient
+
+    cache_path = tmp_path / "patterns.toml"
+    cache_path.write_bytes(b'[metadata]\nversion = "1.0.0"\n')
+    client = PatternServerClient(
+        {
+            "url": "https://raw.githubusercontent.com",
+            "patterns_endpoint": "/leaktk/patterns/main/bundle",
+            "sha256": "not-a-sha256-pin",
+            "cache": {"path": str(cache_path)},
+        }
+    )
+    cache_time = cache_path.stat().st_mtime
+    with (
+        patch("ai_guardian.patterns.server.requests.get") as request,
+        patch("ai_guardian.patterns.server.time.time", return_value=cache_time + 1),
+        caplog.at_level(logging.ERROR, logger="ai_guardian.patterns.server"),
+    ):
+        assert client.get_patterns_path() is None
+
+    request.assert_not_called()
+    assert "Cached patterns unusable" in caplog.text
+    assert "configured SHA-256 pin is missing or invalid" in caplog.text
+    assert "Cached patterns expired" not in caplog.text
+
+
+def test_expired_cache_keeps_expired_diagnosis_when_refresh_fails(tmp_path, caplog):
+    """An expired verified cache must retain the expired-cache diagnosis."""
+    from ai_guardian.patterns.server import PatternServerClient
+
+    content = b'[metadata]\nversion = "1.0.0"\n'
+    cache_path = tmp_path / "patterns.toml"
+    cache_path.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    metadata_path = cache_path.with_suffix(cache_path.suffix + ".meta.json")
+    metadata_path.write_text(
+        json.dumps({"sha256": digest, "verified": True}), encoding="utf-8"
+    )
+    client = PatternServerClient(
+        {
+            "url": "https://raw.githubusercontent.com",
+            "patterns_endpoint": "/leaktk/patterns/main/bundle",
+            "sha256": digest,
+            "cache": {"path": str(cache_path)},
+        }
+    )
+    cache_time = cache_path.stat().st_mtime
+    with (
+        patch(
+            "ai_guardian.patterns.server.requests.get",
+            side_effect=requests.exceptions.ConnectionError("offline"),
+        ),
+        patch(
+            "ai_guardian.patterns.server.time.time",
+            return_value=cache_time + 169 * 3600,
+        ),
+        caplog.at_level(logging.ERROR, logger="ai_guardian.patterns.server"),
+    ):
+        assert client.get_patterns_path() is None
+
+    assert "Cached patterns expired and refresh failed" in caplog.text
 
 
 def test_verified_pattern_diagnostics_are_value_safe(tmp_path):
