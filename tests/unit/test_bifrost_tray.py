@@ -36,6 +36,7 @@ def test_bifrost_menu_uses_one_bounded_form(monkeypatch):
     assert {field["name"] for field in fields} == {
         "release",
         "destination",
+        "bifrost_version",
         "host_os",
         "architecture",
         "libc",
@@ -78,6 +79,7 @@ def test_bifrost_tray_worker_uses_shared_installer_and_reports_result(monkeypatc
         {
             "release": "v1.25.0",
             "destination": "/opt/bifrost/plugins",
+            "bifrost_version": "2.6.0",
             "host_os": "auto",
             "architecture": "auto",
             "libc": "glibc",
@@ -90,6 +92,7 @@ def test_bifrost_tray_worker_uses_shared_installer_and_reports_result(monkeypatc
     installer.install.assert_called_once_with(
         release="v1.25.0",
         destination="/opt/bifrost/plugins",
+        bifrost_version="2.6.0",
         host_os=None,
         architecture=None,
         libc="glibc",

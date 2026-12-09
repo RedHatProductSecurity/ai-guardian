@@ -9,6 +9,7 @@ from unittest import mock
 
 import pytest
 
+from ai_guardian.bifrost_compatibility import artifact_bindings, version_in_range
 from ai_guardian.bifrost_installer import (
     GITHUB_REPOSITORY,
     BifrostInstallError,
@@ -25,15 +26,20 @@ class FakeReleaseClient:
     """Small release client double that retains the real verification path."""
 
     def __init__(self, metadata, *, include_provenance=True):
-        artifact = metadata["platforms"][0]["artifact"]
         self.plugin = b"synthetic native plugin"
-        self.sidecar = (
-            f"{hashlib.sha256(self.plugin).hexdigest()}  {artifact}\n".encode("ascii")
-        )
-        self.assets = {
-            artifact: self.plugin,
-            f"{artifact}.sha256": self.sidecar,
-        }
+        self.assets = {}
+        for variant in metadata["variants"]:
+            for platform in variant["platforms"]:
+                artifact = platform["artifact"]
+                sidecar = (
+                    f"{hashlib.sha256(self.plugin).hexdigest()}  {artifact}\n".encode(
+                        "ascii"
+                    )
+                )
+                self.assets[artifact] = self.plugin
+                self.assets[f"{artifact}.sha256"] = sidecar
+        first_artifact = metadata["variants"][0]["platforms"][0]["artifact"]
+        self.sidecar = self.assets[f"{first_artifact}.sha256"]
         if include_provenance:
             provenance = {
                 "repository": GITHUB_REPOSITORY,
@@ -43,9 +49,10 @@ class FakeReleaseClient:
                 "run_id": "12345",
                 "run_attempt": "1",
                 "compatibility": metadata,
+                "asset_metadata": artifact_bindings(metadata),
                 "artifacts": {
-                    artifact: hashlib.sha256(self.plugin).hexdigest(),
-                    f"{artifact}.sha256": hashlib.sha256(self.sidecar).hexdigest(),
+                    name: hashlib.sha256(payload).hexdigest()
+                    for name, payload in self.assets.items()
                 },
             }
             self.assets["bifrost-provenance.json"] = json.dumps(provenance).encode()
@@ -99,16 +106,56 @@ def _fake_client(installer):
     return cast(FakeReleaseClient, installer.client)
 
 
+def _variant(metadata, version="2.6.0"):
+    return next(
+        item
+        for item in metadata["variants"]
+        if version_in_range(version, item["compatibility_range"])
+    )
+
+
 def test_select_host_normalizes_native_names_and_rejects_unsupported():
     metadata = load_compatibility()
 
-    host, item = select_host(metadata, host_os="Linux", architecture="x86_64")
+    host, item = select_host(
+        metadata,
+        bifrost_version="2.6.0",
+        host_os="Linux",
+        architecture="x86_64",
+    )
 
     assert host.os == "linux"
     assert host.architecture == "amd64"
     assert item["artifact"].endswith("linux-amd64.so")
     with pytest.raises(BifrostInstallError, match="unsupported"):
-        select_host(metadata, host_os="windows", architecture="amd64")
+        select_host(
+            metadata,
+            bifrost_version="2.6.0",
+            host_os="windows",
+            architecture="amd64",
+        )
+
+
+def test_select_host_requires_explicit_version_and_selects_one_range():
+    metadata = load_compatibility()
+
+    with pytest.raises(BifrostInstallError, match="explicit or verified"):
+        select_host(metadata, host_os="linux", architecture="amd64")
+
+    _host, item = select_host(
+        metadata,
+        bifrost_version="2.9.0",
+        host_os="linux",
+        architecture="amd64",
+    )
+    assert item["artifact"].startswith("ai-guardian-bifrost-range-2.6.0-2.9.0-")
+    _host, older_item = select_host(
+        metadata,
+        bifrost_version="2.7.0",
+        host_os="linux",
+        architecture="amd64",
+    )
+    assert older_item["artifact"] == item["artifact"]
 
 
 @pytest.mark.parametrize("destination", ["relative/plugins", ".", "./plugins"])
@@ -153,6 +200,7 @@ def test_dry_run_verifies_assets_without_writing(tmp_path):
     result = installer.install(
         release="v1.25.0",
         destination=destination,
+        bifrost_version="2.6.0",
         host_os="linux",
         architecture="amd64",
         dry_run=True,
@@ -171,12 +219,14 @@ def test_install_is_idempotent_and_reports_explicit_lifecycle_status(tmp_path):
     first = installer.install(
         release="v1.25.0",
         destination=destination,
+        bifrost_version="2.6.0",
         host_os="linux",
         architecture="amd64",
     )
     second = installer.install(
         release="1.25.0",
         destination=destination,
+        bifrost_version="2.6.0",
         host_os="linux",
         architecture="amd64",
     )
@@ -193,15 +243,43 @@ def test_install_is_idempotent_and_reports_explicit_lifecycle_status(tmp_path):
     assert first.checksum_path.read_bytes() == _fake_client(installer).sidecar
 
 
+def test_versions_in_one_range_reuse_the_same_verified_artifact(tmp_path):
+    installer, destination, _metadata = _installer(tmp_path)
+
+    first = installer.install(
+        release="v1.25.0",
+        destination=destination,
+        bifrost_version="2.6.0",
+        host_os="linux",
+        architecture="amd64",
+    )
+    second = installer.install(
+        release="v1.25.0",
+        destination=destination,
+        bifrost_version="2.9.0",
+        host_os="linux",
+        architecture="amd64",
+    )
+
+    assert first.bifrost_version == "2.6.0"
+    assert second.bifrost_version == "2.9.0"
+    assert first.compatibility_range == ">=2.6.0,<=2.9.0"
+    assert first.plugin_path == second.plugin_path
+    assert second.already_installed is True
+    assert first.plugin_path.is_file()
+    assert second.plugin_path.is_file()
+
+
 def test_existing_different_plugin_requires_force(tmp_path):
     installer, destination, _metadata = _installer(tmp_path)
-    artifact = load_compatibility()["platforms"][0]["artifact"]
+    artifact = _variant(load_compatibility())["platforms"][0]["artifact"]
     (destination / artifact).write_bytes(b"old plugin")
 
     with pytest.raises(BifrostInstallError, match="--force"):
         installer.install(
             release="v1.25.0",
             destination=destination,
+            bifrost_version="2.6.0",
             host_os="linux",
             architecture="amd64",
         )
@@ -209,6 +287,7 @@ def test_existing_different_plugin_requires_force(tmp_path):
     result = installer.install(
         release="v1.25.0",
         destination=destination,
+        bifrost_version="2.6.0",
         host_os="linux",
         architecture="amd64",
         force=True,
@@ -219,7 +298,7 @@ def test_existing_different_plugin_requires_force(tmp_path):
 
 def test_checksum_mismatch_stops_before_install(tmp_path):
     installer, destination, _metadata = _installer(tmp_path)
-    artifact = load_compatibility()["platforms"][0]["artifact"]
+    artifact = _variant(load_compatibility())["platforms"][0]["artifact"]
     _fake_client(installer).assets[f"{artifact}.sha256"] = (
         b"0" * 64 + b"  " + artifact.encode()
     )
@@ -228,6 +307,7 @@ def test_checksum_mismatch_stops_before_install(tmp_path):
         installer.install(
             release="v1.25.0",
             destination=destination,
+            bifrost_version="2.6.0",
             host_os="linux",
             architecture="amd64",
         )
@@ -241,6 +321,7 @@ def test_missing_provenance_is_rejected(tmp_path):
         installer.install(
             release="v1.25.0",
             destination=destination,
+            bifrost_version="2.6.0",
             host_os="linux",
             architecture="amd64",
         )
@@ -258,9 +339,63 @@ def test_provenance_mismatch_is_rejected(tmp_path):
         installer.install(
             release="v1.25.0",
             destination=destination,
+            bifrost_version="2.6.0",
             host_os="linux",
             architecture="amd64",
         )
+
+
+@pytest.mark.parametrize("field", ["asset_metadata", "artifacts"])
+def test_provenance_inventory_binding_is_required(tmp_path, field):
+    installer, destination, _metadata = _installer(tmp_path)
+    client = _fake_client(installer)
+    provenance = json.loads(client.assets["bifrost-provenance.json"])
+    if field == "asset_metadata":
+        provenance[field] = {}
+    else:
+        provenance[field].pop(next(iter(provenance[field])))
+    client.assets["bifrost-provenance.json"] = json.dumps(provenance).encode()
+
+    message = "artifact metadata" if field == "asset_metadata" else "artifact inventory"
+    with pytest.raises(BifrostInstallError, match=message):
+        installer.install(
+            release="v1.25.0",
+            destination=destination,
+            bifrost_version="2.6.0",
+            host_os="linux",
+            architecture="amd64",
+        )
+    assert not any(destination.iterdir())
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("revision", "f" * 40),
+        ("go", "1.28.0"),
+    ],
+)
+def test_provenance_revision_and_toolchain_are_verified_before_writes(
+    tmp_path, field, value
+):
+    installer, destination, _metadata = _installer(tmp_path)
+    client = _fake_client(installer)
+    provenance = json.loads(client.assets["bifrost-provenance.json"])
+    if field == "revision":
+        provenance["compatibility"]["variants"][0]["bifrost"]["revision"] = value
+    else:
+        provenance["compatibility"]["variants"][0]["toolchain"]["go"] = value
+    client.assets["bifrost-provenance.json"] = json.dumps(provenance).encode()
+
+    with pytest.raises(BifrostInstallError, match="compatibility metadata"):
+        installer.install(
+            release="v1.25.0",
+            destination=destination,
+            bifrost_version="2.6.0",
+            host_os="linux",
+            architecture="amd64",
+        )
+    assert not any(destination.iterdir())
 
 
 class _Response:
@@ -370,22 +505,29 @@ def test_github_workflow_attempt_must_be_successful_and_exactly_correlated():
         "head_branch": "v1.25.0",
         "repository": {"full_name": GITHUB_REPOSITORY},
         "event": "workflow_dispatch",
+        "display_title": "Bifrost Middleware [" + ("b" * 32) + "]",
         "status": "completed",
         "conclusion": "success",
     }
     client = GitHubReleaseClient(session=_JsonSession([run]))
 
-    client.verify_workflow_run("v1.25.0", source_sha, "12345", "1")
+    client.verify_workflow_run("v1.25.0", source_sha, "12345", "1", "b" * 32)
 
     run["conclusion"] = "failure"
     failed = GitHubReleaseClient(session=_JsonSession([run]))
     with pytest.raises(BifrostInstallError, match="successful exact-tag"):
-        failed.verify_workflow_run("v1.25.0", source_sha, "12345", "1")
+        failed.verify_workflow_run("v1.25.0", source_sha, "12345", "1", "b" * 32)
+
+    run["conclusion"] = "success"
+    run["display_title"] = "Bifrost Middleware [wrong]"
+    wrong_title = GitHubReleaseClient(session=_JsonSession([run]))
+    with pytest.raises(BifrostInstallError, match="successful exact-tag"):
+        wrong_title.verify_workflow_run("v1.25.0", source_sha, "12345", "1", "b" * 32)
 
 
 def test_existing_plugin_symlink_is_rejected(tmp_path):
     installer, destination, _metadata = _installer(tmp_path)
-    artifact = load_compatibility()["platforms"][0]["artifact"]
+    artifact = _variant(load_compatibility())["platforms"][0]["artifact"]
     target = tmp_path / "target.so"
     target.write_bytes(_fake_client(installer).plugin)
     (destination / artifact).symlink_to(target)
@@ -394,6 +536,7 @@ def test_existing_plugin_symlink_is_rejected(tmp_path):
         installer.install(
             release="v1.25.0",
             destination=destination,
+            bifrost_version="2.6.0",
             host_os="linux",
             architecture="amd64",
         )
@@ -413,7 +556,7 @@ def test_destination_rejects_group_writable_ancestor(tmp_path):
 
 def test_pair_publication_rolls_back_when_second_replace_fails(tmp_path):
     installer, destination, _metadata = _installer(tmp_path)
-    artifact = load_compatibility()["platforms"][0]["artifact"]
+    artifact = _variant(load_compatibility())["platforms"][0]["artifact"]
     plugin_path = destination / artifact
     checksum_path = destination / f"{artifact}.sha256"
     old_plugin = b"old plugin"

@@ -345,7 +345,7 @@ jobs:
       - name: Download Bifrost plugins and sidecars
         uses: actions/download-artifact@v8
         with:
-          pattern: ai-guardian-bifrost-v*-go*-linux-*-${{ needs.resolve-source.outputs.source_sha }}
+          pattern: ai-guardian-bifrost-range-*-r*-go*-linux-*-${{ needs.resolve-source.outputs.source_sha }}
           path: dist
           merge-multiple: true
       - name: Write RC provenance

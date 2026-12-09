@@ -22,4 +22,6 @@ def test_wheel_contains_bifrost_compatibility_resource(tmp_path):
         metadata = json.loads(wheel.read(resource_name))
 
     assert metadata["plugin"] == "ai-guardian-bifrost"
-    assert metadata["platforms"]
+    assert metadata["schema_version"] == 3
+    assert len(metadata["variants"]) == 1
+    assert len(metadata["variants"][0]["tested_hosts"]) >= 2

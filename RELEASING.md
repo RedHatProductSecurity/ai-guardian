@@ -124,9 +124,11 @@ Each RC contains the same supported downloadable artifact types as a stable rele
 - One Python wheel and one source distribution, with matching package metadata.
 - Four OpenShell middleware archives: Linux x86_64/ARM64 GNU and macOS
   x86_64/ARM64. Every archive contains the executable, README and Apache license.
-- Two Linux glibc Bifrost plugins, for amd64 and arm64, with individual `.sha256`
-  sidecars. These use the same pinned Bifrost revision/Go toolchain, native build,
-  module tests and `plugin.Open` smoke validation as stable releases. Darwin and
+- One Linux glibc Bifrost plugin per qualified compatibility range and architecture
+  (currently two assets for `>=2.6.0,<=2.9.0`), with individual `.sha256`
+  sidecars. Each range is built from a pinned Bifrost revision and Go toolchain,
+  then loaded against every listed tested host revision; all artifact names,
+  sidecars, and provenance bindings must be complete and unique. Darwin and
   Windows Bifrost plugins are not supported.
 - Package/OpenShell and Bifrost build provenance, `checksums.txt`, and
   `rc-provenance.json`.

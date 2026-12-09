@@ -12,19 +12,24 @@
 
 ## Decision Summary
 
-AI Guardian Middleware for Bifrost should be an optional native Bifrost plugin,
-implemented in Go and built against one pinned Bifrost core revision and Go
-toolchain. The Bifrost plugin is an enforcement adapter; the AI Guardian Daemon
+AI Guardian Middleware for Bifrost is an optional native Bifrost plugin,
+implemented in Go and built once per qualified compatibility range. Each range
+names its build source version/revision/toolchain and the explicitly tested
+Bifrost host versions/revisions. The Bifrost plugin is an enforcement adapter;
+the AI Guardian Daemon
 remains the authority for scanning, policy evaluation, redaction, and security
 verdicts. The AI Guardian Broker is not on the mandatory data path and is only an
 optional transport/discovery option for a remote daemon.
 
-The implemented compatibility target is Bifrost OSS `v2.6.0`, represented by the
-`transports/v2.6.0` tag (commit `172617bb045c6f43d697843c115e64f0155ed143`).
-The runtime contract and dynamic loader checks qualify this pinned target. The
-The plugin artifact must not be loaded into a host with a different compiled
-hook contract; the pinned revision, toolchain, and dynamic-loader checks are the
-compatibility gate.
+The current qualified range is `>=2.6.0,<=2.9.0`, built from OSS Bifrost
+`v2.6.0` at `172617bb045c6f43d697843c115e64f0155ed143` with Go `1.27.4`.
+Dynamic loader checks passed against host sources v2.6.0
+(`172617bb045c6f43d697843c115e64f0155ed143`), v2.7.0
+(`d979e72f205e5ae445002af5cd60d37ee09d22da`), v2.8.0
+(`310ffd6e4a27231083399c5f206b5ef8265f95e4`), and v2.9.0
+(`0b3f2a6bef7a6fe52f31fd7a7bde524d96a9492e`), all with Go `1.27.4`. The plugin
+must not be loaded outside a declared range or with a different hook contract,
+source/toolchain, or host tuple.
 
 The MVP should enforce:
 
@@ -52,7 +57,7 @@ version.
 
 ```text
 go/bifrost-middleware/
-├── compatibility.json       # pinned Bifrost revision/toolchain/artifacts
+├── compatibility.json       # qualified ranges, tested hosts, artifacts
 ├── go.mod                   # Go 1.27.4 module boundary
 ├── client.go                # daemon transport and failure-mode policy
 ├── plugin.go                # exported Bifrost hooks and verdict mapping
@@ -66,10 +71,11 @@ because Go's standard `plugin` mechanism does not provide a supported Windows
 implementation. Artifact names, target priority, and runtime requirements are
 tracked in `go/bifrost-middleware/compatibility.json`.
 
-Release filenames include all host-selection inputs, for example
-`ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so`. Users should select the
-asset matching their installed Bifrost version, Go toolchain, operating system,
-and architecture rather than choosing by CPU architecture alone.
+Release filenames include the supported range, build source revision, Go
+toolchain, operating system, and architecture, for example
+`ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so`.
+Users must provide the target Bifrost runtime version; the installer selects
+exactly one non-overlapping range and never chooses by CPU architecture alone.
 
 The plugin is not independently portable merely because its CPU architecture
 matches the host. Bifrost must be built with dynamic plugin loading enabled,
@@ -88,12 +94,12 @@ release provenance record from that same release. These are separate release
 assets, not files installed by `pip install ai-guardian` or included in GitHub's
 automatically generated source archives.
 
-For the current pinned Bifrost `v2.6.0` / Go `1.27.4` matrix:
+For the current qualified Bifrost range:
 
-| Bifrost Host Platform | Plugin Asset |
-| --- | --- |
-| Linux x86_64 / amd64 | `ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so` |
-| Linux aarch64 / arm64 | `ai-guardian-bifrost-v2.6.0-go1.27.4-linux-arm64.so` |
+| Supported Bifrost range | Host Platform | Plugin Asset |
+| --- | --- | --- |
+| `>=2.6.0,<=2.9.0` | Linux x86_64 / amd64 | `ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so` |
+| `>=2.6.0,<=2.9.0` | Linux aarch64 / arm64 | `ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-arm64.so` |
 
 The AI Guardian release tag selects the release containing the files; the
 Bifrost and Go versions in the filename describe host compatibility, not the
@@ -107,7 +113,8 @@ and choose the matching asset name:
 
 ```bash
 TAG=vX.Y.Z
-ASSET=ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so
+ BIFROST_VERSION=2.9.0
+ASSET="ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so"
 gh release download "$TAG" --repo RedHatProductSecurity/ai-guardian \
   --pattern "$ASSET" --pattern "$ASSET.sha256" --pattern checksums.txt
 sha256sum -c "$ASSET.sha256"
@@ -267,8 +274,8 @@ that `PreLLMHook` is the short-circuit-capable per-attempt seam. Therefore
 `PreRequestHook` must not be the sole security gate. It may record routing
 metadata, but enforcement must happen in `PreLLMHook` before each provider call.
 
-The plugin must pin and verify all of the following against the selected
-`v2.6.0` source before implementation:
+The plugin must pin and verify all of the following against each selected
+Bifrost source revision before implementation:
 
 - exact exported function signatures and schema field availability;
 - whether a `PreLLMHook` short-circuit is classified as a provider error;
@@ -410,7 +417,7 @@ bounded byte counts, decision, reason code, and audit-safe finding summaries.
 | Automatic memory generation | LLM hook path | Candidate coverage; verify independent background client configuration | Validate, then yes |
 | Non-streaming response | `PostLLMHook` | Suitable for pre-delivery inspection if no earlier commitment | Yes |
 | Streaming response | `PostLLMHook` plus `HTTPTransportStreamChunkHook` | Chat/text-completion streams require a single choice at index 0; Responses API stream events are also supported; both hooks and an active, clearable host stream gate are required | Bounded end-of-stream inspection before delivery; direct SDK consumers bypassing the HTTP guard are not verified |
-| Native realtime/WebSocket | setup/session hooks | No verified v2.6.0 frame hook; HTTP setup alone does not cover frames | Unsupported; fail closed until adapter/harness proof |
+| Native realtime/WebSocket | setup/session hooks | No verified v2.6.0 or v2.9.0 frame hook; HTTP setup alone does not cover frames | Unsupported; fail closed until adapter/harness proof |
 | ChatGPT OAuth passthrough | transport/auth path | Unverified; must prove credentials are never sent to daemon and content still reaches gate | Defer |
 | Gateway MCP operations | `PreMCPHook` / `PostMCPHook` | Generic request/result hooks provide bounded allowlisted content; connect/auth paths remain outside the seam | Yes for generic hooks; connect/auth unsupported |
 | Provider retry/fallback | per-attempt `PreLLMHook` | Must be tested as a security invariant | Yes |
@@ -446,10 +453,10 @@ both modes and must never become provider retries.
 ### Realtime/WebSocket enforcement boundary
 
 The current Bifrost plugin does not claim native realtime/WebSocket coverage.
-The v2.6.0 compatibility target verifies the HTTP and LLM hook surface, but it
-does not establish that an upgrade hook observes the complete session or that
-frame decisions occur before delivery. Therefore the native realtime path is
-unsupported rather than implicitly allowed.
+The `>=2.6.0,<=2.9.0` compatibility range verifies the HTTP and LLM hook surface
+against each listed host revision, but neither establishes that an upgrade hook
+observes the complete session or that frame decisions occur before delivery.
+Therefore the native realtime path is unsupported rather than implicitly allowed.
 
 The Go middleware includes a bounded `webSocketSession` contract for a future
 adapter. A compliant adapter must gate the upgrade, inspect complete text
@@ -510,8 +517,9 @@ risk by holding chunks until the final bounded decision.
 
 - Bifrost plugin documentation: <https://docs.getbifrost.ai/plugins/getting-started>
 - Bifrost Go plugin guide: <https://docs.getbifrost.ai/plugins/writing-go-plugin.md>
-- Initial source target: `transports/v2.6.0`, commit
-  `172617bb045c6f43d697843c115e64f0155ed143`
+- Qualified source targets: `transports/v2.6.0`, commit
+  `172617bb045c6f43d697843c115e64f0155ed143`, and `transports/v2.9.0`, commit
+  `0b3f2a6bef7a6fe52f31fd7a7bde524d96a9492e`; both use Go `1.27.4`
 - OpenShell middleware README: `rust/openshell-middleware/README.md`
 - OpenShell daemon contract: `rust/openshell-middleware/src/daemon.rs`
 - OpenShell policy mapping: `rust/openshell-middleware/src/policy.rs`

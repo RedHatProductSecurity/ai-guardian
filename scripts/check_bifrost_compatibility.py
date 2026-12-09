@@ -21,6 +21,10 @@ BIFROST_REPOSITORY = "maximhq/bifrost"
 GO_RELEASES_ENDPOINT = "https://go.dev/dl/?mode=json"
 ROOT = Path(__file__).resolve().parents[1]
 COMPATIBILITY_PATH = ROOT / "go/bifrost-middleware/compatibility.json"
+sys.path.insert(0, str(ROOT / "src"))
+
+from ai_guardian.bifrost_compatibility import validate_compatibility
+
 ISSUE_TITLE = "Bifrost compatibility review"
 ISSUE_LABEL = "bifrost-compatibility"
 ISSUE_LABEL_COLOR = "1d76db"
@@ -39,9 +43,60 @@ SHA = re.compile(r"[0-9a-f]{40}", re.ASCII)
 
 @dataclass(frozen=True)
 class Compatibility:
-    bifrost_version: str
-    bifrost_revision: str
-    go_version: str
+    metadata: dict[str, Any]
+    variants: tuple[dict[str, Any], ...]
+
+    @property
+    def bifrost_version(self) -> str:
+        return max(
+            (
+                host["version"]
+                for variant in self.variants
+                for host in variant["tested_hosts"]
+            ),
+            key=semver,
+        )
+
+    @property
+    def bifrost_revision(self) -> str:
+        for variant in self.variants:
+            for host in variant["tested_hosts"]:
+                if host["version"] == self.bifrost_version:
+                    return host["revision"]
+        raise ValueError("invalid_metadata")
+
+    @property
+    def go_version(self) -> str:
+        return max(
+            (
+                host["go"]
+                for variant in self.variants
+                for host in variant["tested_hosts"]
+            ),
+            key=go_version,
+        )
+
+    @property
+    def versions(self) -> tuple[str, ...]:
+        return tuple(
+            host["version"]
+            for variant in self.variants
+            for host in variant["tested_hosts"]
+        )
+
+    @property
+    def revisions(self) -> tuple[str, ...]:
+        return tuple(
+            host["revision"]
+            for variant in self.variants
+            for host in variant["tested_hosts"]
+        )
+
+    @property
+    def go_versions(self) -> tuple[str, ...]:
+        return tuple(
+            host["go"] for variant in self.variants for host in variant["tested_hosts"]
+        )
 
 
 @dataclass(frozen=True)
@@ -83,39 +138,13 @@ def go_version(value: Any, *, prefixed: bool = False) -> tuple[int, int, int]:
 
 
 def read_contract(root: Path = ROOT) -> Compatibility:
-    """Read and validate the single source of truth for the supported tuple."""
+    """Read and validate the versioned source of truth for supported tuples."""
     path = root / COMPATIBILITY_PATH.relative_to(ROOT)
-    metadata = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(metadata, dict):
-        raise ValueError("invalid_metadata")
-    bifrost = metadata.get("bifrost")
-    toolchain = metadata.get("toolchain")
-    if not isinstance(bifrost, dict) or not isinstance(toolchain, dict):
-        raise ValueError("invalid_metadata")
-
-    version = bifrost.get("version")
-    revision = bifrost.get("revision")
-    go = toolchain.get("go")
-    if not isinstance(version, str) or not isinstance(go, str):
-        raise ValueError("invalid_metadata")
-    semver(version)
-    if not isinstance(revision, str) or SHA.fullmatch(revision) is None:
-        raise ValueError("invalid_metadata")
-    go_version(go)
-
-    platforms = metadata.get("platforms")
-    if not isinstance(platforms, list) or not platforms:
-        raise ValueError("invalid_metadata")
-    for platform in platforms:
-        if not isinstance(platform, dict):
-            raise ValueError("invalid_metadata")
-        architecture = platform.get("architecture")
-        artifact = platform.get("artifact")
-        expected = f"ai-guardian-bifrost-v{version}-go{go}-linux-{architecture}.so"
-        if not isinstance(architecture, str) or artifact != expected:
-            raise ValueError("invalid_metadata")
-
-    return Compatibility(version, revision, go)
+    try:
+        metadata = validate_compatibility(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("invalid_metadata") from exc
+    return Compatibility(metadata, tuple(metadata["variants"]))
 
 
 def _single_reference(
@@ -139,44 +168,56 @@ def _single_reference(
 
 
 def validate_references(root: Path, compatibility: Compatibility) -> list[str]:
-    """Report duplicated tuple references without changing any production pin."""
+    """Report stale single-version references without changing production pins."""
     mismatches: list[str] = []
     for relative in (
         ".github/workflows/bifrost-build.yml",
         ".github/workflows/bifrost-runtime-contract.yml",
     ):
-        for key, expected in (
-            ("GO_VERSION", compatibility.go_version),
-            ("BIFROST_VERSION", compatibility.bifrost_version),
-            ("BIFROST_REVISION", compatibility.bifrost_revision),
+        path = root / relative
+        if not path.is_file():
+            mismatches.append(f"{relative}: file is missing")
+            continue
+        text = path.read_text(encoding="utf-8")
+        if re.search(
+            r"^\s*(?:GO_VERSION|BIFROST_VERSION|BIFROST_REVISION):(?!\s*\$\{\{)",
+            text,
+            re.MULTILINE,
         ):
-            _single_reference(
-                root,
-                relative,
-                rf'^\s*{key}:\s*["\']([^"\']+)["\']\s*$',
-                expected,
-                mismatches,
-            )
+            mismatches.append(f"{relative}: contains a single-version pin")
+        if "variants" not in text or "validate_compatibility" not in text:
+            mismatches.append(f"{relative}: does not consume the versioned matrix")
 
-    for key, expected in (
-        ("GO_VERSION", compatibility.go_version),
-        ("BIFROST_VERSION", compatibility.bifrost_version),
-        ("BIFROST_REVISION", compatibility.bifrost_revision),
-    ):
-        _single_reference(
-            root,
-            "scripts/nightly_rc.py",
-            rf'^{key}\s*=\s*["\']([^"\']+)["\']\s*$',
-            expected,
-            mismatches,
+    nightly = root / "scripts/nightly_rc.py"
+    if not nightly.is_file():
+        mismatches.append(
+            "scripts/nightly_rc.py: does not consume the versioned matrix"
         )
-    _single_reference(
-        root,
-        "go/bifrost-middleware/go.mod",
-        r"^go\s+([0-9]+(?:\.[0-9]+){1,2})\s*$",
-        compatibility.go_version,
-        mismatches,
-    )
+    else:
+        nightly_text = nightly.read_text(encoding="utf-8")
+        if "BIFROST_VARIANTS" not in nightly_text:
+            mismatches.append(
+                "scripts/nightly_rc.py: does not consume the versioned matrix"
+            )
+        if re.search(
+            r"^\s*(?:GO_VERSION|BIFROST_VERSION|BIFROST_REVISION)\s*=",
+            nightly_text,
+            re.MULTILINE,
+        ):
+            mismatches.append("scripts/nightly_rc.py: contains a single-version pin")
+    module = root / "go/bifrost-middleware/go.mod"
+    if not module.is_file():
+        mismatches.append("go/bifrost-middleware/go.mod: file is missing")
+    else:
+        matches = re.findall(
+            r"^go\s+([0-9]+(?:\.[0-9]+){1,2})\s*$",
+            module.read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+        if len(matches) != 1 or matches[0] not in compatibility.go_versions:
+            mismatches.append(
+                "go/bifrost-middleware/go.mod: Go version is not qualified"
+            )
     return mismatches
 
 
@@ -195,6 +236,14 @@ def _flatten_pages(payload: Any) -> list[dict[str, Any]]:
 
 
 def latest_bifrost_release(payload: Any) -> BifrostRelease:
+    return max(
+        stable_bifrost_releases(payload).values(),
+        key=lambda item: semver(item.version),
+    )
+
+
+def stable_bifrost_releases(payload: Any) -> dict[str, BifrostRelease]:
+    """Return every stable transport release, rejecting duplicate versions."""
     candidates: list[tuple[tuple[int, int, int], BifrostRelease]] = []
     for item in _flatten_pages(payload):
         tag = item.get("tag_name")
@@ -219,7 +268,12 @@ def latest_bifrost_release(payload: Any) -> BifrostRelease:
         candidates.append((semver(version), BifrostRelease(version, tag, url)))
     if not candidates:
         raise ValueError("no_stable_bifrost_release")
-    return max(candidates, key=lambda item: item[0])[1]
+    releases: dict[str, BifrostRelease] = {}
+    for _parsed, release in candidates:
+        if release.version in releases:
+            raise ValueError("duplicate_stable_bifrost_release")
+        releases[release.version] = release
+    return releases
 
 
 def stable_go_releases(payload: Any) -> list[GoRelease]:
@@ -405,7 +459,9 @@ def review_body(
     candidate: dict[str, str] | None,
     reasons: list[str],
     mismatches: list[str],
+    variant_results: list[dict[str, Any]] | None = None,
 ) -> str:
+    variant_results = variant_results or []
     candidate_lines = [
         f"- Latest stable transport: [{latest_bifrost.tag}]({latest_bifrost.url})",
     ]
@@ -440,10 +496,16 @@ The monthly monitor found a Bifrost compatibility change or an inconsistent
 repository reference. This issue is intentionally reused for the outstanding
 qualification decision.
 
-### Current qualified tuple
+### Current qualified matrix
 
-- Bifrost: `{compatibility.bifrost_version}` at [{compatibility.bifrost_revision[:12]}]({commit_url(compatibility.bifrost_revision)})
-- Go toolchain: [{compatibility.go_version}]({go_url(compatibility.go_version)})
+{chr(10).join(
+    f"- Range `{variant['id']}` ({variant['compatibility_range']}) built from "
+    f"Bifrost `{variant['bifrost']['version']}` at "
+    f"[{variant['bifrost']['revision'][:12]}]({commit_url(variant['bifrost']['revision'])}), "
+    f"Go [{variant['toolchain']['go']}]({go_url(variant['toolchain']['go'])}); "
+    f"tested hosts: {', '.join(host['version'] for host in variant['tested_hosts'])}"
+    for variant in compatibility.variants
+)}
 
 ### Upstream candidates
 
@@ -451,6 +513,16 @@ qualification decision.
 - Latest stable Go release: [{latest_go.version}]({go_url(latest_go.version)})
 - Latest stable Go release in the current `{compatibility.go_version.rsplit('.', 1)[0]}` line: {current_series}
 - Candidate Bifrost Go requirement: {candidate_go}
+
+### Per-version checks
+
+{chr(10).join(
+    f"- Range `{item['range_id']}` host Bifrost `{item['version']}`: "
+    f"tag `{item.get('tag', 'missing')}`, "
+    f"revision `{item.get('observed_revision', 'not resolved')}`, "
+    f"Go `{item.get('observed_go', 'not resolved')}`"
+    for item in variant_results
+ ) or "- No per-version checks were returned."}
 
 ### Detection reasons
 
@@ -462,7 +534,7 @@ qualification decision.
 
 ### Manual qualification checklist
 
-- [ ] Select and update one Bifrost revision and exact Go toolchain in the compatibility contract and every aligned reference.
+- [ ] Select and update a Bifrost revision and exact Go toolchain in each compatibility variant.
 - [ ] Rebuild Linux amd64 and arm64 plugins from the selected Bifrost source and Go toolchain.
 - [ ] Regenerate artifact names, SHA-256 sidecars, release provenance, and nightly metadata.
 - [ ] Run Go unit tests and dynamic host/plugin loading on both architectures.
@@ -535,24 +607,94 @@ def monitor(
     repo = validated_repo(repo)
     compatibility = read_contract(root)
     mismatches = validate_references(root, compatibility)
-    latest_bifrost = latest_bifrost_release(fetch_bifrost_releases())
+    stable_releases = stable_bifrost_releases(fetch_bifrost_releases())
+    latest_bifrost = max(
+        stable_releases.values(), key=lambda item: semver(item.version)
+    )
     go_payload = fetch_go_releases()
     latest_go = latest_go_release(go_payload)
-    current_series_go = latest_go_release(
-        go_payload, go_version(compatibility.go_version)[:2]
-    )
     if latest_go is None:
         raise ValueError("no_latest_go_release")
+    current_series_releases = {
+        qualified: latest_go_release(go_payload, go_version(qualified)[:2])
+        for qualified in sorted(set(compatibility.go_versions), key=go_version)
+    }
+    series_candidates = [
+        release for release in current_series_releases.values() if release is not None
+    ]
+    current_series_go = max(
+        series_candidates, key=lambda item: item.parsed, default=None
+    )
 
-    current_bifrost = semver(compatibility.bifrost_version)
+    current_bifrost = max(map(semver, compatibility.versions))
     latest_bifrost_parsed = semver(latest_bifrost.version)
-    current_go = go_version(compatibility.go_version)
+    current_go = max(map(go_version, compatibility.go_versions))
+    resolved_revisions: dict[str, str] = {}
+    resolved_go: dict[str, str] = {}
+
+    def resolve_release(release: BifrostRelease) -> tuple[str, str]:
+        revision = resolved_revisions.get(release.tag)
+        if revision is None:
+            revision = resolve_bifrost_revision(release.tag)
+            resolved_revisions[release.tag] = revision
+        requirement = resolved_go.get(revision)
+        if requirement is None:
+            requirement = fetch_bifrost_go_requirement(revision)
+            resolved_go[revision] = requirement
+        return revision, requirement
+
+    reasons: list[str] = []
+    variant_results: list[dict[str, Any]] = []
+    for variant in compatibility.variants:
+        for host in variant["tested_hosts"]:
+            version = host["version"]
+            qualified_revision = host["revision"]
+            qualified_go = host["go"]
+            release = stable_releases.get(version)
+            result = {
+                "range_id": variant["id"],
+                "compatibility_range": variant["compatibility_range"],
+                "version": version,
+                "qualified_revision": qualified_revision,
+                "qualified_go": qualified_go,
+                "tag": release.tag if release is not None else None,
+                "observed_revision": None,
+                "observed_go": None,
+                "status": "missing" if release is None else "checked",
+            }
+            if release is None:
+                reasons.append(
+                    f"tested Bifrost {version} for range {variant['id']} "
+                    "has no stable upstream transport tag"
+                )
+                variant_results.append(result)
+                continue
+            observed_revision, observed_go = resolve_release(release)
+            result["observed_revision"] = observed_revision
+            result["observed_go"] = observed_go
+            if observed_revision != qualified_revision:
+                reasons.append(
+                    f"Bifrost {version} tag resolves to revision {observed_revision[:12]}, "
+                    f"not the qualified {qualified_revision[:12]}"
+                )
+            if observed_go != qualified_go:
+                reasons.append(
+                    f"Bifrost {version} declares Go {observed_go}, "
+                    f"not the qualified {qualified_go}"
+                )
+            series_release = latest_go_release(go_payload, go_version(qualified_go)[:2])
+            if series_release is not None and series_release.parsed > go_version(
+                qualified_go
+            ):
+                reasons.append(
+                    f"a newer Go patch release is available for Bifrost {version} "
+                    f"({series_release.version})"
+                )
+            variant_results.append(result)
+
     candidate: dict[str, str] | None = None
-    candidate_revision: str | None = None
-    candidate_go_requirement: str | None = None
-    if latest_bifrost_parsed >= current_bifrost:
-        candidate_revision = resolve_bifrost_revision(latest_bifrost.tag)
-        candidate_go_requirement = fetch_bifrost_go_requirement(candidate_revision)
+    if latest_bifrost_parsed > current_bifrost:
+        candidate_revision, candidate_go_requirement = resolve_release(latest_bifrost)
         candidate = {
             "version": latest_bifrost.version,
             "tag": latest_bifrost.tag,
@@ -562,49 +704,33 @@ def monitor(
             "go_requirement": candidate_go_requirement,
             "go_mod_url": go_mod_url(candidate_revision),
         }
-
-    reasons: list[str] = []
     if latest_bifrost_parsed > current_bifrost:
         reasons.append(
             f"newer Bifrost transport release is available ({latest_bifrost.version})"
         )
     if latest_go.parsed > current_go:
         reasons.append(f"newer stable Go release is available ({latest_go.version})")
-    if current_series_go is not None and current_series_go.parsed > current_go:
-        reasons.append(
-            "a newer patch release is available in the current Go line "
-            f"({current_series_go.version})"
-        )
-    if (
-        candidate_revision == compatibility.bifrost_revision
-        and latest_bifrost_parsed == current_bifrost
-    ):
-        candidate_revision = None
-        candidate = None
-    elif candidate_revision is not None and latest_bifrost_parsed == current_bifrost:
-        reasons.append("the current Bifrost version resolves to a different revision")
-    if (
-        candidate_go_requirement is not None
-        and candidate_go_requirement != compatibility.go_version
-    ):
-        reasons.append(
-            "the candidate Bifrost source declares a different Go requirement "
-            f"({candidate_go_requirement})"
-        )
     if mismatches:
-        reasons.append(
-            "duplicated repository references do not match the compatibility contract"
-        )
+        reasons.append("repository references contain stale single-version assumptions")
 
     result: dict[str, Any] = {
         "current": {
-            "bifrost": compatibility.bifrost_version,
-            "revision": compatibility.bifrost_revision,
-            "go": compatibility.go_version,
+            "ranges": [
+                {
+                    "id": variant["id"],
+                    "compatibility_range": variant["compatibility_range"],
+                    "build_version": variant["bifrost"]["version"],
+                    "build_revision": variant["bifrost"]["revision"],
+                    "go": variant["toolchain"]["go"],
+                    "tested_hosts": variant["tested_hosts"],
+                }
+                for variant in compatibility.variants
+            ],
         },
         "latest_bifrost": latest_bifrost.version,
         "latest_go": latest_go.version,
         "current_series_go": current_series_go.version if current_series_go else None,
+        "variants": variant_results,
         "candidate": candidate,
         "mismatches": mismatches,
         "reasons": reasons,
@@ -621,6 +747,7 @@ def monitor(
         candidate,
         reasons,
         mismatches,
+        variant_results,
     )
     existing = open_review_issue(issue_pages(repo))
     if existing is not None:

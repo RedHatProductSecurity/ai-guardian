@@ -9,14 +9,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from ai_guardian.bifrost_compatibility import artifact_bindings
+
 TAG = "v1.24.0"
 SHA = "a" * 40
 ATTEMPT = "c" * 32
 REPOSITORY = "RedHatProductSecurity/ai-guardian"
-PLUGINS = {
-    f"ai-guardian-bifrost-v2.6.0-go1.27.4-linux-{arch}.so"
-    for arch in ("amd64", "arm64")
-}
 PACKAGES = {
     "ai_guardian-1.24.0-py3-none-any.whl": b"synthetic wheel",
     "ai_guardian-1.24.0.tar.gz": b"synthetic source archive",
@@ -24,18 +22,49 @@ PACKAGES = {
     "ai-guardian-openshell-middleware-1.24.0-aarch64-unknown-linux-gnu.tar.gz": b"arm64 openshell",
 }
 METADATA = {
-    "bifrost": {"version": "2.6.0", "revision": "d" * 40},
-    "toolchain": {"go": "1.27.4"},
-    "platforms": [
+    "plugin": "ai-guardian-bifrost",
+    "schema_version": 3,
+    "source_repository": "maximhq/bifrost",
+    "variants": [
         {
-            "os": "linux",
-            "architecture": arch,
-            "libc": "glibc",
-            "artifact": f"ai-guardian-bifrost-v2.6.0-go1.27.4-linux-{arch}.so",
+            "id": "test-range",
+            "compatibility_range": ">=2.6.0,<=2.9.0",
+            "bifrost": {
+                "version": "2.6.0",
+                "revision": "d" * 40,
+                "hook_contract": "PreLLMHook/PostLLMHook/PreMCPHook/PostMCPHook/HTTPTransportStreamChunkHook",
+                "build_mode": "dynamic-plugin",
+            },
+            "toolchain": {"go": "1.27.4"},
+            "tested_hosts": [
+                {"version": version, "revision": revision, "go": "1.27.4"}
+                for version, revision in (
+                    ("2.6.0", "d" * 40),
+                    ("2.7.0", "e" * 40),
+                    ("2.8.0", "f" * 40),
+                    ("2.9.0", "1" * 40),
+                )
+            ],
+            "platforms": [
+                {
+                    "os": "linux",
+                    "architecture": arch,
+                    "libc": "glibc",
+                    "artifact": f"ai-guardian-bifrost-range-2.6.0-2.9.0-r{'d' * 40}-go1.27.4-linux-{arch}.so",
+                }
+                for arch in ("amd64", "arm64")
+            ],
+            "unsupported": [],
+            "runtime_requirements": ["test requirement"],
         }
-        for arch in ("amd64", "arm64")
     ],
 }
+PLUGINS = {
+    platform["artifact"]
+    for variant in METADATA["variants"]
+    for platform in variant["platforms"]
+}
+ASSET_METADATA = artifact_bindings(METADATA)
 
 
 def manifest(payloads):
@@ -120,7 +149,11 @@ def release(helper, monkeypatch, tmp_path, source_env):
     records = {
         "package-provenance.json": provenance(PACKAGES, 11),
         "bifrost-provenance.json": provenance(
-            bifrost, 22, attempt_id=ATTEMPT, compatibility=METADATA
+            bifrost,
+            22,
+            attempt_id=ATTEMPT,
+            compatibility=METADATA,
+            asset_metadata=ASSET_METADATA,
         ),
     }
     payloads.update(
@@ -868,7 +901,12 @@ def test_finalize_requires_exact_successful_run_attempt(
 
 
 @pytest.mark.parametrize(
-    "field,value", [("attempt_id", "e" * 32), ("compatibility", {})]
+    "field,value",
+    [
+        ("attempt_id", "e" * 32),
+        ("compatibility", {}),
+        ("asset_metadata", {}),
+    ],
 )
 def test_finalize_requires_correlated_bifrost_metadata(helper, release, field, value):
     release.records["bifrost-provenance.json"][field] = value
