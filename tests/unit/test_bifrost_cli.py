@@ -50,6 +50,8 @@ def test_bifrost_install_does_not_autostart_daemon(monkeypatch, capsys, tmp_path
             "v1.25.0",
             "--destination",
             str(tmp_path / "plugins"),
+            "--bifrost-version",
+            "2.6.0",
             "--json",
         ],
     )
@@ -59,6 +61,7 @@ def test_bifrost_install_does_not_autostart_daemon(monkeypatch, capsys, tmp_path
     install.assert_called_once_with(
         release="v1.25.0",
         destination=str(tmp_path / "plugins"),
+        bifrost_version="2.6.0",
         host_os=None,
         architecture=None,
         libc="glibc",
@@ -89,6 +92,8 @@ def test_bifrost_install_errors_are_machine_readable(monkeypatch, capsys, tmp_pa
             "v1.25.0",
             "--destination",
             str(tmp_path / "plugins"),
+            "--bifrost-version",
+            "2.6.0",
             "--json",
         ],
     )

@@ -13,9 +13,6 @@ permissions:
   actions: read
 
 env:
-  GO_VERSION: "1.27.4"
-  BIFROST_VERSION: "2.6.0"
-  BIFROST_REVISION: "172617bb045c6f43d697843c115e64f0155ed143"
   MODULE_DIR: "go/bifrost-middleware"
   GH_TOKEN: ${{ github.token }}
 
@@ -44,44 +41,59 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import sys
           from pathlib import Path
 
-          metadata = json.loads(Path("compatibility.json").read_text())
-          assert metadata["bifrost"]["version"] == os.environ["BIFROST_VERSION"]
-          assert metadata["bifrost"]["revision"] == os.environ["BIFROST_REVISION"]
-          assert metadata["toolchain"]["go"] == os.environ["GO_VERSION"]
-          assert metadata["bifrost"]["build_mode"] == "dynamic-plugin"
+          sys.path.insert(0, str(Path("../..") / "src"))
+          from ai_guardian.bifrost_compatibility import validate_compatibility
+
+          metadata = validate_compatibility(
+              json.loads(Path("compatibility.json").read_text(encoding="utf-8"))
+          )
+          variants = metadata["variants"]
+          assert variants
           native = {
               "amd64": {"runner": "ubuntu-24.04", "goamd64": "v1", "goarm64": ""},
               "arm64": {"runner": "ubuntu-24.04-arm", "goamd64": "", "goarm64": "v8.0"},
           }
-          platforms = metadata["platforms"]
-          assert len(platforms) == len(native)
-          assert {item["architecture"] for item in platforms} == set(native)
           matrix = []
-          for item in platforms:
-              arch = item["architecture"]
-              assert item["os"] == "linux" and item["libc"] == "glibc"
-              artifact = (
-                  f"ai-guardian-bifrost-v{os.environ['BIFROST_VERSION']}"
-                  f"-go{os.environ['GO_VERSION']}-linux-{arch}.so"
-              )
-              assert item["artifact"] == artifact
-              matrix.append({"goarch": arch, "artifact": artifact, **native[arch]})
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+          for variant in variants:
+              bifrost = variant["bifrost"]
+              go_version = variant["toolchain"]["go"]
+              for item in variant["platforms"]:
+                  arch = item["architecture"]
+                  assert arch in native
+                  matrix.append(
+                      {
+                          "range_id": variant["id"],
+                          "bifrost_build_version": bifrost["version"],
+                          "bifrost_build_revision": bifrost["revision"],
+                          "compatibility_range": variant["compatibility_range"],
+                          "tested_hosts": variant["tested_hosts"],
+                          "go_version": go_version,
+                          "goarch": arch,
+                          "artifact": item["artifact"],
+                          **native[arch],
+                      }
+                  )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               print("matrix=" + json.dumps({"include": matrix}), file=output)
           PY
 
       - name: Check module declaration
-        run: grep -Fq 'go 1.27.4' "${MODULE_DIR}/go.mod"
+        run: grep -Eq '^go [0-9]+\.[0-9]+\.[0-9]+$' "${MODULE_DIR}/go.mod"
 
   build:
-    name: Build plugin (${{ matrix.goarch }})
+    name: Build plugin (${{ matrix.range_id }}, ${{ matrix.goarch }})
     needs: metadata
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.metadata.outputs.matrix) }}
+    env:
+      BIFROST_DIR: .bifrost-${{ matrix.range_id }}-${{ matrix.goarch }}
+      GOMODCACHE: ${{ runner.temp }}/bifrost-gomod-${{ matrix.range_id }}-${{ matrix.goarch }}
+      GOCACHE: ${{ runner.temp }}/bifrost-gocache-${{ matrix.range_id }}-${{ matrix.goarch }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -96,46 +108,46 @@ jobs:
         id: restore
         if: github.run_attempt > 1
         env:
-          ARTIFACT_NAME: ai-guardian-bifrost-v${{ env.BIFROST_VERSION }}-go${{ env.GO_VERSION }}-linux-${{ matrix.goarch }}-${{ inputs.source_ref }}
+          ARTIFACT_NAME: ${{ matrix.artifact }}-${{ inputs.source_ref }}
         run: |
           set -euo pipefail
-          NAMES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.expired == false) | .name')
+          names=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.expired == false) | .name')
           while IFS= read -r name; do
             if [[ "$name" == "$ARTIFACT_NAME" ]]; then
               gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir "${MODULE_DIR}/dist"
               echo "restored=true" >> "$GITHUB_OUTPUT"
               break
             fi
-          done <<< "$NAMES"
+          done <<< "$names"
 
       - name: Check out pinned Bifrost source
         if: steps.restore.outputs.restored != 'true'
         uses: actions/checkout@v7
         with:
           repository: maximhq/bifrost
-          ref: ${{ env.BIFROST_REVISION }}
-          path: .bifrost
+          ref: ${{ matrix.bifrost_build_revision }}
+          path: ${{ env.BIFROST_DIR }}
           fetch-depth: 1
 
       - name: Set up pinned Go toolchain
         if: steps.restore.outputs.restored != 'true'
         uses: actions/setup-go@v7
         with:
-          go-version: ${{ env.GO_VERSION }}
-          check-latest: true
-          cache-dependency-path: ${{ env.MODULE_DIR }}/go.sum
+          go-version: ${{ matrix.go_version }}
+          check-latest: false
+          cache: false
 
-      - name: Verify toolchain
-        if: steps.restore.outputs.restored != 'true'
-        run: test "$(go version | awk '{print $3}')" = "go${GO_VERSION}"
-
-      - name: Verify Bifrost revision metadata
+      - name: Verify toolchain and Bifrost revision metadata
         if: steps.restore.outputs.restored != 'true'
         working-directory: ${{ env.MODULE_DIR }}
         run: |
-          test "$(python -c 'import json; print(json.load(open("compatibility.json"))["bifrost"]["revision"])')" = "${BIFROST_REVISION}"
-          test "$(python -c 'import json; print(json.load(open("compatibility.json"))["bifrost"]["version"])')" = "${BIFROST_VERSION}"
-          grep -Fq "go ${GO_VERSION}" "${GITHUB_WORKSPACE}/.bifrost/core/go.mod"
+          test "$(go version | awk '{print $3}')" = "go${{ matrix.go_version }}"
+          test "$(git -C "${GITHUB_WORKSPACE}/${BIFROST_DIR}" rev-parse HEAD)" = "$BIFROST_BUILD_REVISION"
+          grep -Fq "go ${{ matrix.go_version }}" "${GITHUB_WORKSPACE}/${BIFROST_DIR}/core/go.mod"
+        env:
+          RANGE_ID: ${{ matrix.range_id }}
+          BIFROST_BUILD_REVISION: ${{ matrix.bifrost_build_revision }}
+          GO_VERSION: ${{ matrix.go_version }}
 
       - name: Create shared Bifrost workspace
         if: steps.restore.outputs.restored != 'true'
@@ -144,32 +156,46 @@ jobs:
           import os
           from pathlib import Path
 
-          root = Path(os.environ["GITHUB_WORKSPACE"]) / ".bifrost"
-          modules = sorted(path.parent for path in root.rglob("go.mod"))
-          modules.append(Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["MODULE_DIR"])
-          workspace = Path(os.environ["RUNNER_TEMP"]) / "bifrost-ai-guardian.work"
+          root = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["BIFROST_DIR"]
+          modules = [root / "core", root / "framework"]
+          modules.append(
+              Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["MODULE_DIR"]
+          )
+          workspace = Path(os.environ["RUNNER_TEMP"]) / (
+              "bifrost-ai-guardian-"
+              + os.environ["RANGE_ID"]
+              + "-"
+              + os.environ["GOARCH"]
+              + ".work"
+          )
           lines = [f"go {os.environ['GO_VERSION']}", "", "use ("]
           lines.extend(f"\t{path}" for path in modules)
           lines.append(")")
           for module in ("core", "framework"):
-              lines.append(f"replace github.com/maximhq/bifrost/{module} v0.0.0-00010101000000-000000000000 => {root / module}")
-          workspace.write_text("\n".join(lines) + "\n")
+              lines.append(
+                  f"replace github.com/maximhq/bifrost/{module} "
+                  f"v0.0.0-00010101000000-000000000000 => {root / module}"
+              )
+          workspace.write_text("\n".join(lines) + "\n", encoding="utf-8")
           print(workspace)
           PY
+        env:
+          RANGE_ID: ${{ matrix.range_id }}
+          GO_VERSION: ${{ matrix.go_version }}
+          GOARCH: ${{ matrix.goarch }}
 
       - name: Verify module graph is unchanged
         if: steps.restore.outputs.restored != 'true'
         working-directory: ${{ env.MODULE_DIR }}
         env:
-          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian.work
-        run: |
-          git diff --exit-code -- go.mod go.sum
+          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian-${{ matrix.range_id }}-${{ matrix.goarch }}.work
+        run: git diff --exit-code -- go.mod go.sum
 
       - name: Test plugin module
         if: steps.restore.outputs.restored != 'true'
         working-directory: ${{ env.MODULE_DIR }}
         env:
-          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian.work
+          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian-${{ matrix.range_id }}-${{ matrix.goarch }}.work
         run: go test -mod=readonly ./...
 
       - name: Build shared object
@@ -179,7 +205,7 @@ jobs:
           GOOS: linux
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "1"
-          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian.work
+          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian-${{ matrix.range_id }}-${{ matrix.goarch }}.work
           GOAMD64: ${{ matrix.goamd64 }}
           GOARM64: ${{ matrix.goarm64 }}
         run: |
@@ -195,21 +221,20 @@ jobs:
       - name: Build and run plugin load smoke test
         if: steps.restore.outputs.restored != 'true'
         env:
-          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian.work
+          GOWORK: ${{ runner.temp }}/bifrost-ai-guardian-${{ matrix.range_id }}-${{ matrix.goarch }}.work
           GOOS: linux
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "1"
           GOAMD64: ${{ matrix.goamd64 }}
           GOARM64: ${{ matrix.goarm64 }}
         run: |
-          loader_dir="${RUNNER_TEMP}/bifrost-plugin-loader"
+          loader_dir="${RUNNER_TEMP}/bifrost-plugin-loader-${{ matrix.range_id }}-${{ matrix.goarch }}"
           mkdir -p "$loader_dir"
           cat > "$loader_dir/go.mod" <<EOF
           module bifrost-plugin-loader
 
-          go ${GO_VERSION}
+          go ${{ matrix.go_version }}
 
-          require github.com/maximhq/bifrost/core v1.16.0
           EOF
           cat > "$loader_dir/main.go" <<'EOF'
           package main
@@ -223,23 +248,23 @@ jobs:
           )
 
           func main() {
-              if len(os.Args) != 2 {
-                  panic("usage: plugin-loader plugin.so")
-              }
-              if _, err := plugin.Open(os.Args[1]); err != nil {
-                  panic(err)
-              }
+              if len(os.Args) != 2 { panic("usage: plugin-loader plugin.so") }
+              loaded, err := plugin.Open(os.Args[1])
+              if err != nil { panic(err) }
+              name, err := loaded.Lookup("GetName")
+              if err != nil { panic(err) }
+              if name.(func() string)() != "ai-guardian-bifrost" { panic("unexpected plugin name") }
               fmt.Println("plugin load successful")
           }
           EOF
           go work use "$loader_dir"
-          go build -mod=readonly -trimpath -o "$loader_dir/plugin-loader" "$loader_dir"
+          (cd "$loader_dir" && go build -mod=readonly -trimpath -o plugin-loader .)
           "$loader_dir/plugin-loader" "${MODULE_DIR}/dist/${{ matrix.artifact }}"
 
       - name: Upload CI artifact
         if: steps.restore.outputs.restored != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: ai-guardian-bifrost-v${{ env.BIFROST_VERSION }}-go${{ env.GO_VERSION }}-linux-${{ matrix.goarch }}-${{ inputs.source_ref }}
+          name: ${{ matrix.artifact }}-${{ inputs.source_ref }}
           path: ${{ env.MODULE_DIR }}/dist/
           if-no-files-found: error

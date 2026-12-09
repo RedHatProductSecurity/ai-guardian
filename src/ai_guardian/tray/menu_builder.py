@@ -3723,6 +3723,7 @@ class TrayMenuBuilder:
                 result = BifrostInstaller().install(
                     release=str(values.get("release") or "").strip(),
                     destination=str(values.get("destination") or "").strip(),
+                    bifrost_version=str(values.get("bifrost_version") or "").strip(),
                     host_os=None if host_os in {"", "auto"} else host_os,
                     architecture=(
                         None if architecture in {"", "auto"} else architecture
@@ -3798,6 +3799,14 @@ class TrayMenuBuilder:
                 "default": "",
                 "required": True,
                 "help": "Use an absolute operator-owned directory, not a project or user-content path.",
+            },
+            {
+                "name": "bifrost_version",
+                "label": "Qualified Bifrost version",
+                "type": "text",
+                "default": "",
+                "required": True,
+                "help": "Use the host transport version inside the qualified range, such as 2.6.0 or 2.9.0.",
             },
             {
                 "name": "host_os",

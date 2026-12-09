@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import shlex
 import shutil
 import subprocess
@@ -328,7 +329,7 @@ def test_plugin_checksum_verifies_sibling_release_downloads(tmp_path):
         if step.get("name") == "Write plugin checksum"
     )
     assert checksum["working-directory"] == "${{ env.MODULE_DIR }}/dist"
-    filename = "ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so"
+    filename = "ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so"
     (tmp_path / filename).write_bytes(b"synthetic plugin asset")
     script = checksum["run"].replace("${{ matrix.artifact }}", filename)
     created = subprocess.run(
@@ -355,7 +356,7 @@ def test_plugin_workspace_resolves_both_zero_modules_from_the_same_pinned_source
         if step.get("name") == "Create shared Bifrost workspace"
     )
     for module in ("core", "framework"):
-        directory = tmp_path / ".bifrost" / module
+        directory = tmp_path / ".bifrost-test-range-amd64" / module
         directory.mkdir(parents=True)
         (directory / "go.mod").write_text(
             f"module github.com/maximhq/bifrost/{module}\n"
@@ -368,16 +369,23 @@ def test_plugin_workspace_resolves_both_zero_modules_from_the_same_pinned_source
         "RUNNER_TEMP": str(tmp_path),
         "MODULE_DIR": "go/bifrost-middleware",
         "GO_VERSION": "1.27.4",
+        "RANGE_ID": "test-range",
+        "BIFROST_BUILD_VERSION": "2.6.0",
+        "BIFROST_BUILD_REVISION": "d" * 40,
+        "COMPATIBILITY_RANGE": ">=2.6.0,<=2.9.0",
+        "ARTIFACT": "synthetic.so",
+        "BIFROST_DIR": ".bifrost-test-range-amd64",
+        "GOARCH": "amd64",
     }
     result = subprocess.run(
         [sys.executable, "-c", program], env=env, capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
-    workspace = (tmp_path / "bifrost-ai-guardian.work").read_text()
+    workspace = (tmp_path / "bifrost-ai-guardian-test-range-amd64.work").read_text()
     for module in ("core", "framework"):
         assert (
             f"replace github.com/maximhq/bifrost/{module} v0.0.0-00010101000000-000000000000 => "
-            f"{tmp_path / '.bifrost' / module}"
+            f"{tmp_path / '.bifrost-test-range-amd64' / module}"
         ) in workspace
     assert str(plugin) in workspace
 
@@ -415,9 +423,11 @@ def test_bifrost_release_dispatch_is_correlated_and_serialized():
     for job in workflow["jobs"].values():
         if "uses" in job:
             assert job["uses"] == "./.github/workflows/bifrost-build.yml"
-            assert job["with"]["source_ref"] == "${{ github.sha }}"
+            assert job["with"]["source_ref"] == "${{ inputs.source_sha || github.sha }}"
             continue
-        assert job["steps"][0]["with"]["ref"] == "${{ github.sha }}"
+        assert (
+            job["steps"][0]["with"]["ref"] == "${{ inputs.source_sha || github.sha }}"
+        )
         for step in job["steps"]:
             assert "${{ inputs." not in step.get("run", "")
 
@@ -464,14 +474,16 @@ def test_bifrost_release_validates_source_before_building_and_publishing():
     ("field", "value"),
     [
         (None, None),
-        (("bifrost", "version"), "0.0.0"),
-        (("bifrost", "revision"), "0" * 40),
-        (("toolchain", "go"), "0.0.0"),
-        (("platforms", 0, "artifact"), "wrong.so"),
-        (("platforms", 0, "os"), "windows"),
-        (("platforms", 0, "libc"), "musl"),
-        (("platforms", 0, "architecture"), "arm64"),
-        (("platforms",), []),
+        (("variants", 0, "bifrost", "version"), "0.0.0"),
+        (("variants", 0, "bifrost", "revision"), "0" * 40),
+        (("variants", 0, "compatibility_range"), "invalid"),
+        (("variants", 0, "tested_hosts", 0, "revision"), "0" * 40),
+        (("variants", 0, "toolchain", "go"), "0.0.0"),
+        (("variants", 0, "platforms", 0, "artifact"), "wrong.so"),
+        (("variants", 0, "platforms", 0, "os"), "windows"),
+        (("variants", 0, "platforms", 0, "libc"), "musl"),
+        (("variants", 0, "platforms", 0, "architecture"), "ppc64le"),
+        (("variants",), []),
     ],
 )
 def test_bifrost_metadata_drives_only_the_qualified_native_matrix(
@@ -498,12 +510,23 @@ def test_bifrost_metadata_drives_only_the_qualified_native_matrix(
         for key in field[:-1]:
             target = target[key]
         target[field[-1]] = value
-    (tmp_path / "compatibility.json").write_text(json.dumps(metadata))
+    module_dir = tmp_path / "go/bifrost-middleware"
+    module_dir.mkdir(parents=True)
+    (module_dir / "compatibility.json").write_text(json.dumps(metadata))
+    helper_dir = tmp_path / "src/ai_guardian"
+    helper_dir.mkdir(parents=True)
+    shutil.copy2(
+        REPO_ROOT / "src/ai_guardian/bifrost_compatibility.py",
+        helper_dir / "bifrost_compatibility.py",
+    )
+    (helper_dir / "__init__.py").write_text("")
     output = tmp_path / "output"
     result = subprocess.run(
         [sys.executable, "-c", program],
-        cwd=tmp_path,
-        env=os.environ | workflow["env"] | {"GITHUB_OUTPUT": str(output)},
+        cwd=module_dir,
+        env=os.environ
+        | workflow["env"]
+        | {"GITHUB_OUTPUT": str(output), "GITHUB_WORKSPACE": str(tmp_path)},
         capture_output=True,
         text=True,
         timeout=10,
@@ -514,19 +537,72 @@ def test_bifrost_metadata_drives_only_the_qualified_native_matrix(
         return
     assert result.returncode == 0, result.stderr
     matrix = json.loads(output.read_text().removeprefix("matrix="))["include"]
-    assert matrix == [
-        {
-            "goarch": "amd64",
-            "artifact": metadata["platforms"][0]["artifact"],
-            "runner": "ubuntu-24.04",
-            "goamd64": "v1",
-            "goarm64": "",
-        },
-        {
-            "goarch": "arm64",
-            "artifact": metadata["platforms"][1]["artifact"],
-            "runner": "ubuntu-24.04-arm",
-            "goamd64": "",
-            "goarm64": "v8.0",
-        },
-    ]
+    variant = metadata["variants"][0]
+    expected = []
+    for platform in variant["platforms"]:
+        expected.append(
+            {
+                "range_id": variant["id"],
+                "bifrost_build_version": variant["bifrost"]["version"],
+                "bifrost_build_revision": variant["bifrost"]["revision"],
+                "compatibility_range": variant["compatibility_range"],
+                "tested_hosts": variant["tested_hosts"],
+                "go_version": variant["toolchain"]["go"],
+                "goarch": platform["architecture"],
+                "artifact": platform["artifact"],
+                "runner": (
+                    "ubuntu-24.04"
+                    if platform["architecture"] == "amd64"
+                    else "ubuntu-24.04-arm"
+                ),
+                "goamd64": "v1" if platform["architecture"] == "amd64" else "",
+                "goarm64": "" if platform["architecture"] == "amd64" else "v8.0",
+            }
+        )
+    assert matrix == expected
+
+
+def test_bifrost_runtime_matrix_expands_each_tested_host(tmp_path):
+    workflow = yaml.safe_load(
+        (WORKFLOW_DIR / "bifrost-runtime-contract.yml").read_text()
+    )
+    step = next(
+        step
+        for step in workflow["jobs"]["metadata"]["steps"]
+        if step.get("id") == "compatibility"
+    )
+    program = step["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    metadata = json.loads(
+        (REPO_ROOT / "go/bifrost-middleware/compatibility.json").read_text()
+    )
+    module_dir = tmp_path / "go/bifrost-middleware"
+    module_dir.mkdir(parents=True)
+    (module_dir / "compatibility.json").write_text(json.dumps(metadata))
+    helper_dir = tmp_path / "src/ai_guardian"
+    helper_dir.mkdir(parents=True)
+    shutil.copy2(
+        REPO_ROOT / "src/ai_guardian/bifrost_compatibility.py",
+        helper_dir / "bifrost_compatibility.py",
+    )
+    (helper_dir / "__init__.py").write_text("")
+    output = tmp_path / "output"
+    result = subprocess.run(
+        [sys.executable, "-c", program],
+        cwd=module_dir,
+        env=os.environ
+        | {"GITHUB_OUTPUT": str(output), "GITHUB_WORKSPACE": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    matrix = json.loads(output.read_text().removeprefix("matrix="))["include"]
+    assert len(matrix) == 4
+    assert {item["host_version"] for item in matrix} == {
+        "2.6.0",
+        "2.7.0",
+        "2.8.0",
+        "2.9.0",
+    }
+    assert {item["range_id"] for item in matrix} == {"bifrost-2.6.0-2.9.0"}
+    assert {item["bifrost_build_version"] for item in matrix} == {"2.6.0"}

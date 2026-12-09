@@ -9,11 +9,17 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
 from pathlib import Path
 from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ai_guardian.bifrost_compatibility import artifact_bindings, validate_compatibility
 
 REPOSITORY = "RedHatProductSecurity/ai-guardian"
 WORKFLOW = "bifrost-middleware.yml"
@@ -78,22 +84,19 @@ def resolve_tag(tag: str, sha: str) -> None:
 
 
 def compatibility(sha: str) -> dict:
-    return json.loads(
+    metadata = json.loads(
         command("git", "show", f"{sha}:go/bifrost-middleware/compatibility.json")
     )
+    return validate_compatibility(metadata)
 
 
 def plugin_names(metadata: dict) -> set[str]:
-    platforms = metadata["platforms"]
-    names = {item["artifact"] for item in platforms}
-    if (
-        not names
-        or len(names) != len(platforms)
-        or any(
-            not re.fullmatch(r"ai-guardian-bifrost-[\w.-]+\.so", name) for name in names
-        )
-    ):
-        raise ValueError("Invalid or duplicate Bifrost compatibility artifacts")
+    metadata = validate_compatibility(metadata)
+    names = {
+        platform["artifact"]
+        for variant in metadata["variants"]
+        for platform in variant["platforms"]
+    }
     return names
 
 
@@ -231,8 +234,10 @@ def publish(directory: Path, tag: str, sha: str, attempt_id: str) -> None:
     validate_source(tag, sha, attempt_id)
     if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY:
         raise ValueError("Publication is restricted to the release repository")
-    names = plugin_names(compatibility(sha))
-    expected = names | {f"{name}.sha256" for name in names}
+    metadata = compatibility(sha)
+    names = plugin_names(metadata)
+    bindings = artifact_bindings(metadata)
+    expected = set(bindings)
     if {item.name for item in directory.iterdir()} != expected:
         raise ValueError("Incomplete or unexpected Bifrost build outputs")
     payloads = {name: (directory / name).read_bytes() for name in expected}
@@ -248,7 +253,8 @@ def publish(directory: Path, tag: str, sha: str, attempt_id: str) -> None:
         "attempt_id": attempt_id,
         "run_id": os.environ["GITHUB_RUN_ID"],
         "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
-        "compatibility": compatibility(sha),
+        "compatibility": metadata,
+        "asset_metadata": bindings,
         "artifacts": {
             name: hashlib.sha256(data).hexdigest() for name, data in payloads.items()
         },
@@ -464,7 +470,9 @@ def finalize(tag: str, sha: str, run_id: int, attempt_id: str) -> None:
         and release.get("id") != promotion_record["release_id"]
     ):
         raise ValueError("Promoted release ID changed during finalization")
-    plugins = plugin_names(compatibility(sha))
+    metadata = compatibility(sha)
+    plugins = plugin_names(metadata)
+    bindings = artifact_bindings(metadata)
     bifrost = plugins | {f"{name}.sha256" for name in plugins}
     packages = package_names(tag, sha, assets)
     required = (
@@ -499,7 +507,8 @@ def finalize(tag: str, sha: str, run_id: int, attempt_id: str) -> None:
     if (
         int(run["id"]) != run_id
         or record.get("attempt_id") != attempt_id
-        or record.get("compatibility") != compatibility(sha)
+        or record.get("compatibility") != metadata
+        or record.get("asset_metadata") != bindings
         or run.get("event") != "workflow_dispatch"
         or run.get("display_title") != f"Bifrost Middleware [{attempt_id}]"
     ):

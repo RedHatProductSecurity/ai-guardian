@@ -403,13 +403,15 @@ def _handle_bifrost_install_command(args):
 
         release = getattr(args, "release", None)
         destination = getattr(args, "destination", None)
-        if not release or not destination:
+        bifrost_version = getattr(args, "bifrost_version", None)
+        if not release or not destination or not bifrost_version:
             raise BifrostInstallError(
-                "setup --middleware bifrost install requires --release and --destination"
+                "setup --middleware bifrost install requires --release, --destination, and --bifrost-version"
             )
         result = BifrostInstaller().install(
             release=release,
             destination=destination,
+            bifrost_version=bifrost_version,
             host_os=getattr(args, "host_os", None),
             architecture=getattr(args, "architecture", None),
             libc=getattr(args, "libc", "glibc"),
@@ -676,6 +678,12 @@ def main():
             "--destination",
             metavar="DIR",
             help="Absolute protected middleware plugin directory",
+        )
+        setup_parser.add_argument(
+            "--bifrost-version",
+            dest="bifrost_version",
+            metavar="VERSION",
+            help="Exact qualified Bifrost transport version (for example 2.6.0)",
         )
         setup_parser.add_argument(
             "--os",

@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Native Bifrost compatibility ranges (#3011):** Qualify one range
+  `>=2.6.0,<=2.9.0`, built from immutable v2.6.0 source with Go 1.27.4 and
+  load-tested against Bifrost v2.6.0 through v2.9.0. Publish one artifact per
+  range and architecture; explicit host-version selection, checksums,
+  provenance, release inventories, and monitoring fail closed on malformed or
+  overlapping ranges.
 - **Cross-platform violation notification View actions (#3004):** Request a native
   **View** button on macOS (`terminal-notifier` 3.x), Linux (action-capable
   `notify-send` and notification server), and Windows 10/11 (native toasts).
