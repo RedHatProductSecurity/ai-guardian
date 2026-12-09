@@ -559,6 +559,17 @@ Use an isolated test configuration and a disposable project where possible.
   that messages contain sanitized reasons only and never the matched secret,
   PII, or sensitive payload. Test prompt, pre-tool, and post-tool paths where
   the host exposes them.
+- [ ] For every supported Ask hook path, verify the operation-scoped dialog
+  contract with synthetic content: Allow Once and Block appear before the
+  operation, Allow Once prompts again on a later matching hook, and no
+  allowlist/annotation/ignore rule is written. Exercise Allow Always through
+  its separate explicit pattern/configuration review flow.
+- [ ] Repeat Ask qualification for local daemon/tray and remote daemon-to-host
+  tray paths. Exercise cancellation, timeout, missing tray/UI, and explicit
+  headless mode; plain `ask` must deny when approval is unavailable. Test
+  `ask:warn` and `ask:log-only` fallback behavior as separate advisory cases.
+- [ ] Record that SDK/static scans do not open a UI and that mocked response
+  tests do not establish host notification or model-boundary enforcement.
 - [ ] Change or remove an AI Guardian-owned hook in the disposable config and
   verify that reconciliation restores the expected manifest without removing
   unrelated settings.

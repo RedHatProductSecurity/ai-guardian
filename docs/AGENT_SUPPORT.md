@@ -707,6 +707,37 @@ native `decision: deny`. Gemini replaces the original model and display results
 with a fixed refusal. Clean results are unchanged; this is containment through
 refusal, not delivery of sanitized output.
 
+### Ask-mode approval qualification
+
+The support matrix describes hook response capability; it does not by itself
+prove that a particular agent/version displays an Ask dialog or prevents the
+model from receiving content. Qualify the exact host and version separately.
+
+For an interactive hook scenario, configure a scanner with `action: ask` and
+use an isolated HOME/project containing synthetic content only:
+
+1. Verify the local daemon/tray path shows **Allow Once** and **Block** before
+   the protected operation proceeds.
+2. Choose **Allow Once**, repeat the same finding in a later hook invocation,
+   and verify that the dialog appears again. Confirm that no allowlist, source
+   annotation, ignore rule, or other persistent exception was written.
+3. Exercise **Allow Always** separately and verify that its pattern/configuration
+   review is visibly distinct and only an explicit successful save persists a
+   rule.
+4. Repeat the decision flow with a display-less daemon and a registered host
+   tray. Verify that the host dialog returns the decision to the waiting remote
+   hook and that no provider request or real credential is used.
+5. Exercise cancellation, timeout, missing tray/UI, and explicit headless mode.
+   Plain `ask` and `ask:block` must deny when approval is unavailable.
+6. Configure `ask:warn` and `ask:log-only` and verify their advisory fallback
+   behavior separately; neither fallback is an interactive Allow Once decision.
+
+SDK and static scans do not open a UI. An enforcing SDK check denies an
+unresolved Ask result, and a support entry for an MCP-only or observation-only
+surface is not evidence of hook-based Ask enforcement. Record unsupported host
+notification surfaces and model-boundary limitations rather than inferring them
+from mocked unit/UX responses.
+
 ### Password-likelihood boundary qualification
 
 `suspected_password` is a default-off local heuristic, not a known-vault match or
