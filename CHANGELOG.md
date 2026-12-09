@@ -122,6 +122,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Ask-mode persistent configuration reloads (#3016):** Reload the owning daemon
+  and invalidate the affected global or project cache only after Allow Always or
+  Ignore File writes succeed, including headless and tray-forwarded decisions.
 - **Test notification labeling (#3019):** Add an explicit opt-in path that
   prefixes desktop test/diagnostic notification titles with `TEST — ` across
   action-capable and plain fallback transports without changing production

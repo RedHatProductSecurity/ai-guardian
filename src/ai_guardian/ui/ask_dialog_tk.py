@@ -287,6 +287,7 @@ class _TkinterAskDialog:
             prepare_config_with_pattern,
             get_config_scope_options,
         )
+        from ai_guardian.ui.ask_dialog import _config_scope_for_path
 
         v = self._violation
         scope_options = get_config_scope_options(project_dir=v.project_path)
@@ -405,6 +406,7 @@ class _TkinterAskDialog:
                     allowlist_pattern=save_pat,
                     config_saved=True,
                     config_path=selected_path,
+                    config_scope=_config_scope_for_path(selected_path, v.project_path),
                 )
                 editor.destroy()
                 root.destroy()

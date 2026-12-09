@@ -856,6 +856,110 @@ class TestAskCacheInvalidation:
             )
         mock_clear.assert_not_called()
 
+    @patch("ai_guardian.ui.ask_dialog.show_ask_dialog")
+    def test_successful_persistent_change_reloads_daemon(self, mock_dialog):
+        from ai_guardian.ask_mode import _handle_ask_mode
+        from ai_guardian.ui.ask_dialog import AskResult, AskDecision
+
+        daemon_state = MagicMock()
+        mock_dialog.return_value = AskResult(
+            decision=AskDecision.ALLOW_ALWAYS,
+            allowlist_pattern=r"FAKE\w+",
+            config_saved=True,
+            config_scope="global",
+        )
+        with (
+            patch("ai_guardian.daemon.get_daemon_state", return_value=daemon_state),
+            patch("ai_guardian.config.loaders._clear_config_cache"),
+        ):
+            _handle_ask_mode(
+                "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
+            )
+
+        daemon_state.force_reload_config.assert_called_once_with()
+
+    @patch("ai_guardian.ui.ask_dialog.show_ask_dialog")
+    def test_failed_persistent_change_does_not_reload_or_clear(self, mock_dialog):
+        from ai_guardian.ask_mode import _handle_ask_mode
+        from ai_guardian.ui.ask_dialog import AskResult, AskDecision
+
+        mock_dialog.return_value = AskResult(
+            decision=AskDecision.ALLOW_ALWAYS,
+            allowlist_pattern=r"FAKE\w+",
+        )
+        with (
+            patch("ai_guardian.config.writer.save_ask_pattern", return_value=False),
+            patch("ai_guardian.config.loaders._clear_config_cache") as mock_clear,
+            patch("ai_guardian.ask_mode._reload_active_daemon_config") as mock_reload,
+        ):
+            _handle_ask_mode(
+                "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
+            )
+
+        mock_clear.assert_not_called()
+        mock_reload.assert_not_called()
+
+    @patch("ai_guardian.ui.ask_dialog.show_ask_dialog")
+    def test_forwarded_project_scope_uses_project_config(self, mock_dialog):
+        from ai_guardian.ask_mode import _handle_ask_mode
+        from ai_guardian.ui.ask_dialog import AskResult, AskDecision
+
+        project_path = Path("/tmp/my-project")
+        project_config = project_path / ".ai-guardian" / "ai-guardian.json"
+        mock_dialog.return_value = AskResult(
+            decision=AskDecision.ALLOW_ALWAYS,
+            allowlist_pattern=r"FAKE\w+",
+            config_scope="project",
+        )
+        with (
+            patch(
+                "ai_guardian.config.utils.get_all_config_paths",
+                return_value={
+                    "global": Path("/tmp/global/ai-guardian.json"),
+                    "project": project_config,
+                },
+            ),
+            patch(
+                "ai_guardian.config.writer.save_ask_pattern", return_value=True
+            ) as mock_write,
+            patch("ai_guardian.config.loaders._clear_config_cache") as mock_clear,
+            patch("ai_guardian.ask_mode._reload_active_daemon_config"),
+        ):
+            _handle_ask_mode(
+                "ask",
+                "secret_detected",
+                "FAKE_TOKEN",
+                "secret_scanning",
+                "error",
+                hook_context={"project_path": str(project_path)},
+            )
+
+        mock_write.assert_called_once_with(
+            "secret_scanning", r"FAKE\w+", config_path=project_config
+        )
+        mock_clear.assert_called_once_with(project_key=str(project_config))
+
+    @patch("ai_guardian.ui.ask_dialog.show_ask_dialog")
+    def test_failed_ignore_file_does_not_reload_or_clear(self, mock_dialog):
+        from ai_guardian.ask_mode import _handle_ask_mode
+        from ai_guardian.ui.ask_dialog import AskResult, AskDecision
+
+        mock_dialog.return_value = AskResult(
+            decision=AskDecision.IGNORE_FILE,
+            ignore_path="src/generated/*.py",
+        )
+        with (
+            patch("ai_guardian.ui.ask_dialog._save_ignore_path", return_value=False),
+            patch("ai_guardian.config.loaders._clear_config_cache") as mock_clear,
+            patch("ai_guardian.ask_mode._reload_active_daemon_config") as mock_reload,
+        ):
+            _handle_ask_mode(
+                "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
+            )
+
+        mock_clear.assert_not_called()
+        mock_reload.assert_not_called()
+
 
 class TestAskDialogTiming:
     """Tests for ask dialog wait time tracking (#1159)."""

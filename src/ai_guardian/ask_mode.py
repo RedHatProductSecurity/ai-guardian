@@ -65,6 +65,77 @@ def _build_permission_matched_text(tool_name, tool_input, tool_identifier):
     return tool_identifier or tool_name or ""
 
 
+def _resolve_ask_config_path(config_scope, project_path):
+    """Resolve a portable ask-dialog scope to the local config path."""
+    if config_scope not in ("global", "project"):
+        return None
+    try:
+        from ai_guardian.config.utils import get_all_config_paths
+
+        return get_all_config_paths(project_path).get(config_scope)
+    except (OSError, RuntimeError, TypeError):
+        return None
+
+
+def _clear_ask_config_cache(config_path, config_scope, project_path):
+    """Invalidate the cache affected by a persisted ask-mode change."""
+    from pathlib import Path
+    from ai_guardian.config.loaders import _clear_config_cache
+
+    if config_scope == "global":
+        _clear_config_cache()
+        return
+
+    if config_scope == "project":
+        _clear_config_cache(
+            project_key=str(config_path) if config_path else project_path or os.getcwd()
+        )
+        return
+
+    if config_path:
+        try:
+            from ai_guardian.config.utils import get_config_dir
+
+            global_path = (get_config_dir() / "ai-guardian.json").resolve()
+            if Path(config_path).expanduser().resolve() == global_path:
+                _clear_config_cache()
+                return
+        except (OSError, RuntimeError, TypeError):
+            pass  # intentionally silent — cache invalidation is best-effort
+
+    _clear_config_cache(
+        project_key=str(config_path) if config_path else project_path or os.getcwd()
+    )
+
+
+def _reload_active_daemon_config():
+    """Reload the owning daemon after a successful persistent ask action."""
+    try:
+        from ai_guardian.daemon import get_daemon_state
+
+        daemon_state = get_daemon_state()
+    except Exception as exc:
+        logger.debug("Unable to inspect in-process daemon state: %s", exc)
+        daemon_state = None
+
+    if daemon_state is not None:
+        try:
+            daemon_state.force_reload_config()
+            return True
+        except Exception as exc:
+            logger.warning("Failed to reload daemon configuration in-process: %s", exc)
+
+    try:
+        from ai_guardian.daemon.client import send_reload_config
+
+        return bool(send_reload_config())
+    except Exception as exc:
+        logger.debug(
+            "No active daemon available for ask-mode configuration reload: %s", exc
+        )
+        return False
+
+
 def _handle_ask_mode(
     action_str,
     violation_type,
@@ -190,27 +261,41 @@ def _handle_ask_mode(
             )
 
         if result.decision == AskDecision.ALLOW_ALWAYS and result.allowlist_pattern:
-            if not getattr(result, "config_saved", False):
+            project_path = hctx.get("project_path")
+            config_scope = getattr(result, "config_scope", None)
+            config_path = getattr(result, "config_path", None)
+            persisted = bool(getattr(result, "config_saved", False))
+            if not persisted:
                 from pathlib import Path as _Path
                 from ai_guardian.config.writer import save_ask_pattern
 
-                config_path = getattr(result, "config_path", None)
-                cp = _Path(config_path) if isinstance(config_path, str) else None
-                save_ask_pattern(
-                    config_section, result.allowlist_pattern, config_path=cp
+                cp = _resolve_ask_config_path(config_scope, project_path)
+                if cp is None and isinstance(config_path, str):
+                    cp = _Path(config_path)
+                persisted = bool(
+                    save_ask_pattern(
+                        config_section, result.allowlist_pattern, config_path=cp
+                    )
                 )
-            from ai_guardian.config.loaders import _clear_config_cache
+                if persisted and cp is not None:
+                    config_path = str(cp)
 
-            _clear_config_cache(project_key=hctx.get("project_path") or os.getcwd())
+            if persisted:
+                _clear_ask_config_cache(config_path, config_scope, project_path)
+                _reload_active_daemon_config()
 
         if result.decision == AskDecision.IGNORE_FILE and result.ignore_path:
-            if not getattr(result, "config_saved", False):
+            persisted = bool(getattr(result, "config_saved", False))
+            if not persisted:
                 from ai_guardian.ui.ask_dialog import _save_ignore_path
 
-                _save_ignore_path(result.ignore_path, result.ignore_scanner_types)
-            from ai_guardian.config.loaders import _clear_config_cache
+                persisted = bool(
+                    _save_ignore_path(result.ignore_path, result.ignore_scanner_types)
+                )
 
-            _clear_config_cache(project_key=hctx.get("project_path") or os.getcwd())
+            if persisted:
+                _clear_ask_config_cache(None, "project", hctx.get("project_path"))
+                _reload_active_daemon_config()
 
         return result
 
