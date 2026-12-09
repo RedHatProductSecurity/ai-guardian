@@ -207,6 +207,32 @@ confirmations return false, proactive prompts dismiss (or use the shortest snooz
 in two-step flows), and ask uses its existing configured security fallback. No
 provider failure independently grants permission or performs a destructive action.
 
+### Ask approval contract
+
+Ask approval is scoped to the current protected operation. On a supported
+interactive hook path, the hook remains pending until the user sees the dialog
+and chooses **Allow Once** or **Block**. **Allow Once** permits only that hook
+invocation; a later hook that reports the same finding asks again. It does not
+write an allowlist, source annotation, ignore rule, or other persistent
+exception. General scanner dialogs may expose additional scanner-specific
+controls, but those controls do not change the Allow Once boundary.
+
+**Allow Always** is a separate action. It opens the existing pattern/configuration
+review flow and persists an exception only after that explicit flow succeeds.
+It must remain visibly distinct from Allow Once in every eligible provider.
+
+The local path uses the daemon/tray and an available display. A display-less
+remote daemon forwards the pending prompt to a registered host tray, which shows
+the dialog and returns the decision to the waiting hook. Qualify both paths with
+synthetic findings only; do not use real credentials or provider requests.
+
+Cancellation, timeout, missing tray/UI, and explicit headless mode use the
+configured security fallback. Plain `ask` and `ask:block` therefore deny when
+approval is unavailable. `ask:warn` and `ask:log-only` intentionally allow the
+operation through their advisory fallback, or record it silently, and must be
+documented separately from interactive approval. SDK and static scans do not
+open a UI; an enforcing SDK check denies an unresolved Ask result.
+
 ## Physical-monitor placement
 
 Tray callbacks capture display-only context **before** starting a worker, child
