@@ -116,6 +116,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Pattern-server cache diagnostics (#3017):** Distinguish fresh caches rejected
+  for missing or invalid SHA-256 pins or failed verification from genuinely
+  expired caches while preserving fail-closed behavior.
 - **Cross-platform notification CI isolation (#3004):** Make repository `scripts`
   an explicit package so an installed namesake cannot shadow release/scanner
   tooling during Windows test collection. Set explicit pytest log-capture levels
