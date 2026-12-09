@@ -367,6 +367,11 @@ class TestDefaultRegistry:
             entry = reg.get(name)
             assert not entry.supports_ask_mode, f"{name} should not support ask mode"
 
+    def test_secret_scanner_supports_opt_in_ask_mode(self):
+        reg = get_default_registry()
+
+        assert reg.get(ScannerName.SECRET).supports_ask_mode
+
     def test_most_scanners_have_violation_suggestion(self):
         reg = get_default_registry()
         for name in ScannerName:

@@ -91,6 +91,7 @@ SCANNER_HELP: Dict[str, Dict[str, Any]] = {
         ],
         "config_summary": (
             "secret_scanning.enabled — toggle on/off\n"
+            "secret_scanning.action — block (default) | ask:block (pre-exposure, operation-scoped Allow Once / Block only)\n"
             "secret_scanning.allowlist_patterns — regex allowlist for false positives"
         ),
         "doc_url": f"{_GITHUB_DOCS}/security/SECRET_SCANNING.md",
@@ -669,6 +670,11 @@ _FIELD_HELP_SUPPLEMENT: dict = {
     "secret_scanning.enabled": (
         "Enable or disable secret scanning globally. "
         "When disabled, no secrets are scanned regardless of action setting."
+    ),
+    "secret_scanning.action": (
+        "Secret findings block by default. ask:block offers only a user-only, "
+        "operation-scoped Allow Once / Block decision when the host can pause "
+        "before exposure; post-tool output remains blocked or redacted."
     ),
     "prompt_injection.enabled": (
         "Enable or disable prompt injection detection. "

@@ -147,6 +147,18 @@ def _render_toggle(
                 )
 
 
+def _save_secret_scanning_action(value):
+    """Save the supported action without creating a secret allowlist."""
+    if is_web_config_read_only() or value not in ("block", "ask:block"):
+        return False
+    config = load_web_config()
+    section = config.get("secret_scanning", {})
+    section = dict(section) if isinstance(section, dict) else {}
+    section["action"] = value
+    config["secret_scanning"] = section
+    return save_web_config(config)
+
+
 def _save_password_likelihood_setting(key, value):
     """Save a human-changed field globally without overwriting its sibling."""
     if is_web_config_read_only() or not (
@@ -442,6 +454,43 @@ def create_secrets_page(service, daemon_name: str):
                     save_scanning,
                     refresh,
                 )
+
+                with ui.card().classes("w-full"):
+                    ui.label("Secret Finding Action").classes("text-lg font-bold")
+                    ui.label(
+                        "Block is the default. ask:block offers only a user-only, "
+                        "operation-scoped Allow Once / Block decision when the host "
+                        "can pause before exposure. Post-tool output remains blocked "
+                        "or redacted, and no persistent allowlist is written."
+                    ).classes("text-xs text-grey-6")
+                    selected_action = ss.get("action", "block")
+                    action = ui.select(
+                        ["block", "ask:block"],
+                        value=(
+                            selected_action
+                            if selected_action in ("block", "ask:block")
+                            else "block"
+                        ),
+                        label="Secret finding action",
+                    )
+                    field_help_icon("secret_scanning.action")
+
+                    async def save_action(event):
+                        success = await run.io_bound(
+                            _save_secret_scanning_action, event.value
+                        )
+                        ui.notify(
+                            (
+                                "Secret scanning action saved"
+                                if success
+                                else "Could not save secret scanning action"
+                            ),
+                            type="positive" if success else "negative",
+                        )
+
+                    action.on_value_change(save_action)
+                    if is_web_config_read_only():
+                        action.disable()
 
                 # --- Allowlist patterns ---
                 with ui.card().classes("w-full"):

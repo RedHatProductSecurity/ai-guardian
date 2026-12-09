@@ -21,12 +21,30 @@ AI Guardian provides comprehensive secret scanning to prevent sensitive informat
 
 | Component | Purpose | Controls |
 |-----------|---------|----------|
-| **`secret_scanning`** | Enable/disable secret scanning | Whether to scan for secrets at all (always blocks when found) |
+| **`secret_scanning`** | Enable/disable secret scanning and choose the finding action | Whether to scan for secrets and block or request a pre-exposure decision |
 | **`pattern_server`** | Customize detection patterns | **Which patterns** to use when scanning (enterprise patterns vs defaults) |
 
 **Think of it like this:**
-- `secret_scanning` = "Should I scan?" (always blocks secrets when found)
+- `secret_scanning` = "Should I scan, and how should findings be handled?" (blocks by default)
 - `pattern_server` = "What secrets should I look for?"
+
+### Finding action
+
+The `secret_scanning.action` setting accepts only:
+
+- `block` (default): block every detected secret finding.
+- `ask:block`: show a user-only, operation-scoped **Allow Once / Block** decision when the hook can pause before the finding is exposed. The decision is never persisted, does not write an allowlist, and does not offer **Allow Always** or **Ignore File**.
+
+If the finding is already in a post-tool result, the hook cannot retract exposure to the model. Those findings continue through the existing block/redaction path and never show Ask.
+
+```json
+{
+  "secret_scanning": {
+    "enabled": true,
+    "action": "ask:block"
+  }
+}
+```
 
 ### Encoded Text
 
@@ -314,7 +332,8 @@ This operation has been blocked for security.
 ```json
 {
   "secret_scanning": {
-    "enabled": true,           // ← Turn scanning ON/OFF (always blocks when secrets found)
+    "enabled": true,           // ← Turn scanning ON/OFF (blocks by default)
+    "action": "block",         // ← block (default) or pre-exposure ask:block
     "ignore_files": [           // ← Files to skip
       "**/tests/fixtures/**",
       "**/.env.example"
@@ -330,11 +349,10 @@ This operation has been blocked for security.
 
 ### What It Controls
 
-✅ **Global enable/disable** - Turn secret scanning on or off (always blocks when enabled)
+✅ **Global enable/disable** - Turn secret scanning on or off (blocks by default when enabled)
 ✅ **Ignore patterns** - Skip specific files or tools  
 ✅ **Scanner selection** - Which engine(s) to use (Gitleaks, BetterLeaks, LeakTK, or custom)
-
-**Note:** Secret scanning **always blocks** when secrets are detected. There is no action mode for secret scanning — unlike other features (prompt injection, SSRF, etc.), secrets are always blocked for security reasons.
+✅ **Finding action** - Block by default or use pre-exposure `ask:block` with user-only Allow Once / Block
 
 ### Common Configurations
 
@@ -916,13 +934,13 @@ secret_scanning.enabled == true?
             ↓
         Use server patterns for scanning
             ↓
-        Find secret → BLOCKED (secrets always block)
+        Find secret → BLOCKED by default (or pre-exposure ASK)
         
         NO ↓
             ↓
         Use .gitleaks.toml or defaults
             ↓
-        Find secret → BLOCKED (secrets always block)
+        Find secret → BLOCKED by default (or pre-exposure ASK)
 ```
 
 ### How secret_scanning and pattern_server Work Together
@@ -944,7 +962,7 @@ secret_scanning.enabled == true?
 1. User pastes content with AWS key
 2. ai-guardian fetches patterns from Red Hat pattern server
 3. Pattern server includes AWS key pattern
-4. Secret detected → **BLOCKED** (secrets always block)
+4. Secret detected → **BLOCKED** by default (or **ASK** if configured and pre-exposure)
 5. Error shown to user
 
 #### Example 2: No Pattern Server, Default Patterns
@@ -961,13 +979,13 @@ secret_scanning.enabled == true?
 1. User pastes content with AWS key
 2. ai-guardian uses Gitleaks built-in patterns (no pattern server)
 3. Built-in patterns include AWS key detection
-4. Secret detected → **BLOCKED** (secrets always block)
+4. Secret detected → **BLOCKED** by default (or **ASK** if configured and pre-exposure)
 
 ### Important Notes
 
 #### Pattern Server Provides Patterns, Not Policy
 
-⚠️ **Note:** Pattern server only provides detection patterns, not policy decisions. Secret scanning always blocks when secrets are detected.
+⚠️ **Note:** Pattern server only provides detection patterns, not policy decisions. `secret_scanning.action` controls the local response; it defaults to block and only permits pre-exposure `ask:block`.
 
 ```json
 {
@@ -980,7 +998,7 @@ secret_scanning.enabled == true?
 }
 ```
 
-**Why?** Pattern server provides WHICH secrets to detect. When a secret is detected, it is always blocked — there is no configurable action mode for secret scanning.
+**Why?** Pattern server provides WHICH secrets to detect. The local `secret_scanning.action` setting controls the response, while post-tool results retain block/redaction behavior because exposure may already have occurred.
 
 #### Pattern Completeness Warning
 
@@ -1323,9 +1341,9 @@ gitleaks detect --no-git -v --config ~/.cache/ai-guardian/patterns.toml
 ### `secret_scanning` - The Scanner
 
 - **Purpose:** Enable/disable scanning
-- **Controls:** ON/OFF switch (always blocks when secrets found)
+- **Controls:** ON/OFF switch and `block`/pre-exposure `ask:block` action
 - **Scope:** Global across all hooks and files
-- **Action:** Always blocks (no configurable action mode)
+- **Action:** Blocks by default; `ask:block` is user-only, operation-scoped, and never persistent
 
 ### `pattern_server` - The Pattern Source
 
@@ -1346,7 +1364,7 @@ Scan content with those patterns
     ↓
 Secret found?
     ↓ YES
-BLOCKED (secrets always block)
+BLOCKED by default, or pre-exposure ASK
 ```
 
 ---

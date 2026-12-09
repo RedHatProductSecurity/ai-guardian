@@ -58,6 +58,7 @@ class AskViolationInfo:
     def decision_only(self) -> bool:
         """These scanners expose only private, operation-scoped decisions."""
         return self.violation_type in {
+            "secret_detected",
             "suspected_password",
             "command_credential_detected",
             "http_request_credential_detected",

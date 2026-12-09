@@ -11,6 +11,7 @@ import logging
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, List, Optional
 
+from ai_guardian.constants import HookEvent
 from ai_guardian.developer_session import (
     non_blocking_finding_advisory_message,
     should_downgrade_blocking_finding,
@@ -45,6 +46,25 @@ _VIOLATION_LABELS = {
     "tool_permission": "Tool policy violation",
     "secret_redaction": "Secret redaction",
 }
+
+_SECRET_ASK_EVENTS = frozenset(
+    {
+        HookEvent.PROMPT.value,
+        HookEvent.PRE_TOOL_USE.value,
+        HookEvent.PERMISSION_REQUEST.value,
+        HookEvent.BEFORE_READ_FILE.value,
+    }
+)
+
+
+def _ask_mode_allowed(entry, result: ScanResult, ctx: PostScanContext) -> bool:
+    """Return whether Ask can pause this finding before it is exposed."""
+    if not entry.supports_ask_mode:
+        return False
+    if result.violation_type != "secret_detected":
+        return True
+    hook_event = getattr(ctx.hook_event, "value", ctx.hook_event)
+    return hook_event in _SECRET_ASK_EVENTS
 
 
 @dataclass
@@ -293,6 +313,7 @@ def apply_post_scan_pipeline(
         "command_credential_detected",
         "http_request_credential_detected",
     }
+    operation_scoped = private_candidate or result.violation_type == "secret_detected"
     if not result.detected and not (
         private_candidate and result.extra.get("incomplete")
     ):
@@ -315,7 +336,7 @@ def apply_post_scan_pipeline(
             action = "block"
         return action, "not_redacted" if sensitive else "not_applicable"
 
-    if entry.supports_ask_mode and should_block:
+    if _ask_mode_allowed(entry, result, ctx) and should_block:
         action_str = result.extra.get("action", "block") if result.extra else "block"
 
         from ai_guardian.config.utils import get_project_dir
@@ -345,13 +366,13 @@ def apply_post_scan_pipeline(
 
             allowed = (
                 ask_result.decision == AskDecision.ALLOW_ONCE
-                if private_candidate
+                if operation_scoped
                 else ask_result.decision
                 not in (AskDecision.BLOCK, AskDecision.BLOCK_ALL)
             )
             if allowed:
                 should_block = False
-                detail = "" if private_candidate else file_path or filename or ""
+                detail = "" if operation_scoped else file_path or filename or ""
                 info_msg = ctx.format_ask_info_message(
                     entry.violation_type,
                     ask_result.decision,
@@ -390,7 +411,7 @@ def apply_post_scan_pipeline(
                             "action": "block" if should_block else "allow",
                         },
                     )
-                    if private_candidate
+                    if operation_scoped
                     else result
                 )
                 log_scan_violation(

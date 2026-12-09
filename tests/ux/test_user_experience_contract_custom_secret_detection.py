@@ -70,6 +70,7 @@ class FakeWidget:
 class FakeUI:
     def __init__(self):
         self.buttons = {}
+        self.selects = []
         self.textareas = []
         self.labels = []
         self.timers = []
@@ -100,6 +101,8 @@ class FakeUI:
             self.labels.append(widget)
         elif name == "textarea":
             self.textareas.append(widget)
+        elif name == "select":
+            self.selects.append(widget)
         return widget
 
     def label(self, text="", **kwargs):
@@ -185,6 +188,24 @@ async def test_console_saves_valid_custom_detection_rules(monkeypatch):
     assert any(
         message == "Custom secret detection rules saved"
         for message, _ in ui.notifications
+    )
+
+
+@pytest.mark.asyncio
+async def test_console_saves_operation_scoped_secret_action(monkeypatch):
+    """USER EXPERIENCE: ask:block → saved as a non-persistent secret action."""
+    config = {"secret_scanning": {"enabled": True, "action": "block"}}
+    ui, saved_configs = _install_console_fakes(monkeypatch, config)
+
+    secrets.create_secrets_page(None, "local")
+    await ui.timers[0]()
+    action = ui.selects[0]
+    await action.on_change(SimpleNamespace(value="ask:block"))
+
+    assert config["secret_scanning"]["action"] == "ask:block"
+    assert saved_configs[-1]["secret_scanning"]["action"] == "ask:block"
+    assert any(
+        message == "Secret scanning action saved" for message, _ in ui.notifications
     )
 
 

@@ -82,6 +82,21 @@ def test_example_config_is_valid_json():
 
 
 @pytest.mark.skipif(not HAS_JSONSCHEMA, reason="jsonschema not installed")
+def test_secret_scanning_action_accepts_only_block_or_operation_scoped_ask(
+    schema, example_config
+):
+    action_schema = schema["properties"]["secret_scanning"]["properties"]["action"]
+    assert action_schema["default"] == "block"
+    assert action_schema["enum"] == ["block", "ask:block"]
+    assert example_config["secret_scanning"]["action"] == "block"
+
+    validate(instance={"secret_scanning": {"action": "block"}}, schema=schema)
+    validate(instance={"secret_scanning": {"action": "ask:block"}}, schema=schema)
+    with pytest.raises(ValidationError):
+        validate(instance={"secret_scanning": {"action": "ask:warn"}}, schema=schema)
+
+
+@pytest.mark.skipif(not HAS_JSONSCHEMA, reason="jsonschema not installed")
 def test_secret_scanning_schema_and_example_default_to_toml_patterns(
     schema, example_config
 ):

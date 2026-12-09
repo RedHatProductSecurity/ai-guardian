@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Secret scanning now supports opt-in `action: "ask:block"` for user-only,
+  operation-scoped Allow Once / Block decisions before exposure. Post-tool results
+  retain block/redaction behavior, and no persistent allowlist is written.
 - **Ask-mode Allow Once qualification (#3012):** Document the operation-scoped
   Allow Once/Block contract, the separate Allow Always review flow, local and
   remote tray qualification, fail-closed unavailable-approval behavior, and

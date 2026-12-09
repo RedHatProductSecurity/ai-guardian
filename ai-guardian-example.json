@@ -199,6 +199,8 @@
     "_comment_immutable": "immutable prevents project-level configs from overriding these fields",
     "immutable": ["enabled"],
     "enabled": true,
+    "_comment_action": "Default block stops secret findings. Set to ask:block only for a user-only, operation-scoped Allow Once / Block prompt before the finding is exposed; post-tool output remains blocked/redacted. No persistent allowlist is written.",
+    "action": "block",
     "_simple_format": "true (boolean - permanent enable/disable)",
     "_extended_format_example": {
       "value": false,

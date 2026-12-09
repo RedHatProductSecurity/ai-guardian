@@ -75,8 +75,11 @@ class TestConfigFieldHelp:
         assert "allow" in text.lower() or "fail-open" in text.lower()
         assert "block" in text.lower() or "fail-closed" in text.lower()
 
-    def test_secret_scanning_action_key_absent(self):
-        assert "secret_scanning.action" not in CONFIG_FIELD_HELP
+    def test_secret_scanning_action_help_describes_operation_scoped_ask(self):
+        text = CONFIG_FIELD_HELP["secret_scanning.action"]
+        assert "ask:block" in text
+        assert "Allow Once / Block" in text
+        assert "post-tool" in text
 
 
 nicegui = pytest.importorskip("nicegui", reason="NiceGUI not available")

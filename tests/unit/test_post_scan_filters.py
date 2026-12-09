@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from ai_guardian.constants import HookEvent
 from ai_guardian.scanners.post_scan_filters import (
     PostScanContext,
     PostScanDecision,
@@ -380,6 +381,54 @@ class TestApplyPostScanPipeline:
             )
         assert not decision.should_block
         assert len(decision.warnings) == 1
+
+    def test_secret_ask_is_allowed_before_exposure(self):
+        from ai_guardian.ui.ask_dialog import AskDecision
+
+        ask_result = MagicMock()
+        ask_result.decision = AskDecision.ALLOW_ONCE
+        ask_result.dialog_wait_ms = 50.0
+        ctx = _make_ctx(
+            hook_event=HookEvent.PRE_TOOL_USE.value,
+            handle_ask_mode_auto=MagicMock(return_value=ask_result),
+        )
+        entry = _make_entry(
+            violation_type="secret_detected",
+            config_section="secret_scanning",
+        )
+        result = _detected_result(
+            violation_type="secret_detected",
+            extra={"action": "ask:block"},
+        )
+
+        with patch("ai_guardian.config.utils.get_project_dir", return_value="/proj"):
+            decision = apply_post_scan_pipeline(entry, result, ctx)
+
+        assert not decision.should_block
+        ctx.handle_ask_mode_auto.assert_called_once()
+
+    @pytest.mark.parametrize(
+        "hook_event",
+        [HookEvent.POST_TOOL_USE.value, "unknown-event"],
+    )
+    def test_secret_ask_fails_closed_after_or_without_pre_exposure_hook(
+        self, hook_event
+    ):
+        ctx = _make_ctx(hook_event=hook_event)
+        entry = _make_entry(
+            violation_type="secret_detected",
+            config_section="secret_scanning",
+        )
+        result = _detected_result(
+            violation_type="secret_detected",
+            extra={"action": "ask:block"},
+        )
+
+        with patch("ai_guardian.config.utils.get_project_dir", return_value="/proj"):
+            decision = apply_post_scan_pipeline(entry, result, ctx)
+
+        assert decision.should_block
+        ctx.handle_ask_mode_auto.assert_not_called()
 
     def test_ask_mode_skipped_when_not_supported(self):
         ctx = _make_ctx()

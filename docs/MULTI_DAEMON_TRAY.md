@@ -1662,7 +1662,8 @@ the user responds, then returns `{"decision": "allow_once"}` (or similar).
   - `PreToolUse` with a secret in `tool_input` → blocked by tool permission
     policy before secret scan runs
   - `PostToolUse` with a secret in `tool_response` → uses `secret_redaction`
-    (action=warn), not `secret_scanning` (always blocks)
+    (action=warn), not pre-exposure `secret_scanning` Ask; secret output remains
+    blocked or redacted
   - `UserPromptSubmit` with a secret in transcript → transcript scanning always
     warns, never asks
 
