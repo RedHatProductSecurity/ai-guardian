@@ -13,6 +13,14 @@ import re
 logger = logging.getLogger(__name__)
 
 _SAFE_EVENT_ID_RE = re.compile(r"^viol_[0-9a-fA-F]{8,64}$", re.ASCII)
+TEST_NOTIFICATION_PREFIX = "TEST — "
+
+
+def format_notification_title(title: str, *, test_notification: bool = False) -> str:
+    """Mark an explicitly requested test notification without changing alerts."""
+    if not test_notification or title.startswith(TEST_NOTIFICATION_PREFIX):
+        return title
+    return f"{TEST_NOTIFICATION_PREFIX}{title}"
 
 
 def _safe_click_target(click_target):
@@ -74,16 +82,20 @@ def _spawn_detached_violation_notification(title, message, click_target):
     return True
 
 
-def show_notification(title, message, *, wait=False, click_target=None):
+def show_notification(
+    title, message, *, wait=False, click_target=None, test_notification=False
+):
     """Show a desktop notification and optionally report command success.
 
     Valid violation targets use a detached native action worker on all desktop
     platforms. ``wait`` waits only for handoff, never for user interaction.
-    The worker owns capability checks and plain-alert fallback.
+    The worker owns capability checks and plain-alert fallback. Test alerts must
+    opt in explicitly so their title remains recognizable through either path.
     """
     import platform
     import subprocess
 
+    title = format_notification_title(title, test_notification=test_notification)
     system = platform.system()
     if _safe_click_target(click_target) is not None:
         from ai_guardian.ui.display import is_interactive_available

@@ -12,35 +12,30 @@ STREAM = ROOT / "go" / "bifrost-middleware" / "stream.go"
 def test_bifrost_metadata_pins_qualified_build_inputs():
     metadata = json.loads(METADATA.read_text(encoding="utf-8"))
 
-    assert metadata["bifrost"] == {
-        "version": "2.6.0",
-        "revision": "172617bb045c6f43d697843c115e64f0155ed143",
-        "hook_contract": "PreLLMHook/PostLLMHook/PreMCPHook/PostMCPHook/HTTPTransportStreamChunkHook",
-        "build_mode": "dynamic-plugin",
+    assert metadata["schema_version"] == 3
+    assert len(metadata["variants"]) == 1
+    variant = metadata["variants"][0]
+    assert variant["compatibility_range"] == ">=2.6.0,<=2.9.0"
+    assert variant["bifrost"]["revision"] == (
+        "172617bb045c6f43d697843c115e64f0155ed143"
+    )
+    assert {host["version"] for host in variant["tested_hosts"]} == {
+        "2.6.0",
+        "2.7.0",
+        "2.8.0",
+        "2.9.0",
     }
-    assert metadata["toolchain"]["go"] == "1.27.4"
 
 
 def test_bifrost_metadata_keeps_windows_out_of_native_plugin_artifacts():
     metadata = json.loads(METADATA.read_text(encoding="utf-8"))
 
-    assert metadata["platforms"][:2] == [
-        {
-            "os": "linux",
-            "architecture": "amd64",
-            "libc": "glibc",
-            "priority": "high",
-            "artifact": "ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so",
-        },
-        {
-            "os": "linux",
-            "architecture": "arm64",
-            "libc": "glibc",
-            "priority": "high",
-            "artifact": "ai-guardian-bifrost-v2.6.0-go1.27.4-linux-arm64.so",
-        },
-    ]
-    assert metadata["unsupported"][0]["os"] == "windows"
+    for variant in metadata["variants"]:
+        assert [item["architecture"] for item in variant["platforms"]] == [
+            "amd64",
+            "arm64",
+        ]
+        assert variant["unsupported"][0]["os"] == "windows"
 
 
 def test_bifrost_streaming_hook_uses_bounded_pause_resume_gate():

@@ -306,7 +306,12 @@ def _assert_selected_source_graph(workflow, selected_sha, caller_sha, visited):
             settings = step.get("with", {})
             if settings.get("repository"):
                 assert settings["repository"] == "maximhq/bifrost"
-                assert settings["ref"] == "${{ env.BIFROST_REVISION }}"
+                assert settings["ref"] in {
+                    "${{ env.BIFROST_REVISION }}",
+                    "${{ matrix.bifrost_revision }}",
+                    "${{ matrix.bifrost_build_revision }}",
+                    "${{ matrix.host_revision }}",
+                }
                 continue
             if "ref" not in settings:
                 continue
@@ -614,7 +619,7 @@ def test_candidate_downloads_all_builder_payloads_before_pinned_provenance():
     assert {s["with"].get("pattern", s["with"].get("name")) for s in downloads} == {
         "release-python-distributions-${{ needs.resolve-source.outputs.source_sha }}-${{ needs.prepare.outputs.rc_version }}",
         "openshell-middleware-${{ needs.resolve-source.outputs.source_sha }}-${{ needs.prepare.outputs.rc_version }}-*",
-        "ai-guardian-bifrost-v*-go*-linux-*-${{ needs.resolve-source.outputs.source_sha }}",
+        "ai-guardian-bifrost-range-*-r*-go*-linux-*-${{ needs.resolve-source.outputs.source_sha }}",
     }
     provenance = next(s for s in steps if s.get("name") == "Write RC provenance")
     release = next(s for s in steps if s.get("name") == "Publish immutable RC release")

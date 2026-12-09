@@ -23,6 +23,14 @@ from urllib.parse import quote, urlsplit
 
 import requests
 
+from ai_guardian.bifrost_compatibility import (
+    BifrostCompatibilityError,
+    artifact_bindings,
+    normalize_version,
+    select_variant,
+    validate_compatibility,
+    version_in_range,
+)
 from ai_guardian.storage import (
     StorageError,
     check_storage_directory,
@@ -112,6 +120,12 @@ class BifrostInstallResult:
     daemon_prerequisites: Tuple[str, ...]
     registered: bool = False
     protection_verified: bool = False
+    bifrost_version: str = ""
+    bifrost_revision: str = ""
+    go_version: str = ""
+    compatibility_range: str = ""
+    tested_host_versions: Tuple[str, ...] = ()
+    bifrost_build_version: str = ""
 
     @property
     def statuses(self) -> Dict[str, str]:
@@ -126,6 +140,12 @@ class BifrostInstallResult:
         """Serialize the result without including downloaded binary content."""
         return {
             "release": self.release,
+            "bifrost_version": self.bifrost_version,
+            "bifrost_revision": self.bifrost_revision,
+            "go_version": self.go_version,
+            "compatibility_range": self.compatibility_range,
+            "tested_host_versions": list(self.tested_host_versions),
+            "bifrost_build_version": self.bifrost_build_version,
             "host": {
                 "os": self.host.os,
                 "architecture": self.host.architecture,
@@ -296,59 +316,32 @@ def load_compatibility(path: Optional[Path | str] = None) -> Dict[str, Any]:
     except (OSError, TypeError, ValueError) as exc:
         raise BifrostInstallError("Bifrost compatibility metadata is invalid") from exc
 
-    if not isinstance(metadata, dict):
-        raise BifrostInstallError("Bifrost compatibility metadata must be an object")
-    if metadata.get("plugin") != PLUGIN_NAME:
-        raise BifrostInstallError(
-            "Bifrost compatibility metadata names an unexpected plugin"
-        )
-    bifrost = metadata.get("bifrost")
-    toolchain = metadata.get("toolchain")
-    platforms = metadata.get("platforms")
-    if (
-        not isinstance(bifrost, dict)
-        or not isinstance(toolchain, dict)
-        or not isinstance(platforms, list)
-        or not isinstance(bifrost.get("version"), str)
-        or not isinstance(toolchain.get("go"), str)
-        or not platforms
-    ):
-        raise BifrostInstallError("Bifrost compatibility metadata is incomplete")
-
-    seen = set()
-    for item in platforms:
-        if not isinstance(item, dict):
-            raise BifrostInstallError("Bifrost compatibility platform entry is invalid")
-        key = (item.get("os"), item.get("architecture"), item.get("libc"))
-        artifact = item.get("artifact")
-        if key in seen or not all(isinstance(value, str) and value for value in key):
-            raise BifrostInstallError(
-                "Bifrost compatibility has duplicate or invalid host tuples"
-            )
-        if not isinstance(artifact, str) or not re.fullmatch(
-            r"ai-guardian-bifrost-[A-Za-z0-9_.+-]+\.so", artifact
-        ):
-            raise BifrostInstallError(
-                "Bifrost compatibility contains an unsafe artifact name"
-            )
-        seen.add(key)
+    try:
+        validate_compatibility(metadata)
+    except BifrostCompatibilityError as exc:
+        raise BifrostInstallError(str(exc)) from exc
     return metadata
 
 
 def select_host(
     metadata: Mapping[str, Any],
     *,
+    bifrost_version: Optional[str] = None,
     host_os: Optional[str] = None,
     architecture: Optional[str] = None,
     libc: str = "glibc",
 ) -> Tuple[BifrostHost, Dict[str, Any]]:
     """Select one verified artifact or explain why the tuple is unsupported."""
+    try:
+        variant = select_variant(metadata, bifrost_version)
+    except BifrostCompatibilityError as exc:
+        raise BifrostInstallError(str(exc)) from exc
     host = BifrostHost(
         _normalize_os(host_os),
         _normalize_architecture(architecture),
         str(libc or "").strip().lower(),
     )
-    for item in metadata.get("platforms", []):
+    for item in variant.get("platforms", []):
         if (
             item.get("os") == host.os
             and item.get("architecture") == host.architecture
@@ -356,7 +349,7 @@ def select_host(
         ):
             return host, dict(item)
 
-    for item in metadata.get("unsupported", []):
+    for item in variant.get("unsupported", []):
         if (
             isinstance(item, dict)
             and item.get("os") == host.os
@@ -554,7 +547,12 @@ class GitHubReleaseClient:
         )
 
     def verify_workflow_run(
-        self, tag: str, source_sha: str, run_id: str, run_attempt: str
+        self,
+        tag: str,
+        source_sha: str,
+        run_id: str,
+        run_attempt: str,
+        attempt_id: str | None = None,
     ) -> None:
         """Verify the recorded successful Bifrost publication workflow attempt."""
         run = self._json(f"actions/runs/{run_id}/attempts/{run_attempt}")
@@ -567,6 +565,10 @@ class GitHubReleaseClient:
             or run.get("head_branch") != tag
             or run.get("repository", {}).get("full_name") != GITHUB_REPOSITORY
             or run.get("event") != "workflow_dispatch"
+            or (
+                attempt_id is not None
+                and run.get("display_title") != f"Bifrost Middleware [{attempt_id}]"
+            )
             or run.get("status") != "completed"
             or run.get("conclusion") != "success"
         ):
@@ -594,6 +596,7 @@ def _validate_provenance(
     release: str,
     metadata: Mapping[str, Any],
     artifact: str,
+    target_version: str,
     plugin_sha256: str,
     checksum_sha256: str,
 ) -> Dict[str, Any]:
@@ -618,9 +621,30 @@ def _validate_provenance(
         raise BifrostInstallError(
             "Bifrost provenance compatibility metadata differs from the installed matrix"
         )
+    try:
+        expected_bindings = artifact_bindings(metadata)
+    except (TypeError, ValueError) as exc:
+        raise BifrostInstallError(
+            "Bifrost provenance cannot be checked against the installed matrix"
+        ) from exc
+    if record.get("asset_metadata") != expected_bindings:
+        raise BifrostInstallError(
+            "Bifrost provenance artifact metadata differs from the installed matrix"
+        )
     artifacts = record.get("artifacts")
     if not isinstance(artifacts, dict):
         raise BifrostInstallError("Bifrost provenance has no artifact inventory")
+    if set(artifacts) != set(expected_bindings):
+        raise BifrostInstallError(
+            "Bifrost provenance artifact inventory is incomplete or unexpected"
+        )
+    binding = expected_bindings.get(artifact)
+    if binding is None or not version_in_range(
+        target_version, binding["compatibility_range"]
+    ):
+        raise BifrostInstallError(
+            "Bifrost provenance does not cover the selected runtime version"
+        )
     expected = {
         artifact: plugin_sha256,
         f"{artifact}.sha256": checksum_sha256,
@@ -654,6 +678,12 @@ def format_install_result(result: BifrostInstallResult) -> str:
     lines = [
         "Bifrost middleware installation",
         f"Release: {result.release}",
+        f"Bifrost target: v{result.bifrost_version}",
+        f"Compatibility range: {result.compatibility_range}",
+        f"Build source: v{result.bifrost_build_version} ({result.bifrost_revision})",
+        f"Go toolchain: {result.go_version}",
+        "Tested hosts: "
+        + ", ".join(f"v{version}" for version in result.tested_host_versions),
         f"Host: {result.host.os}/{result.host.architecture}/{result.host.libc}",
         f"Asset: {result.artifact}",
         f"SHA-256: {result.sha256}",
@@ -702,6 +732,7 @@ class BifrostInstaller:
         destination: Path | str,
         host_os: Optional[str],
         architecture: Optional[str],
+        bifrost_version: Optional[str],
         libc: str,
         force: bool,
     ) -> Tuple[
@@ -712,15 +743,28 @@ class BifrostInstaller:
         bytes,
         bytes,
         bool,
+        str,
+        str,
+        str,
+        str,
+        Tuple[str, ...],
+        str,
     ]:
         metadata = load_compatibility(self.compatibility_path)
         host, platform_entry = select_host(
             metadata,
+            bifrost_version=bifrost_version,
             host_os=host_os,
             architecture=architecture,
             libc=libc,
         )
         artifact = str(platform_entry["artifact"])
+        try:
+            variant = select_variant(metadata, bifrost_version)
+        except BifrostCompatibilityError as exc:
+            raise BifrostInstallError(str(exc)) from exc
+        bifrost = variant["bifrost"]
+        toolchain = variant["toolchain"]
         target = validate_destination(destination, project_dir=self.project_dir)
         plugin_path = target / artifact
         checksum_path = target / f"{artifact}.sha256"
@@ -762,6 +806,7 @@ class BifrostInstaller:
                 release=release_tag,
                 metadata=metadata,
                 artifact=artifact,
+                target_version=normalize_version(str(bifrost_version)),
                 plugin_sha256=actual_sha,
                 checksum_sha256=hashlib.sha256(checksum_payload).hexdigest(),
             )
@@ -775,6 +820,7 @@ class BifrostInstaller:
                     provenance["source_sha"],
                     str(provenance["run_id"]),
                     str(provenance["run_attempt"]),
+                    str(provenance["attempt_id"]),
                 )
 
         if plugin_path.is_symlink() or checksum_path.is_symlink():
@@ -836,6 +882,12 @@ class BifrostInstaller:
             plugin_payload,
             checksum_payload,
             already_installed,
+            normalize_version(str(bifrost_version)),
+            str(bifrost["revision"]),
+            str(toolchain["go"]),
+            str(variant["compatibility_range"]),
+            tuple(str(host["version"]) for host in variant["tested_hosts"]),
+            str(bifrost["version"]),
         )
 
     @staticmethod
@@ -936,6 +988,7 @@ class BifrostInstaller:
         libc: str = "glibc",
         dry_run: bool = False,
         force: bool = False,
+        bifrost_version: Optional[str] = None,
     ) -> BifrostInstallResult:
         """Verify the complete asset pair, then install it unless dry-run is set."""
         (
@@ -946,11 +999,18 @@ class BifrostInstaller:
             plugin_payload,
             checksum_payload,
             already_installed,
+            selected_version,
+            bifrost_revision,
+            go_version,
+            compatibility_range,
+            tested_host_versions,
+            bifrost_build_version,
         ) = self._prepare(
             release=release,
             destination=destination,
             host_os=host_os,
             architecture=architecture,
+            bifrost_version=bifrost_version,
             libc=libc,
             force=force,
         )
@@ -981,6 +1041,12 @@ class BifrostInstaller:
             downloaded=True,
             installed=not dry_run,
             already_installed=already_installed,
+            bifrost_version=selected_version,
+            bifrost_revision=bifrost_revision,
+            go_version=go_version,
+            compatibility_range=compatibility_range,
+            tested_host_versions=tested_host_versions,
+            bifrost_build_version=bifrost_build_version,
             registration_snippet=_registration_snippet(plugin_path),
             daemon_prerequisites=(
                 "Run `ai-guardian setup --create-config --install-scanner`.",

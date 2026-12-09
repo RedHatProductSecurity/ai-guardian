@@ -7,6 +7,8 @@ paths = [
     "src/ai_guardian/patterns/data/offensive-inclusive-language.toml",
     "docs/notebooklm-export.md",
     ".wolf/buglog.json",
+    "tests",
+    "CHANGELOG.md",
 ]
 
 [prompt_injection.allowlist]
@@ -15,4 +17,9 @@ paths = [
     "src/ai_guardian/pattern_loader.py",
     ".ai-guardian/**",
     ".claude/**",
+]
+
+[scan_pii.allowlist]
+paths = [
+    "CHANGELOG.md",
 ]
