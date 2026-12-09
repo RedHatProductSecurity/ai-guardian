@@ -116,9 +116,12 @@ SCANNER_HELP: Dict[str, Dict[str, Any]] = {
         ],
         "config_summary": (
             "scan_pii.enabled — toggle on/off\n"
-            "scan_pii.action — block | redact | warn | log-only\n"
+            "scan_pii.action — block | redact | warn | log-only | ask "
+            "(block fallback) | ask:block | ask:warn | ask:log-only\n"
             "scan_pii.pii_types — list of types to detect (ssn, credit_card, email, …)\n"
-            "scan_pii.ignore_files — glob patterns to skip"
+            "scan_pii.ignore_files — glob patterns to skip\n"
+            "sensitive_finding is the consolidated history category for secret/PII "
+            "events; it is not a configurable scanner action."
         ),
         "doc_url": f"{_GITHUB_DOCS}/CONFIGURATION.md",
     },
@@ -505,7 +508,10 @@ _FIELD_HELP_SUPPLEMENT: dict = {
     ),
     "scan_pii.action": (
         "Action on PII detection: block, redact (replace with [REDACTED]), "
-        "ask (interactive prompt), warn, or log-only."
+        "warn, log-only, ask (interactive prompt; block if unavailable), or "
+        "ask:block, ask:warn, and ask:log-only for explicit fallbacks. "
+        "sensitive_finding is the consolidated history category for secret/PII "
+        "events, not a configurable action."
     ),
     "ssrf_protection.action": (
         "Action on SSRF detection: block (default, recommended), warn "

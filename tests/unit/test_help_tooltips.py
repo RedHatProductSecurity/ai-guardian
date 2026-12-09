@@ -8,7 +8,7 @@ Verifies:
 
 import pytest
 
-from ai_guardian.help_content import CONFIG_FIELD_HELP, _build_field_help
+from ai_guardian.help_content import CONFIG_FIELD_HELP, SCANNER_HELP, _build_field_help
 
 
 class TestConfigFieldHelp:
@@ -77,6 +77,29 @@ class TestConfigFieldHelp:
 
     def test_secret_scanning_action_key_absent(self):
         assert "secret_scanning.action" not in CONFIG_FIELD_HELP
+
+    def test_pii_help_documents_supported_actions_and_history_category(self):
+        expected_actions = (
+            "block",
+            "redact",
+            "warn",
+            "log-only",
+            "ask",
+            "ask:block",
+            "ask:warn",
+            "ask:log-only",
+        )
+        summary = SCANNER_HELP["scan_pii"]["config_summary"]
+        field_help = CONFIG_FIELD_HELP["scan_pii.action"]
+
+        for text in (summary, field_help):
+            for action in expected_actions:
+                assert action in text
+
+        assert "sensitive_finding" in summary
+        assert "not a configurable scanner action" in summary
+        assert "sensitive_finding" in field_help
+        assert "not a configurable action" in field_help
 
 
 nicegui = pytest.importorskip("nicegui", reason="NiceGUI not available")
