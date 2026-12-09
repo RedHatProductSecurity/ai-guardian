@@ -271,7 +271,8 @@ the release issue open until that evidence and the post-release checks exist.
 LiteLLM ships in the normal AI Guardian wheel as an optional integration; it does
 not have a separate native archive or publisher. Release Readiness calls
 `litellm-runtime-contract.yml`, which builds a wheel and qualifies the installed
-artifact against the exact pinned LiteLLM runtime on Linux Python 3.10/3.12/3.14.
+artifact against every exact LiteLLM version in the qualified support set on
+Linux Python 3.10/3.12/3.14; each installation still selects one version.
 
 The stable/TestPyPI publisher and nightly RC promotion additionally pass their
 original Python distribution artifact into this gate and wait for success, so

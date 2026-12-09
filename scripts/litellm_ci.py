@@ -20,7 +20,9 @@ from email.parser import BytesParser
 from pathlib import Path
 from typing import Any
 
-PIN = "1.112.2"
+PIN = "1.113.0"
+SUPPORTED_PINS = ("1.112.2", "1.113.0")
+OPTIONAL_EXTRA_PINS = {"litellm": PIN}
 TESTS = (
     "tests/unit/test_middleware_contract.py",
     "tests/unit/test_middleware_client.py",
@@ -74,10 +76,15 @@ def write_json(path: Path, value: object) -> None:
 
 
 def inspect_wheel(
-    directory: Path, sha: str, *, require_source: bool = True
+    directory: Path,
+    sha: str,
+    *,
+    require_source: bool = True,
+    runtime_version: str = PIN,
 ) -> dict[str, Any]:
     """Bind the wheel to embedded source identity or checked-build provenance."""
     source_sha(sha)
+    require(runtime_version in SUPPORTED_PINS, "unsupported_runtime")
     wheels = list(directory.glob("*.whl"))
     require(len(wheels) == 1, "expected_one_wheel")
     wheel = wheels[0]
@@ -99,25 +106,37 @@ def inspect_wheel(
             re.fullmatch(r"[0-9][A-Za-z0-9.!+_-]{0,127}", metadata["Version"] or ""),
             "invalid_package_version",
         )
-        require("litellm" in metadata.get_all("Provides-Extra", []), "missing_extra")
-        requirements = metadata.get_all("Requires-Dist", [])
         require(
-            any(
-                re.fullmatch(
-                    r"litellm\s*==\s*1\.112\.2\s*;\s*extra\s*==\s*['\"]litellm['\"]",
-                    value,
-                )
-                for value in requirements
-            ),
-            "wrong_extra_pin",
+            "litellm" in metadata.get_all("Provides-Extra", []),
+            "missing_extra",
         )
+        requirements = metadata.get_all("Requires-Dist", [])
+        for extra, version in OPTIONAL_EXTRA_PINS.items():
+            require(
+                any(
+                    re.fullmatch(
+                        rf"litellm\s*==\s*{re.escape(version)}\s*;\s*extra\s*==\s*['\"]{re.escape(extra)}['\"]",
+                        value,
+                    )
+                    for value in requirements
+                ),
+                "wrong_extra_pin",
+            )
         compatibility = json.loads(
             archive.read("ai_guardian/middleware/litellm/compatibility.json")
         )
         require(isinstance(compatibility, dict), "invalid_compatibility")
         require(compatibility.get("runtime_version") == PIN, "wrong_qualified_runtime")
         require(
+            compatibility.get("supported_runtime_versions") == list(SUPPORTED_PINS),
+            "wrong_supported_runtimes",
+        )
+        require(
             compatibility.get("optional_extra") == "litellm", "wrong_optional_extra"
+        )
+        require(
+            compatibility.get("optional_extras") == {"litellm": PIN},
+            "wrong_optional_extras",
         )
         require("ai_guardian/middleware/contract.json" in names, "missing_contract")
         identity = (
@@ -158,15 +177,15 @@ def inspect_wheel(
         "wheel": wheel.name,
         "wheel_sha256": wheel_hash,
         "package_version": metadata["Version"],
-        "qualified_runtime": PIN,
+        "qualified_runtime": runtime_version,
         "build_identity_verified": verified,
     }
 
 
-def validate_probe(value: object) -> dict[str, bool]:
+def validate_probe(value: object, runtime_version: str = PIN) -> dict[str, bool]:
     require(isinstance(value, dict), "invalid_probe")
     assert isinstance(value, dict)
-    require(value.get("litellm_version") == PIN, "wrong_probe_runtime")
+    require(value.get("litellm_version") == runtime_version, "wrong_probe_runtime")
     require(PROBE_CASES.issubset(value), "incomplete_probe")
     require(
         all(
@@ -195,14 +214,19 @@ def test_counts(path: Path) -> dict[str, int]:
     return result
 
 
-def installed_identity(selection: dict[str, Any], root: Path) -> None:
+def installed_identity(
+    selection: dict[str, Any], root: Path, runtime_version: str = PIN
+) -> None:
     import ai_guardian
 
     distribution = importlib.metadata.distribution("ai-guardian")
     require(
         distribution.version == selection["package_version"], "wrong_installed_version"
     )
-    require(importlib.metadata.version("litellm") == PIN, "wrong_installed_runtime")
+    require(
+        importlib.metadata.version("litellm") == runtime_version,
+        "wrong_installed_runtime",
+    )
     module = Path(str(ai_guardian.__file__)).resolve()
     require(not module.is_relative_to(root), "source_tree_import")
     require(
@@ -220,17 +244,26 @@ def installed_identity(selection: dict[str, Any], root: Path) -> None:
         .joinpath("compatibility.json")
         .read_text(encoding="utf-8")
     )
-    require(compatibility["runtime_version"] == PIN, "wrong_installed_qualification")
+    require(
+        compatibility["runtime_version"] == PIN
+        and runtime_version in compatibility["supported_runtime_versions"],
+        "wrong_installed_qualification",
+    )
 
 
 def qualify(
-    root: Path, directory: Path, sha: str, output: Path, installed: bool
+    root: Path,
+    directory: Path,
+    sha: str,
+    output: Path,
+    installed: bool,
+    runtime_version: str = PIN,
 ) -> int:
     summary: dict[str, Any] = {
         "schema_version": 1,
         "source_sha": source_sha(sha),
         "wheel_sha256": None,
-        "qualified_runtime": PIN,
+        "qualified_runtime": runtime_version,
         "python": platform.python_version(),
         "runtime": "linux" if sys.platform == "linux" else "unsupported",
         "status": "failed",
@@ -238,10 +271,10 @@ def qualify(
         "probe": {"status": "not_run", "cases": {}},
     }
     try:
-        selection = inspect_wheel(directory, sha)
+        selection = inspect_wheel(directory, sha, runtime_version=runtime_version)
         summary.update(selection)
         require(installed, "installation_incomplete")
-        installed_identity(selection, root)
+        installed_identity(selection, root, runtime_version)
         require(sys.platform == "linux", "unsupported_platform")
         with tempfile.TemporaryDirectory(prefix="litellm-runtime-") as temporary:
             cwd = Path(temporary)
@@ -306,7 +339,9 @@ def qualify(
                 summary["probe"]["cases"] = {
                     case: probe_result.get(case) is True for case in sorted(PROBE_CASES)
                 }
-            summary["probe"].update(cases=validate_probe(probe_result), status="passed")
+            summary["probe"].update(
+                cases=validate_probe(probe_result, runtime_version), status="passed"
+            )
             require(summary["tests"]["status"] == "passed", "tests_failed")
         summary["status"] = "passed"
     except (
@@ -337,6 +372,7 @@ def main() -> int:
     )
     parser.add_argument("--output", type=Path)
     parser.add_argument("--installed", choices=("true", "false"), default="false")
+    parser.add_argument("--runtime-version", choices=SUPPORTED_PINS, default=PIN)
     args = parser.parse_args()
     if args.command == "qualify":
         require(args.output is not None, "missing_summary_path")
@@ -346,6 +382,7 @@ def main() -> int:
             args.source_sha,
             args.output,
             args.installed == "true",
+            args.runtime_version,
         )
     if args.command == "manifest":
         source_sha(args.source_sha)

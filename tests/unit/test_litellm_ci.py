@@ -30,14 +30,20 @@ def wheel(tmp_path):
             archive.writestr(
                 "ai_guardian-1.0.0.dist-info/METADATA",
                 metadata
-                or "Name: ai-guardian\nVersion: 1.0.0\nProvides-Extra: litellm\n"
-                'Requires-Dist: litellm==1.112.2; extra == "litellm"\n',
+                or "Name: ai-guardian\nVersion: 1.0.0\n"
+                "Provides-Extra: litellm\n"
+                'Requires-Dist: litellm==1.113.0; extra == "litellm"\n',
             )
             archive.writestr(
                 "ai_guardian/middleware/litellm/compatibility.json",
                 json.dumps(
                     compatibility
-                    or {"runtime_version": ci.PIN, "optional_extra": "litellm"}
+                    or {
+                        "runtime_version": ci.PIN,
+                        "supported_runtime_versions": list(ci.SUPPORTED_PINS),
+                        "optional_extra": "litellm",
+                        "optional_extras": dict(ci.OPTIONAL_EXTRA_PINS),
+                    }
                 ),
             )
             if contract:
@@ -122,12 +128,23 @@ def test_build_metadata_does_not_accept_arbitrary_source_prefixes(wheel, commit)
         ({"metadata": "Name: ai-guardian\nVersion: 1.0\n"}, "missing_extra"),
         (
             {
-                "metadata": "Name: ai-guardian\nVersion: 1.0\nProvides-Extra: litellm\nRequires-Dist: litellm>=1.112.2\n"
+                "metadata": "Name: ai-guardian\nVersion: 1.0\n"
+                "Provides-Extra: litellm\n"
+                'Requires-Dist: litellm>=1.113.0; extra == "litellm"\n'
             },
             "wrong_extra_pin",
         ),
         ({"compatibility": {"runtime_version": "1.0"}}, "wrong_qualified_runtime"),
-        ({"compatibility": {"runtime_version": ci.PIN}}, "wrong_optional_extra"),
+        (
+            {
+                "compatibility": {
+                    "runtime_version": ci.PIN,
+                    "supported_runtime_versions": list(ci.SUPPORTED_PINS),
+                    "optional_extras": {},
+                }
+            },
+            "wrong_optional_extra",
+        ),
         ({"contract": False}, "missing_contract"),
         (
             {"metadata": "Name: ai-guardian\nVersion: raw sensitive text\n"},
@@ -353,7 +370,12 @@ def test_installed_identity_matches_exact_noneditable_wheel(
     resource = tmp_path / "resources"
     resource.mkdir()
     (resource / "compatibility.json").write_text(
-        json.dumps({"runtime_version": options["qualified"]})
+        json.dumps(
+            {
+                "runtime_version": options["qualified"],
+                "supported_runtime_versions": list(ci.SUPPORTED_PINS),
+            }
+        )
     )
     monkeypatch.setattr(ci.importlib.resources, "files", lambda _: resource)
     selection = {"package_version": "1.0.0", "wheel_sha256": "a" * 64}

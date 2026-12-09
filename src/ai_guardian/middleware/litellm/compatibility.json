@@ -2,8 +2,10 @@
   "contract": "ai-guardian.middleware",
   "contract_version": 1,
   "runtime": "litellm",
-  "runtime_version": "1.112.2",
+  "runtime_version": "1.113.0",
+  "supported_runtime_versions": ["1.112.2", "1.113.0"],
   "optional_extra": "litellm",
+  "optional_extras": {"litellm": "1.113.0"},
   "guardrail_class": "ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail",
   "proxy_modes": ["pre_call", "post_call"],
   "registration": "operator_owned_default_on",
@@ -32,7 +34,7 @@
     "registration_verified": false,
     "enabled_modes": []
   },
-  "qualification_status": "local_and_pinned_native_synthetic_evidence_http_deployment_and_ci_pending",
+  "qualification_status": "local_native_synthetic_and_isolated_http_evidence_ci_and_external_deployment_pending",
   "excluded": [
     "responses_streaming",
     "anthropic_messages_streaming",

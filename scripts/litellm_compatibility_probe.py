@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Optional credential-free qualification against the exact LiteLLM runtime.
 
-Run in an environment with AI Guardian and litellm[proxy]==1.112.2 installed.
+Run in an environment with AI Guardian and one of the qualified LiteLLM versions
+installed. The probe reports the exact selected runtime version.
 This exercises the native Router and lifecycle APIs with built-in mock providers;
 it is not a deployed proxy, real daemon, container, or cluster certificate.
 """
@@ -15,6 +16,7 @@ import logging
 import os
 from contextlib import ExitStack
 from collections.abc import Awaitable
+from importlib.metadata import version
 from typing import Any, cast
 from unittest.mock import patch
 
@@ -38,6 +40,7 @@ async def run_probe() -> dict[str, Any]:
         AIGuardianGuardrail,
         guarded_acompletion,
     )
+    from ai_guardian.middleware.litellm import SUPPORTED_LITELLM_VERSIONS
 
     class FakeDaemon(DaemonClient):
         def __init__(self, deny_at: int | None = None, unavailable: bool = False):
@@ -58,7 +61,9 @@ async def run_probe() -> dict[str, Any]:
     saved_callbacks = litellm.callbacks
     saved_cache = litellm.cache
     saved_logging_disable = logging.root.manager.disable
-    results: dict[str, Any] = {"litellm_version": "1.112.2"}
+    runtime_version = version("litellm")
+    assert runtime_version in SUPPORTED_LITELLM_VERSIONS
+    results: dict[str, Any] = {"litellm_version": runtime_version}
     network_attempts: list[bool] = []
 
     def deny_network(*args: Any, **kwargs: Any) -> None:

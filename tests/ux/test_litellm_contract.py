@@ -42,7 +42,7 @@ def guardrail(monkeypatch):
         ("litellm.exceptions", errors),
     ):
         monkeypatch.setitem(sys.modules, name, module)
-    monkeypatch.setattr("importlib.metadata.version", lambda name: "1.112.2")
+    monkeypatch.setattr("importlib.metadata.version", lambda name: "1.113.0")
     name = "ai_guardian.middleware.litellm.guardrail"
     previous = sys.modules.pop(name, None)
     adapter = importlib.import_module(name)

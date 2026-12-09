@@ -19,11 +19,16 @@ from typing import Any, Mapping, Optional
 from urllib.parse import urlsplit
 
 from ai_guardian.config.utils import get_config_dir, get_state_dir
+from ai_guardian.middleware.litellm import (
+    DEFAULT_LITELLM_VERSION,
+    SUPPORTED_LITELLM_VERSIONS,
+)
 
 DEFAULT_MAX_PAYLOAD = 262_144
 DEFAULT_TIMEOUT = 10.0
 DEFAULT_REPLAY_MULTIPLIER = 4
-REQUIRED_LITELLM_VERSION = "1.112.2"
+# Historical alias retained for callers that only support the default extra.
+REQUIRED_LITELLM_VERSION = DEFAULT_LITELLM_VERSION
 DEFAULT_DESTINATION = Path("~/.config/ai-guardian/litellm")
 
 
@@ -45,6 +50,7 @@ class LiteLLMInstallResult:
     timeout_seconds: float
     max_payload_bytes: int
     replay_bytes: int
+    selected_litellm_version: str
     installed_litellm_version: Optional[str]
     package_ready: bool
     dry_run: bool
@@ -199,6 +205,7 @@ def install_litellm(
     timeout_seconds: float = DEFAULT_TIMEOUT,
     max_payload_bytes: int = DEFAULT_MAX_PAYLOAD,
     replay_bytes: int | None = None,
+    litellm_version: str = DEFAULT_LITELLM_VERSION,
     dry_run: bool = False,
     force: bool = False,
 ) -> LiteLLMInstallResult:
@@ -214,6 +221,11 @@ def install_litellm(
         failure_mode = _default_failure_mode()
     if failure_mode not in ("fail_open", "fail_closed"):
         raise LiteLLMInstallError("failure mode must be fail_open or fail_closed")
+    if litellm_version not in SUPPORTED_LITELLM_VERSIONS:
+        supported = ", ".join(SUPPORTED_LITELLM_VERSIONS)
+        raise LiteLLMInstallError(
+            f"unsupported LiteLLM version {litellm_version}; choose one of {supported}"
+        )
     if not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
         raise LiteLLMInstallError("timeout must be a positive number")
     if max_payload_bytes <= 0:
@@ -272,8 +284,9 @@ def install_litellm(
         timeout_seconds=float(timeout_seconds),
         max_payload_bytes=max_payload_bytes,
         replay_bytes=replay,
+        selected_litellm_version=litellm_version,
         installed_litellm_version=installed,
-        package_ready=installed == REQUIRED_LITELLM_VERSION,
+        package_ready=installed == litellm_version,
         dry_run=dry_run,
         written=not dry_run,
     )
@@ -289,7 +302,7 @@ def format_install_result(result: LiteLLMInstallResult) -> str:
             f"  config: {result.config_path}",
             f"  environment: {result.environment_path}",
             f"  project: {result.project_dir}",
-            f"  LiteLLM runtime: {package} (required {REQUIRED_LITELLM_VERSION})",
+            f"  LiteLLM runtime: {package} (selected {result.selected_litellm_version})",
             f"  failure mode: {result.failure_mode}",
             (
                 "  warning: fail_open was inherited from on_scan_error=allow; "
@@ -301,7 +314,7 @@ def format_install_result(result: LiteLLMInstallResult) -> str:
             "Next steps:",
             f"  1. Add model_list entries to {result.config_path}",
             f"  2. Source {result.environment_path} in the LiteLLM service environment",
-            f"  3. Install ai-guardian[litellm] and litellm[proxy]=={REQUIRED_LITELLM_VERSION}",
+            f"  3. Install ai-guardian and litellm[proxy]=={result.selected_litellm_version} (use ai-guardian[litellm] for the default {DEFAULT_LITELLM_VERSION})",
             f"  4. Start LiteLLM with --config {result.config_path}",
         ]
     )

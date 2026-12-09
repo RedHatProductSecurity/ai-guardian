@@ -93,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow definition or unrelated test count cannot certify an integration.
 
 ### Changed
+- **LiteLLM 1.113.0 compatibility qualification (#3007):** Promote the optional
+  exact default pin and accept the separately installed exact 1.112.2 runtime
+  through the qualified support set so separate installations can select either
+  runtime. Keep
+  external CI, container, Kubernetes, OpenShift, and operator deployment
+  certification explicitly pending; document LiteLLM's MIT boundary and the
+  separately licensed enterprise/proxy dependency.
 - **GitHub Actions workflow audit (#3006):** Document all repository workflow
   callers, cadence, ownership, run-history interpretation, and keep decisions
   in `docs/GITHUB_ACTIONS.md`; remove the stale `publish-test.yml` CODEOWNERS

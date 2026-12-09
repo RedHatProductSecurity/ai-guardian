@@ -18,10 +18,10 @@ from ai_guardian.middleware.envelopes import (
 )
 from ai_guardian.middleware.stream import gate_stream
 
-from . import PINNED_VERSION, SUPPORTED_CALL_TYPES, capabilities
+from . import SUPPORTED_CALL_TYPES, SUPPORTED_LITELLM_VERSIONS, capabilities
 
 try:
-    if version("litellm") != PINNED_VERSION:
+    if version("litellm") not in SUPPORTED_LITELLM_VERSIONS:
         raise RuntimeError("ai_guardian_litellm_version_unavailable")
 except PackageNotFoundError:
     raise RuntimeError("ai_guardian_litellm_version_unavailable") from None

@@ -85,8 +85,8 @@ def test_bad_or_no_stable_release_fails(payload):
 
 def test_pin_read_exact_metadata(tmp_path):
     path = tmp_path / "compatibility.json"
-    path.write_text(json.dumps({"runtime": "litellm", "runtime_version": "1.112.2"}))
-    assert monitor.read_pin(path) == "1.112.2"
+    path.write_text(json.dumps({"runtime": "litellm", "runtime_version": "1.113.0"}))
+    assert monitor.read_pin(path) == "1.113.0"
 
 
 @pytest.mark.parametrize(
@@ -139,16 +139,16 @@ def test_malformed_issue_data_never_means_absent(pages):
 
 @pytest.fixture
 def setup_monitor(monkeypatch):
-    monkeypatch.setattr(monitor, "read_pin", Mock(return_value="1.112.2"))
+    monkeypatch.setattr(monitor, "read_pin", Mock(return_value="1.113.0"))
     monkeypatch.setattr(
-        monitor, "fetch_releases", Mock(return_value=releases("1.113.0"))
+        monitor, "fetch_releases", Mock(return_value=releases("1.114.0"))
     )
     github = Mock(return_value="[[]]")
     monkeypatch.setattr(monitor, "github", github)
     return github
 
 
-@pytest.mark.parametrize("latest", ["1.112.2", "1.111.9"])
+@pytest.mark.parametrize("latest", ["1.113.0", "1.112.9"])
 def test_no_update_never_calls_github(setup_monitor, latest):
     monitor.fetch_releases.return_value = releases(latest)
     assert monitor.monitor(monitor.REPOSITORY, True)["issue"] == "not_needed"
@@ -173,7 +173,7 @@ def test_duplicate_on_later_page_never_creates(setup_monitor):
     setup_monitor.return_value = json.dumps(
         [
             [{"title": "other"}] * 100,
-            [{"title": monitor.issue_title("1.113.0"), "state": "closed"}],
+            [{"title": monitor.issue_title("1.114.0"), "state": "closed"}],
         ]
     )
     assert monitor.monitor(monitor.REPOSITORY, True)["issue"] == "exists"
@@ -191,12 +191,12 @@ def test_creates_one_exact_review_issue_with_safe_vector(setup_monitor):
         f"https://github.com/{monitor.REPOSITORY}",
         "--title",
     ]
-    assert args[5] == "LiteLLM compatibility review: 1.113.0"
+    assert args[5] == "LiteLLM compatibility review: 1.114.0"
     assert args[6] == "--body"
     body = args[7]
     for required in (
-        "https://pypi.org/project/litellm/1.113.0/",
-        "1.112.2",
+        "https://pypi.org/project/litellm/1.114.0/",
+        "1.113.0",
         "license",
         "native",
         "retries",
@@ -329,8 +329,8 @@ def test_cli_safe_json_success(setup_monitor, capsys):
     output = json.loads(capsys.readouterr().out)
     assert output == {
         "status": "ok",
-        "current": "1.112.2",
-        "latest": "1.113.0",
+        "current": "1.113.0",
+        "latest": "1.114.0",
         "newer": True,
         "issue": "review_required",
     }

@@ -147,8 +147,17 @@ guardrail:
 python -m pip install 'ai-guardian[litellm]'
 ```
 
-The extra pins the reviewed LiteLLM runtime to `1.112.2`. It does not start the
-AI Guardian daemon, start a LiteLLM proxy, register a guardrail, or provision
+The default extra pins the reviewed LiteLLM runtime to `1.113.0`. To select the
+older independently qualified runtime, install AI Guardian without the optional
+LiteLLM extra and install the exact LiteLLM proxy dependency explicitly:
+
+```bash
+python -m pip install ai-guardian 'litellm[proxy]==1.112.2'
+python -m pip install 'ai-guardian[litellm]'  # LiteLLM 1.113.0 default
+```
+
+Choose exactly one qualified LiteLLM runtime in an environment. These installs do not start
+the AI Guardian daemon, start a LiteLLM proxy, register a guardrail, or provision
 provider credentials. The intended AI Guardian setup entry point is:
 
 ```bash
