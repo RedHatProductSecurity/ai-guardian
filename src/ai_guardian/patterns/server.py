@@ -177,8 +177,15 @@ class PatternServerClient:
             logger.debug("Patterns need refresh, fetching from server")
             if not self._fetch_patterns():
                 # Fetch failed, check if cached patterns are still usable
-                if self._is_expired() or not self._cache_is_usable():
+                if self._is_expired():
                     logger.error("Cached patterns expired and refresh failed")
+                    return None
+                cache_reason = self._cache_unusable_reason()
+                if cache_reason:
+                    logger.error(
+                        "Cached patterns unusable (%s) and refresh failed",
+                        cache_reason,
+                    )
                     return None
                 logger.warning("Pattern refresh failed, using cached patterns")
 
@@ -248,21 +255,26 @@ class PatternServerClient:
 
     def _cache_is_usable(self) -> bool:
         """Require cached content to have a verified, matching digest."""
-        if not self.cache_path.exists() or not re.fullmatch(
-            r"[0-9a-f]{64}", self.expected_sha256
-        ):
-            return False
+        return self._cache_unusable_reason() is None
+
+    def _cache_unusable_reason(self) -> Optional[str]:
+        """Return a safe explanation when cached patterns fail verification."""
+        if not self.cache_path.exists():
+            return "cache file is missing"
+        if not re.fullmatch(r"[0-9a-f]{64}", self.expected_sha256):
+            return "configured SHA-256 pin is missing or invalid"
         try:
             metadata = json.loads(self.metadata_path.read_text(encoding="utf-8"))
             if not isinstance(metadata, dict) or not metadata.get("verified"):
-                return False
+                return "cache verification metadata is missing or unverified"
             content_hash = hashlib.sha256(self.cache_path.read_bytes()).hexdigest()
-            return (
-                content_hash == self.expected_sha256
-                and metadata.get("sha256") == content_hash
-            )
+            if content_hash != self.expected_sha256:
+                return "cached bundle SHA-256 verification failed"
+            if metadata.get("sha256") != content_hash:
+                return "cache verification metadata does not match the bundle"
+            return None
         except (OSError, ValueError, TypeError):
-            return False
+            return "cache verification failed"
 
     def _get_auth_token(self) -> Optional[str]:
         """
