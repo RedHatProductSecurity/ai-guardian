@@ -55,6 +55,13 @@ explicit error; they are never treated as a clean no-update result. The
 monitor does not change pins, rebuild plugins, publish assets, close issues, or
 advertise support.
 
+The scheduled run [#46614289859](https://github.com/RedHatProductSecurity/ai-guardian/actions/runs/46614289859)
+and the manual verification [#48210363249](https://github.com/RedHatProductSecurity/ai-guardian/actions/runs/48210363249)
+failed at upstream release discovery because the `maximhq` organization GitHub
+IP allowlist rejects the hosted runner. This is an external access-policy
+failure, not a clean no-update result or a tuple mismatch. Restore an approved
+upstream API access path before treating a hosted monitor run as verified.
+
 ### Manual Qualification Sequence
 
 1. Select one Bifrost revision and exact Go toolchain, then update the

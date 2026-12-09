@@ -90,6 +90,7 @@ nav:
       - Fedora Silverblue / Atomic desktop tray: FEDORA_SILVERBLUE_TRAY.md
       - Bootc Installation and Validation: BOOTC.md
       - Developer Install: DEVELOPER_GUIDE.md
+      - GitHub Actions Inventory: GITHUB_ACTIONS.md
       - Configuration: CONFIGURATION.md
       - Configuration Cookbook: COOKBOOK.md
       - Scanner Installation: SCANNER_INSTALLATION.md

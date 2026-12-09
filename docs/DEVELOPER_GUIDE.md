@@ -388,16 +388,22 @@ Pip-installed ai-guardian on users' systems stays protected even if malicious co
 
 ### GitHub Actions Workflows
 
+See the [GitHub Actions inventory](GITHUB_ACTIONS.md) for every workflow's
+trigger, caller, latest observed run, cadence, owner, and keep/retire decision.
+Reusable `workflow_call` files commonly have zero standalone runs because their
+jobs appear inside the parent workflow run.
+
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
-| Tests | Push to main, PRs | Python 3.10-3.14, coverage to Codecov |
+| Tests | Reusable/manual, pushes to `dev/*` and `release-*`, PRs to main/dev/release | Python 3.10-3.14, coverage to Codecov |
 | Lint | PRs, dev/release branch pushes, manual/reusable calls | pylint, black, ruff, mypy |
-| Publish | Version tags (`v*`) | Build, publish to PyPI, create GitHub Release |
-| Integration Tests | Daily 2 AM UTC, PRs | Scanner version checks, MCP integration, test isolation |
+| Publish | Version tags, daily Early Bird schedule, manual modes | Build, publish to PyPI, create GitHub Release |
+| Integration Tests | Daily 2 AM UTC, manual validation, dev/release pushes, path-filtered PRs | Scanner version checks, MCP integration, test isolation |
 
 #### Ubuntu Runner Policy
 
-- All GitHub Actions Linux CI, release-readiness, wheel, PyPI, container, smoke, and scheduled maintenance jobs use the pinned `ubuntu-26.04` runner.
+- GitHub Actions Linux CI, release-readiness, wheel, PyPI, container, smoke, and scheduled maintenance jobs use the pinned `ubuntu-26.04` runner unless a workflow documents a compatibility exception.
+- Bifrost native middleware build and contract jobs intentionally use `ubuntu-24.04` (including the ARM64 matrix); keep that exception aligned with the Bifrost toolchain until its compatibility qualification moves.
 - `ubuntu-latest` is not used by repository Linux workflow jobs, so the Ubuntu image migration cannot change release artifacts or coverage behavior unexpectedly.
 - GitHub-hosted Ubuntu 26.04 availability and the required Buildx toolchain are confirmed by the upstream [runner-images migration notice](https://github.com/actions/runner-images/issues/14748).
 - `container-build-validation.yml` runs scanner, CLI smoke, and scenario-container checks on relevant PRs using `ubuntu-26.04`.

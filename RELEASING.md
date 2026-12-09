@@ -1598,6 +1598,11 @@ later release; users who cannot upgrade should pin `ai-guardian<1.20`.
 
 ### Workflows
 
+See the [GitHub Actions inventory](docs/GITHUB_ACTIONS.md) for the complete
+workflow list, reusable-workflow callers, scheduled ownership, and recent run
+evidence. A reusable workflow can have zero standalone runs while still being
+required by a parent release workflow.
+
 The release-relevant GitHub Actions workflows include:
 
 1. **test.yml** - Runs tests on Python 3.10, 3.11, 3.12, 3.13, 3.14

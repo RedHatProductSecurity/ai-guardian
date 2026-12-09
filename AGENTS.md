@@ -575,7 +575,7 @@ ai-guardian/
 ### GitHub Actions Workflows
 
 1. **Tests** (`.github/workflows/test.yml`)
-   - Runs on: push to main, pull requests
+   - Runs on: reusable/manual calls, pushes to `dev/*` and `release-*`, and pull requests to main/dev/release
    - Tests: Python 3.10, 3.11, 3.12, 3.13, 3.14
    - Coverage: Uploaded to Codecov
 

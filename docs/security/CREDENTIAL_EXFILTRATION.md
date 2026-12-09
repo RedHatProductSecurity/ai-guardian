@@ -601,7 +601,8 @@ Config file scanning runs during write operations:
 
 **Automated CI:**
 ```bash
-# In .github/workflows/security.yml
+# Add this step to an organization-owned workflow; this repository does not
+# ship a .github/workflows/security.yml file.
 - name: Scan Config Files
   run: ai-guardian scan --config-files-only
 ```

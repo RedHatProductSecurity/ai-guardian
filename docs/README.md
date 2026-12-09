@@ -22,6 +22,7 @@ To generate the static site locally on demand, run `mkdocs build`. The generated
 
 | Document | Description |
 |----------|-------------|
+| [GitHub Actions Inventory](GITHUB_ACTIONS.md) | Workflow ownership, callers, cadence, run-history interpretation, and maintenance decisions |
 | [Configuration Guide](CONFIGURATION.md) | Config file locations, options, precedence, and remote configs |
 | [Headless Ubuntu VM](UBUNTU_VM.md) | Prepared-VM pairing checklist plus detailed fresh-VM provisioning for private HTTPS, Console bootstrap and workstation SSH enrollment |
 | [Fedora Silverblue / Atomic desktop tray](FEDORA_SILVERBLUE_TRAY.md) | Host-side GNOME/Wayland tray installation, image-mode boundaries, and manual qualification checklist |
