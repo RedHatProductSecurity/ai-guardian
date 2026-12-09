@@ -116,6 +116,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Test notification labeling (#3019):** Add an explicit opt-in path that
+  prefixes desktop test/diagnostic notification titles with `TEST — ` across
+  action-capable and plain fallback transports without changing production
+  alert titles.
 - **Cross-platform notification CI isolation (#3004):** Make repository `scripts`
   an explicit package so an installed namesake cannot shadow release/scanner
   tooling during Windows test collection. Set explicit pytest log-capture levels

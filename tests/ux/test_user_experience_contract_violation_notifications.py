@@ -20,6 +20,9 @@ Expected experience:
 - On Linux, macOS and Windows action-capable desktop notifications expose a View action
   using only the opaque violation ID and sanitized daemon route; providers
   without reliable actions keep the existing alert without opening a browser.
+- Explicit test/diagnostic notifications opt in to a ``TEST — `` title prefix;
+  production notifications retain their existing titles, including action and
+  plain-fallback delivery.
 
 Manual verification:
 1. Open the daemon's Violation Logging page and confirm the distinct global
@@ -396,6 +399,22 @@ def test_desktop_violation_action_uses_safe_local_console_routing(
     event = service.store.recent_local_events()[0]
     assert not {"blocked", "context", "path", "command", "prompt"} & event.keys()
     assert "_spawn_detached_violation_notification" in source
+
+
+def test_explicit_test_notification_title_is_distinct_without_affecting_production():
+    """USER EXPERIENCE: test alerts are visibly distinct; production titles stay stable."""
+    from ai_guardian.tray.notifications import format_notification_title
+
+    assert (
+        format_notification_title(
+            "AI Guardian violation: Sensitive finding", test_notification=True
+        )
+        == "TEST — AI Guardian violation: Sensitive finding"
+    )
+    assert (
+        format_notification_title("AI Guardian violation: Sensitive finding")
+        == "AI Guardian violation: Sensitive finding"
+    )
 
 
 @pytest.mark.parametrize(

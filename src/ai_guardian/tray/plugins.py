@@ -1880,7 +1880,9 @@ return JSON.stringify(showDialog());
         return None
 
 
-def send_notification(title: str, message: str) -> bool:
+def send_notification(
+    title: str, message: str, *, test_notification: bool = False
+) -> bool:
     """Show a system notification.
 
     On macOS, use the same detached ``osascript`` transport as the tray's
@@ -1891,7 +1893,9 @@ def send_notification(title: str, message: str) -> bool:
     Returns True on success.
     """
     import subprocess
+    from ai_guardian.tray.notifications import format_notification_title
 
+    title = format_notification_title(title, test_notification=test_notification)
     system = platform.system()
     try:
         if system == "Darwin":

@@ -105,6 +105,25 @@ def test_linux_violation_notification_starts_detached_action_worker(monkeypatch)
         assert options["start_new_session"] is True
 
 
+def test_explicit_test_notification_prefixes_action_title(monkeypatch):
+    popen = Mock()
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
+
+    assert notifications.show_notification(
+        "AI Guardian violation: Sensitive finding",
+        "Severity: high",
+        wait=True,
+        click_target=("daemon", "viol_0123456789abcdef"),
+        test_notification=True,
+    )
+
+    assert popen.call_args.args[0][-4] == (
+        "TEST — AI Guardian violation: Sensitive finding"
+    )
+
+
 def test_invalid_click_target_falls_back_to_plain_notification(monkeypatch):
     run = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(platform, "system", lambda: "Linux")
@@ -197,6 +216,25 @@ def test_worker_start_failure_preserves_plain_alert(monkeypatch):
     )
     assert run.call_args.args[0][0] == "osascript"
     assert "View" not in run.call_args.args[0][-1]
+
+
+def test_explicit_test_notification_prefixes_plain_fallback(monkeypatch):
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(subprocess, "Popen", Mock(side_effect=OSError))
+    run = Mock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert notifications.show_notification(
+        "AI Guardian violation: Sensitive finding",
+        "Severity: high",
+        wait=True,
+        click_target=("daemon", "viol_0123456789abcdef"),
+        test_notification=True,
+    )
+
+    assert (
+        "TEST — AI Guardian violation: Sensitive finding" in run.call_args.args[0][-1]
+    )
 
 
 def test_macos_invalid_click_target_falls_back_to_plain_notification(monkeypatch):
