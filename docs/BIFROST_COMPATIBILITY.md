@@ -1,6 +1,6 @@
 # Bifrost Compatibility
 
-**Issue:** [#2414](https://github.com/RedHatProductSecurity/ai-guardian/issues/2414)
+**Issue:** [#3011](https://github.com/RedHatProductSecurity/ai-guardian/issues/3011)
 
 **Validation status:** demonstrated compatibility only; this is not a certification
 of every Bifrost provider, API, or deployment mode.
@@ -8,10 +8,12 @@ of every Bifrost provider, API, or deployment mode.
 ## Release Readiness Runtime Gate
 
 Release Readiness invokes the reusable
-`.github/workflows/bifrost-runtime-contract.yml` workflow on one canonical Linux
-amd64 tuple. The workflow runs inside the pinned `golang:1.27.4-bookworm`
-runtime image, checks the matching dynamic plugin load, and executes the local
-mock-daemon/provider contract tests. The test lane covers:
+`.github/workflows/bifrost-runtime-contract.yml` workflow once per qualified
+compatibility range. For the current range, the same plugin built from Bifrost
+v2.6.0 is loaded and contract-tested against host sources v2.6.0, v2.7.0,
+v2.8.0, and v2.9.0 on the canonical Linux amd64 tuple. The architecture build
+workflow builds one artifact per range for both Linux amd64 and arm64.
+The test lane covers:
 
 - clean allow and explicit daemon denial, including terminal 403 behavior;
 - the real pinned Bifrost fallback loop: a clean Gemini transport failure reaches
@@ -25,16 +27,18 @@ mock-daemon/provider contract tests. The test lane covers:
 
 The workflow publishes only a value-free JSON test summary. Detailed synthetic
 payloads remain inside the ephemeral runner. The architecture-specific
-`bifrost-middleware.yml` matrix remains the authority for Linux amd64/arm64
+`bifrost-middleware.yml` matrix remains the authority for Linux amd64/arm64 range
 artifact builds and dynamic host/plugin loading; this runtime gate does not
-replace that matrix or claim unsupported Bifrost versions and platforms.
+replace that matrix or claim unsupported Bifrost versions outside a tested range
+or unsupported platforms.
 
 ## Monthly Compatibility Monitor
 
 `.github/workflows/bifrost-compatibility-monitor.yml` runs on the first day of
 each month at 09:00 UTC and can also be started manually. It invokes
 `scripts/check_bifrost_compatibility.py` in review-only mode. The monitor reads
-the qualified tuple from `go/bifrost-middleware/compatibility.json`, then:
+the qualified range/build-source/tested-host matrix from
+`go/bifrost-middleware/compatibility.json`, then:
 
 - compares stable `transports/vX.Y.Z` releases from the upstream Bifrost
   repository and resolves the exact annotated-tag commit;
@@ -43,8 +47,8 @@ the qualified tuple from `go/bifrost-middleware/compatibility.json`, then:
 - checks the stable Go download list, including patch releases on the current
   Go minor line; and
 - verifies that `go.mod`, both Bifrost build/runtime workflows, and
-  `scripts/nightly_rc.py` still carry the contract's Bifrost revision, version,
-  and Go toolchain.
+  `scripts/nightly_rc.py` consume ranges and tested hosts rather than carrying
+  stale single-version pins.
 
 When a release, toolchain, source requirement, revision, or local reference
 changes, the workflow creates or updates one open issue titled **Bifrost
@@ -64,14 +68,15 @@ upstream API access path before treating a hosted monitor run as verified.
 
 ### Manual Qualification Sequence
 
-1. Select one Bifrost revision and exact Go toolchain, then update the
-   compatibility contract and every validated reference together.
-2. Rebuild the Linux amd64 and arm64 plugins from that exact source/toolchain
-   tuple and regenerate artifact names, checksums, and provenance.
-3. Run the Go unit tests and dynamic host/plugin load checks on both
-   architectures.
-4. Run the reusable Bifrost runtime contract and inspect the resulting
-   qualification evidence.
+1. Select a non-overlapping supported semver range, its build source revision
+   and exact Go toolchain, then list every explicitly tested host version and
+   revision in the range contract.
+2. Build one Linux amd64 and arm64 plugin per range from its exact source/toolchain
+   tuple and regenerate unique range artifact names, checksums, and provenance.
+3. Run the Go unit tests and load the same artifact against every listed host
+   source revision on both supported architectures where applicable.
+4. Run the reusable Bifrost runtime contract once per range and inspect the
+   per-host qualification evidence.
 5. Update this guide and advertised support only after all gates pass. Do not
    use live credentials or live providers for qualification.
 

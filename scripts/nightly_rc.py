@@ -10,6 +10,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tarfile
 import zipfile
 from datetime import date
@@ -17,15 +18,28 @@ from email.parser import BytesParser
 from pathlib import Path
 from typing import Any
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ai_guardian.bifrost_compatibility import validate_compatibility
+
 OPENSHELL_TARGETS = {
     "x86_64-unknown-linux-gnu": ("linux", "amd64"),
     "aarch64-unknown-linux-gnu": ("linux", "arm64"),
     "x86_64-apple-darwin": ("darwin", "amd64"),
     "aarch64-apple-darwin": ("darwin", "arm64"),
 }
-BIFROST_VERSION = "2.6.0"
-BIFROST_REVISION = "172617bb045c6f43d697843c115e64f0155ed143"
-GO_VERSION = "1.27.4"
+
+
+def _bifrost_variants() -> tuple[dict[str, Any], ...]:
+    metadata = json.loads(
+        (ROOT / "go/bifrost-middleware/compatibility.json").read_text(encoding="utf-8")
+    )
+    validate_compatibility(metadata)
+    return tuple(metadata["variants"])
+
+
+BIFROST_VARIANTS = _bifrost_variants()
 
 
 def artifact_version(version: str, source_sha: str) -> str:
@@ -33,7 +47,7 @@ def artifact_version(version: str, source_sha: str) -> str:
     return re.sub(r"-dev$", ".dev0", version) + f"+nightly.{source_sha[:12]}"
 
 
-def expected_artifacts(version: str, source_sha: str) -> dict[str, dict[str, str]]:
+def expected_artifacts(version: str, source_sha: str) -> dict[str, dict[str, Any]]:
     """Explicit release contract, also used by selection and build parity tests."""
     version = artifact_version(version, source_sha)
     inventory = {
@@ -70,18 +84,26 @@ def expected_artifacts(version: str, source_sha: str) -> dict[str, dict[str, str
             "architecture": architecture,
             "target": target,
         }
-    for architecture in ("amd64", "arm64"):
-        name = f"ai-guardian-bifrost-v{BIFROST_VERSION}-go{GO_VERSION}-linux-{architecture}-{version}.so"
-        metadata = {
-            "kind": "bifrost",
-            "platform": "linux",
-            "architecture": architecture,
-            "libc": "glibc",
-            "go": GO_VERSION,
-            "bifrost_revision": BIFROST_REVISION,
-        }
-        inventory[name] = metadata
-        inventory[name + ".sha256"] = metadata | {"kind": "bifrost-checksum"}
+    for variant in BIFROST_VARIANTS:
+        bifrost = variant["bifrost"]
+        go_version = variant["toolchain"]["go"]
+        for platform in variant["platforms"]:
+            canonical = platform["artifact"]
+            name = canonical.removesuffix(".so") + f"-{version}.so"
+            metadata = {
+                "kind": "bifrost",
+                "platform": platform["os"],
+                "architecture": platform["architecture"],
+                "libc": platform["libc"],
+                "go": go_version,
+                "range_id": variant["id"],
+                "compatibility_range": variant["compatibility_range"],
+                "bifrost_build_version": bifrost["version"],
+                "bifrost_build_revision": bifrost["revision"],
+                "tested_hosts": [dict(host) for host in variant["tested_hosts"]],
+            }
+            inventory[name] = metadata
+            inventory[name + ".sha256"] = metadata | {"kind": "bifrost-checksum"}
     return inventory
 
 

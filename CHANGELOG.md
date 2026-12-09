@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Secret scanning now supports opt-in `action: "ask:block"` for user-only,
   operation-scoped Allow Once / Block decisions before exposure. Post-tool results
   retain block/redaction behavior, and no persistent allowlist is written.
+- **Native Bifrost compatibility ranges (#3011):** Qualify one range
+  `>=2.6.0,<=2.9.0`, built from immutable v2.6.0 source with Go 1.27.4 and
+  load-tested against Bifrost v2.6.0 through v2.9.0. Publish one artifact per
+  range and architecture; explicit host-version selection, checksums,
+  provenance, release inventories, and monitoring fail closed on malformed or
+  overlapping ranges.
 - **Ask-mode Allow Once qualification (#3012):** Document the operation-scoped
   Allow Once/Block contract, the separate Allow Always review flow, local and
   remote tray qualification, fail-closed unavailable-approval behavior, and
@@ -119,6 +125,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Test notification labeling (#3019):** Add an explicit opt-in path that
+  prefixes desktop test/diagnostic notification titles with `TEST — ` across
+  action-capable and plain fallback transports without changing production
+  alert titles.
 - **Cross-platform notification CI isolation (#3004):** Make repository `scripts`
   an explicit package so an installed namesake cannot shadow release/scanner
   tooling during Windows test collection. Set explicit pytest log-capture levels

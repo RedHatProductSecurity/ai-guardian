@@ -917,6 +917,27 @@ class TestSendNotification:
                 args = mock_run.call_args[0][0]
                 assert args[0] == "notify-send"
 
+    def test_explicit_test_notification_prefixes_title(self):
+        with mock.patch("ai_guardian.tray.plugins.platform") as m:
+            m.system.return_value = "Linux"
+            with mock.patch("subprocess.run") as mock_run:
+                from ai_guardian.tray.plugins import send_notification
+
+                assert (
+                    send_notification(
+                        "AI Guardian diagnostic",
+                        "Synthetic result",
+                        test_notification=True,
+                    )
+                    is True
+                )
+
+                args = mock_run.call_args[0][0]
+                assert args[-2:] == [
+                    "TEST — AI Guardian diagnostic",
+                    "Synthetic result",
+                ]
+
     def test_returns_false_on_unknown_platform(self):
         with mock.patch("ai_guardian.tray.plugins.platform") as m:
             m.system.return_value = "FreeBSD"

@@ -5,21 +5,37 @@ on:
   pull_request:
     paths:
       - "go/bifrost-middleware/**"
+      - "src/ai_guardian/bifrost_compatibility.py"
+      - "src/ai_guardian/bifrost_installer.py"
+      - "src/ai_guardian/cli.py"
+      - "src/ai_guardian/tray/menu_builder.py"
       - "docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md"
       - "docs/BIFROST_COMPATIBILITY.md"
       - "docs/MIDDLEWARE_CONTRACT.md"
       - "scripts/release_bifrost.py"
+      - "scripts/check_bifrost_compatibility.py"
+      - "scripts/nightly_rc.py"
       - ".github/workflows/bifrost-middleware.yml"
       - ".github/workflows/bifrost-build.yml"
+      - ".github/workflows/bifrost-runtime-contract.yml"
+      - ".github/workflows/release-readiness.yml"
   push:
     paths:
       - "go/bifrost-middleware/**"
+      - "src/ai_guardian/bifrost_compatibility.py"
+      - "src/ai_guardian/bifrost_installer.py"
+      - "src/ai_guardian/cli.py"
+      - "src/ai_guardian/tray/menu_builder.py"
       - "docs/BIFROST_MIDDLEWARE_ARCHITECTURE.md"
       - "docs/BIFROST_COMPATIBILITY.md"
       - "docs/MIDDLEWARE_CONTRACT.md"
       - "scripts/release_bifrost.py"
+      - "scripts/check_bifrost_compatibility.py"
+      - "scripts/nightly_rc.py"
       - ".github/workflows/bifrost-middleware.yml"
       - ".github/workflows/bifrost-build.yml"
+      - ".github/workflows/bifrost-runtime-contract.yml"
+      - ".github/workflows/release-readiness.yml"
   workflow_dispatch:
     inputs:
       source_sha:
@@ -53,7 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha || github.sha }}
       - name: Validate release source
         if: ${{ inputs.release_attempt_id != '' }}
         run: |
@@ -64,7 +80,7 @@ jobs:
     needs: metadata
     uses: ./.github/workflows/bifrost-build.yml
     with:
-      source_ref: ${{ github.sha }}
+      source_ref: ${{ inputs.source_sha || github.sha }}
 
   release:
     name: Publish GitHub Release assets
@@ -78,10 +94,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha || github.sha }}
       - uses: actions/download-artifact@v8
         with:
-          pattern: ai-guardian-bifrost-v*-go*-linux-*-${{ github.sha }}
+          pattern: ai-guardian-bifrost-range-*-r*-go*-linux-*-${{ inputs.source_sha || github.sha }}
           path: release-assets
           merge-multiple: true
       - name: Publish release assets

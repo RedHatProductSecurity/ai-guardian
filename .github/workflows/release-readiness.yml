@@ -98,13 +98,16 @@ jobs:
           import json
           import subprocess
           from importlib.resources import files
+          from ai_guardian.bifrost_compatibility import validate_compatibility
 
           resource = files("ai_guardian").joinpath(
               "middleware", "bifrost", "compatibility.json"
           )
           metadata = json.loads(resource.read_text(encoding="utf-8"))
-          assert metadata["plugin"] == "ai-guardian-bifrost"
-          assert metadata["platforms"]
+          validated = validate_compatibility(metadata)
+          assert validated["plugin"] == "ai-guardian-bifrost"
+          assert validated["variants"]
+          assert sum(len(item["tested_hosts"]) for item in validated["variants"]) >= 2
           help_output = subprocess.check_output(
               ["ai-guardian", "setup", "--middleware", "bifrost", "install", "--help"], text=True
           )

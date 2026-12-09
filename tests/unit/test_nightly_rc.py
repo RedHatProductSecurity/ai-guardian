@@ -466,7 +466,10 @@ def test_complete_inventory_includes_all_supported_platforms(candidate):
         (m["platform"], m["architecture"])
         for m in inventory.values()
         if m["kind"] == "bifrost"
-    } == {("linux", "amd64"), ("linux", "arm64")}
+    } == {
+        ("linux", "amd64"),
+        ("linux", "arm64"),
+    }
     assert set(candidate.record["asset_metadata"]) == set(inventory)
     assert nightly_rc.verify_existing_candidate(REPOSITORY, VERSION, SHA, BUILD_DATE)
 
@@ -476,9 +479,7 @@ def test_native_inventory_matches_maintained_bifrost_compatibility_contract():
     compatibility = json.loads(
         (root / "go/bifrost-middleware/compatibility.json").read_text()
     )
-    assert compatibility["bifrost"]["version"] == nightly_rc.BIFROST_VERSION
-    assert compatibility["bifrost"]["revision"] == nightly_rc.BIFROST_REVISION
-    assert compatibility["toolchain"]["go"] == nightly_rc.GO_VERSION
+    assert len(compatibility["variants"]) == len(nightly_rc.BIFROST_VARIANTS)
     actual = {
         name: metadata
         for name, metadata in nightly_rc.expected_artifacts(VERSION, SHA).items()
@@ -487,14 +488,20 @@ def test_native_inventory_matches_maintained_bifrost_compatibility_contract():
     normalized = nightly_rc.artifact_version(VERSION, SHA)
     assert set(actual) == {
         platform["artifact"].replace(".so", f"-{normalized}.so")
-        for platform in compatibility["platforms"]
+        for variant in compatibility["variants"]
+        for platform in variant["platforms"]
     }
-    for platform in compatibility["platforms"]:
-        assert all(
-            actual[platform["artifact"].replace(".so", f"-{normalized}.so")][key]
-            == platform[key]
-            for key in ("architecture", "libc")
-        )
+    for variant in compatibility["variants"]:
+        for platform in variant["platforms"]:
+            item = actual[platform["artifact"].replace(".so", f"-{normalized}.so")]
+            assert item["architecture"] == platform["architecture"]
+            assert item["libc"] == platform["libc"]
+            assert item["range_id"] == variant["id"]
+            assert item["compatibility_range"] == variant["compatibility_range"]
+            assert item["bifrost_build_version"] == variant["bifrost"]["version"]
+            assert item["bifrost_build_revision"] == variant["bifrost"]["revision"]
+            assert item["tested_hosts"] == variant["tested_hosts"]
+            assert item["go"] == variant["toolchain"]["go"]
 
 
 @pytest.mark.parametrize(

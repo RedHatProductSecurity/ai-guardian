@@ -72,10 +72,14 @@ unsupported. Native passthrough, OAuth exchange/refresh, and realtime or
 WebSocket traffic are not given a parallel policy implementation and must not be
 advertised as protected.
 
-Release filenames include the Bifrost and Go versions, for example:
-`ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so`. Select the asset whose
-Bifrost version, Go toolchain, operating system, and architecture match the
-installed host.
+The current qualified compatibility range is `>=2.6.0,<=2.9.0`, built against
+Bifrost v2.6.0 at `172617bb045c6f43d697843c115e64f0155ed143` with Go 1.27.4.
+The same binary was loaded successfully against tested Bifrost hosts v2.6.0,
+v2.7.0, v2.8.0, and v2.9.0. Release filenames include the range, build revision,
+and Go toolchain, for example:
+`ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so`.
+Select the explicit Bifrost version first; the installer then selects the one
+range-qualified asset for the host architecture.
 
 ## Installation
 
@@ -87,10 +91,12 @@ checksum sidecar before writing either file:
 ```bash
 ai-guardian setup --middleware bifrost install \
   --release vX.Y.Z \
+   --bifrost-version 2.9.0 \
   --destination /opt/bifrost/plugins \
   --dry-run
 ai-guardian setup --middleware bifrost install \
   --release vX.Y.Z \
+  --bifrost-version 2.9.0 \
   --destination /opt/bifrost/plugins
 ```
 
@@ -146,13 +152,13 @@ After the daemon is ready, the installer reports **installed**, **registered**, 
 command. The operator must complete the documented Bifrost registration and
 lifecycle steps:
 
-1. Identify the Bifrost host version, Go toolchain, operating system, and
-   architecture. Select the matching `.so` and checksum files from the GitHub
-   Release. Do not select an artifact by architecture alone.
+    1. Identify the Bifrost host version, Go toolchain, operating system, and
+    architecture. Select the range-qualified `.so` and checksum files from the
+    GitHub Release. Do not select an artifact by architecture alone.
 2. Download the plugin and verify its checksum before loading it:
 
    ```bash
-   sha256sum -c ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so.sha256
+    sha256sum -c ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so.sha256
    ```
 
 3. Copy the verified `.so` to an operator-owned plugin directory readable by
@@ -164,7 +170,7 @@ lifecycle steps:
    {
      "plugins": [
        {
-         "path": "/opt/bifrost/plugins/ai-guardian-bifrost-v2.6.0-go1.27.4-linux-amd64.so",
+          "path": "/opt/bifrost/plugins/ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so",
          "name": "ai-guardian-bifrost",
          "display_name": "AI Guardian Middleware",
          "enabled": true,

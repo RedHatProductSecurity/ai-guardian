@@ -98,10 +98,12 @@ cannot select or replace this value.
 
 ## Install the Bifrost Plugin
 
-The verified Bifrost target is OSS `v2.6.0` with Go `1.27.4`. Select an asset
-whose Bifrost revision, Go toolchain, operating system, and architecture all
-match the host. The initial shared-object release targets Linux amd64 and arm64;
-Windows does not have a supported native Go `.so` target.
+The qualified Bifrost compatibility range is `>=2.6.0,<=2.9.0`, built against
+OSS `v2.6.0` with Go `1.27.4` and load-tested against v2.6.0, v2.7.0, v2.8.0,
+and v2.9.0. Select the exact host Bifrost version first; the installer then
+selects the range-qualified asset whose Go toolchain, operating system, and
+architecture match the host. The shared-object release targets Linux amd64 and
+arm64; Windows does not have a supported native Go `.so` target.
 
 Use an exact completed AI Guardian release and an absolute protected,
 operator-owned destination outside the active project and user-content roots:
@@ -109,18 +111,23 @@ operator-owned destination outside the active project and user-content roots:
 ```bash
 ai-guardian setup --middleware bifrost install \
   --release vX.Y.Z \
+  --bifrost-version 2.9.0 \
   --destination /opt/bifrost/plugins \
   --dry-run
 
 ai-guardian setup --middleware bifrost install \
   --release vX.Y.Z \
+  --bifrost-version 2.9.0 \
   --destination /opt/bifrost/plugins
 ```
 
-The dry run verifies the release provenance, host tuple, asset digest, and
-checksum sidecar without writing. The real command atomically installs the
-verified plugin and sidecar. A different existing byte set requires the
-explicit `--force` option; an identical pair is idempotent.
+The dry run verifies the selected version, immutable source revision, exact Go
+toolchain, release provenance, host tuple, asset digest, and checksum sidecar
+without writing. The real command atomically installs the versioned plugin and
+sidecar, so multiple qualified Bifrost versions can coexist safely. A different
+existing byte set requires the explicit `--force` option; an identical pair is
+idempotent. Omitting the Bifrost version is rejected rather than inferred from
+CPU architecture.
 
 The installer establishes **installed** only. It does not install or replace a
 Bifrost host, edit Bifrost configuration, restart or reload the gateway, or

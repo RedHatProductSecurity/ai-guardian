@@ -31,21 +31,48 @@ def _write_contract(
 ) -> None:
     module = root / "go/bifrost-middleware"
     module.mkdir(parents=True)
+    hosts = [
+        (version, revision),
+        ("2.7.0", "b" * 40),
+        ("2.8.0", "c" * 40),
+        ("2.9.0", "d" * 40),
+    ]
+    build_revision = revision
+    variants = [
+        {
+            "id": "test-range",
+            "compatibility_range": ">=2.6.0,<=2.9.0",
+            "bifrost": {
+                "version": "2.6.0",
+                "revision": build_revision,
+                "hook_contract": "PreLLMHook/PostLLMHook/PreMCPHook/PostMCPHook/HTTPTransportStreamChunkHook",
+                "build_mode": "dynamic-plugin",
+            },
+            "toolchain": {"go": go},
+            "tested_hosts": [
+                {"version": host_version, "revision": host_revision, "go": go}
+                for host_version, host_revision in hosts
+            ],
+            "platforms": [
+                {
+                    "os": "linux",
+                    "architecture": architecture,
+                    "libc": "glibc",
+                    "artifact": f"ai-guardian-bifrost-range-2.6.0-2.9.0-r{build_revision}-go{go}-linux-{architecture}.so",
+                }
+                for architecture in ("amd64", "arm64")
+            ],
+            "unsupported": [],
+            "runtime_requirements": ["test requirement"],
+        }
+    ]
     (module / "compatibility.json").write_text(
         json.dumps(
             {
                 "plugin": "ai-guardian-bifrost",
-                "bifrost": {"version": version, "revision": revision},
-                "toolchain": {"go": go},
-                "platforms": [
-                    {
-                        "os": "linux",
-                        "architecture": architecture,
-                        "libc": "glibc",
-                        "artifact": f"ai-guardian-bifrost-v{version}-go{go}-linux-{architecture}.so",
-                    }
-                    for architecture in ("amd64", "arm64")
-                ],
+                "schema_version": 3,
+                "source_repository": "maximhq/bifrost",
+                "variants": variants,
             }
         )
     )
@@ -54,19 +81,14 @@ def _write_contract(
     workflows.mkdir(parents=True)
     for name in ("bifrost-build.yml", "bifrost-runtime-contract.yml"):
         (workflows / name).write_text(
-            "env:\n"
-            f'  GO_VERSION: "{go}"\n'
-            f'  BIFROST_VERSION: "{version}"\n'
-            f'  BIFROST_REVISION: "{revision}"\n'
+            "variants: matrix\n" "validate_compatibility: true\n"
         )
     scripts = root / "scripts"
     scripts.mkdir(parents=True)
-    nightly_go = "1.27.3" if mismatch else go
-    (scripts / "nightly_rc.py").write_text(
-        f'BIFROST_VERSION = "{version}"\n'
-        f'BIFROST_REVISION = "{revision}"\n'
-        f'GO_VERSION = "{nightly_go}"\n'
-    )
+    nightly = "BIFROST_VARIANTS = ()\n"
+    if mismatch:
+        nightly += 'GO_VERSION = "1.27.3"\n'
+    (scripts / "nightly_rc.py").write_text(nightly)
 
 
 def _bifrost_payload(*versions: str):
@@ -122,7 +144,8 @@ def test_malformed_or_empty_go_release_data_fails_closed(payload):
 def test_read_contract_and_reference_validation(tmp_path):
     _write_contract(tmp_path)
     compatibility = monitor.read_contract(tmp_path)
-    assert compatibility == monitor.Compatibility("2.6.0", "a" * 40, "1.27.4")
+    assert compatibility.versions == ("2.6.0", "2.7.0", "2.8.0", "2.9.0")
+    assert compatibility.revisions == ("a" * 40, "b" * 40, "c" * 40, "d" * 40)
     assert monitor.validate_references(tmp_path, compatibility) == []
 
 
@@ -130,7 +153,7 @@ def test_reference_validation_reports_drift(tmp_path):
     _write_contract(tmp_path, mismatch=True)
     compatibility = monitor.read_contract(tmp_path)
     mismatches = monitor.validate_references(tmp_path, compatibility)
-    assert mismatches == ["scripts/nightly_rc.py: found `1.27.3`, expected `1.27.4`"]
+    assert mismatches == ["scripts/nightly_rc.py: contains a single-version pin"]
 
 
 def test_resolve_annotated_tag_and_read_candidate_go_requirement(monkeypatch):
@@ -159,13 +182,30 @@ def test_resolve_annotated_tag_and_read_candidate_go_requirement(monkeypatch):
 
 
 def _monitor_fixture(monkeypatch, *, latest_bifrost="2.5.0", latest_go="1.27.4"):
+    versions = ["2.6.0", "2.7.0", "2.8.0", "2.9.0"]
+    if latest_bifrost not in versions:
+        versions.append(latest_bifrost)
     monkeypatch.setattr(
         monitor,
         "fetch_bifrost_releases",
-        Mock(return_value=_bifrost_payload(latest_bifrost)),
+        Mock(return_value=_bifrost_payload(*versions)),
     )
     monkeypatch.setattr(
         monitor, "fetch_go_releases", Mock(return_value=_go_payload(latest_go))
+    )
+    revisions = {
+        "2.6.0": "172617bb045c6f43d697843c115e64f0155ed143",
+        "2.7.0": "d979e72f205e5ae445002af5cd60d37ee09d22da",
+        "2.8.0": "310ffd6e4a27231083399c5f206b5ef8265f95e4",
+        "2.9.0": "0b3f2a6bef7a6fe52f31fd7a7bde524d96a9492e",
+    }
+    monkeypatch.setattr(
+        monitor,
+        "resolve_bifrost_revision",
+        Mock(side_effect=lambda tag: revisions[tag.rsplit("/v", 1)[-1]]),
+    )
+    monkeypatch.setattr(
+        monitor, "fetch_bifrost_go_requirement", Mock(return_value="1.27.4")
     )
 
 
@@ -180,7 +220,7 @@ def test_monitor_no_update_does_not_query_or_create_issue(monkeypatch):
 
 
 def test_monitor_reports_bifrost_and_go_candidates_without_mutation(monkeypatch):
-    _monitor_fixture(monkeypatch, latest_bifrost="2.8.0", latest_go="1.28.0")
+    _monitor_fixture(monkeypatch, latest_bifrost="3.0.0", latest_go="1.28.0")
     revision = "d" * 40
     monkeypatch.setattr(
         monitor, "resolve_bifrost_revision", Mock(return_value=revision)
@@ -198,8 +238,31 @@ def test_monitor_reports_bifrost_and_go_candidates_without_mutation(monkeypatch)
     assert github.call_count == 1
 
 
+def test_monitor_checks_each_supported_bifrost_tag_independently(monkeypatch):
+    _monitor_fixture(monkeypatch, latest_bifrost="2.9.0")
+    current_29 = "0b3f2a6bef7a6fe52f31fd7a7bde524d96a9492e"
+    monkeypatch.setattr(
+        monitor,
+        "resolve_bifrost_revision",
+        Mock(
+            side_effect=lambda tag: ("d" * 40 if tag.endswith("v2.6.0") else current_29)
+        ),
+    )
+    monkeypatch.setattr(
+        monitor, "fetch_bifrost_go_requirement", Mock(return_value="1.27.4")
+    )
+    monkeypatch.setattr(monitor, "github", Mock(return_value="[[]]"))
+
+    result = monitor.monitor(monitor.REPOSITORY)
+
+    assert any("Bifrost 2.6.0 tag resolves" in reason for reason in result["reasons"])
+    lower = next(item for item in result["variants"] if item["version"] == "2.6.0")
+    assert lower["observed_revision"] == "d" * 40
+    assert lower["qualified_revision"] != lower["observed_revision"]
+
+
 def test_monitor_creates_one_stable_review_issue(monkeypatch):
-    _monitor_fixture(monkeypatch, latest_bifrost="2.8.0")
+    _monitor_fixture(monkeypatch, latest_bifrost="3.0.0")
     revision = "d" * 40
     monkeypatch.setattr(
         monitor, "resolve_bifrost_revision", Mock(return_value=revision)
@@ -229,7 +292,7 @@ def test_monitor_creates_one_stable_review_issue(monkeypatch):
 
 
 def test_monitor_updates_existing_review_issue_without_creating_another(monkeypatch):
-    _monitor_fixture(monkeypatch, latest_bifrost="2.8.0")
+    _monitor_fixture(monkeypatch, latest_bifrost="3.0.0")
     revision = "d" * 40
     monkeypatch.setattr(
         monitor, "resolve_bifrost_revision", Mock(return_value=revision)
@@ -259,7 +322,7 @@ def test_monitor_updates_existing_review_issue_without_creating_another(monkeypa
 
 
 def test_monitor_does_not_retry_uncertain_issue_creation(monkeypatch):
-    _monitor_fixture(monkeypatch, latest_bifrost="2.8.0")
+    _monitor_fixture(monkeypatch, latest_bifrost="3.0.0")
     revision = "d" * 40
     monkeypatch.setattr(
         monitor, "resolve_bifrost_revision", Mock(return_value=revision)
