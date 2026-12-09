@@ -2,7 +2,10 @@
 
 from typing import Any
 
-PINNED_VERSION = "1.112.2"
+DEFAULT_LITELLM_VERSION = "1.113.0"
+SUPPORTED_LITELLM_VERSIONS = ("1.112.2", "1.113.0")
+# Retain the historical name as the default selected version for internal callers.
+PINNED_VERSION = DEFAULT_LITELLM_VERSION
 SUPPORTED_CALL_TYPES = (
     "completion",
     "acompletion",
@@ -42,8 +45,9 @@ def capabilities() -> dict[str, Any]:
         installed = None
     return {
         "adapter_version": __version__,
-        "litellm_version": PINNED_VERSION,
-        "qualified_litellm_version": PINNED_VERSION,
+        "litellm_version": DEFAULT_LITELLM_VERSION,
+        "qualified_litellm_version": DEFAULT_LITELLM_VERSION,
+        "qualified_litellm_versions": list(SUPPORTED_LITELLM_VERSIONS),
         "installed_litellm_version": installed,
         "active": False,
         "registration_verified": False,

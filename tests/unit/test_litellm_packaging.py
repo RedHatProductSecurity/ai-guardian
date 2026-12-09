@@ -9,7 +9,11 @@ try:
 except ImportError:
     import tomli as tomllib
 
-from ai_guardian.middleware.litellm import PINNED_VERSION, capabilities
+from ai_guardian.middleware.litellm import (
+    PINNED_VERSION,
+    SUPPORTED_LITELLM_VERSIONS,
+    capabilities,
+)
 
 ROOT = Path(__file__).parents[2]
 
@@ -34,6 +38,8 @@ def test_packaged_compatibility_metadata_matches_runtime_boundary():
     assert metadata["contract"] == "ai-guardian.middleware"
     assert metadata["contract_version"] == 1
     assert metadata["runtime_version"] == PINNED_VERSION
+    assert metadata["supported_runtime_versions"] == list(SUPPORTED_LITELLM_VERSIONS)
+    assert metadata["optional_extras"] == {"litellm": "1.113.0"}
     assert (
         metadata["guardrail_class"]
         == "ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail"
@@ -65,8 +71,14 @@ def test_release_matrix_exercises_pinned_native_probe():
         "3.12",
         "3.14",
     ]
+    assert runtime_job["strategy"]["matrix"]["litellm_version"] == [
+        "1.112.2",
+        "1.113.0",
+    ]
     commands = "\n".join(step.get("run", "") for step in runtime_job["steps"])
-    assert "litellm[proxy]==1.112.2" in commands
+    assert '"litellm[proxy]==${LITELLM_VERSION}"' in commands
+    assert '"${WHEEL_PATH}[dev]"' in commands
+    assert "--runtime-version" in commands
     assert "scripts/litellm_ci.py" in commands
     qualifier = (ROOT / "scripts/litellm_ci.py").read_text()
     assert "tests/unit/test_litellm_compatibility_probe.py" in qualifier

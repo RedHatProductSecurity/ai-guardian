@@ -19,15 +19,15 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.mark.asyncio
-async def test_pinned_router_and_pre_delivery_probe():
-    assert installed == "1.112.2", "unqualified LiteLLM runtime installed"
+async def test_qualified_router_and_pre_delivery_probe():
+    assert installed in {"1.112.2", "1.113.0"}, "unqualified LiteLLM runtime installed"
     path = Path(__file__).parents[2] / "scripts" / "litellm_compatibility_probe.py"
     spec = importlib.util.spec_from_file_location("litellm_compatibility_probe", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     results = await module.run_probe()
-    assert results["litellm_version"] == "1.112.2"
+    assert results["litellm_version"] == installed
     assert all(
         value is True for key, value in results.items() if key != "litellm_version"
     )

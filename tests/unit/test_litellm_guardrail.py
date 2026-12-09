@@ -40,7 +40,7 @@ def adapter(monkeypatch):
         ("litellm.exceptions", exceptions),
     ):
         monkeypatch.setitem(sys.modules, name, module)
-    monkeypatch.setattr("importlib.metadata.version", lambda name: "1.112.2")
+    monkeypatch.setattr("importlib.metadata.version", lambda name: "1.113.0")
     name = "ai_guardian.middleware.litellm.guardrail"
     previous = sys.modules.pop(name, None)
     module = importlib.import_module(name)
@@ -75,7 +75,7 @@ def test_package_import_is_dependency_neutral():
             "-c",
             "import sys; import ai_guardian.middleware.litellm as m; "
             "assert 'litellm' not in sys.modules; "
-            "assert m.capabilities()['litellm_version'] == '1.112.2'",
+            "assert m.capabilities()['litellm_version'] == '1.113.0'",
         ],
         capture_output=True,
         text=True,
@@ -85,7 +85,7 @@ def test_package_import_is_dependency_neutral():
 
 
 @pytest.mark.parametrize("installed", [None, "1.112.1", "1.112.2.dev0"])
-def test_exact_dependency_pin_is_required(adapter, monkeypatch, installed):
+def test_unqualified_dependency_is_rejected(adapter, monkeypatch, installed):
     from importlib.metadata import PackageNotFoundError
 
     def lookup(name):
@@ -96,6 +96,13 @@ def test_exact_dependency_pin_is_required(adapter, monkeypatch, installed):
     monkeypatch.setattr("importlib.metadata.version", lookup)
     with pytest.raises(RuntimeError, match="^ai_guardian_litellm_version_unavailable$"):
         importlib.reload(adapter)
+
+
+@pytest.mark.parametrize("installed", ["1.112.2", "1.113.0"])
+def test_each_qualified_dependency_is_accepted(adapter, monkeypatch, installed):
+    monkeypatch.setattr("importlib.metadata.version", lambda name: installed)
+    reloaded = importlib.reload(adapter)
+    assert reloaded is adapter
 
 
 def test_native_default_on_registration(adapter, client):
@@ -110,8 +117,9 @@ def test_native_default_on_registration(adapter, client):
 
 def test_capability_report_never_equates_import_with_activation(adapter, client):
     report = adapter.capabilities()
-    assert report["qualified_litellm_version"] == "1.112.2"
-    assert report["installed_litellm_version"] == "1.112.2"
+    assert report["qualified_litellm_version"] == "1.113.0"
+    assert report["qualified_litellm_versions"] == ["1.112.2", "1.113.0"]
+    assert report["installed_litellm_version"] == "1.113.0"
     assert report["adapter_version"]
     assert report["active"] is False
     assert report["registration_verified"] is False

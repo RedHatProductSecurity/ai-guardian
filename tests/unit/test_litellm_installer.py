@@ -22,7 +22,7 @@ def test_install_generates_isolated_config_and_environment(monkeypatch, tmp_path
     project = tmp_path / "project"
     project.mkdir()
     monkeypatch.setattr(module, "_global_config", lambda: {"on_scan_error": "block"})
-    monkeypatch.setattr(module, "_installed_litellm_version", lambda: "1.112.2")
+    monkeypatch.setattr(module, "_installed_litellm_version", lambda: "1.113.0")
     chmod = Mock(wraps=module.os.chmod)
     monkeypatch.setattr(module.os, "chmod", chmod)
     result = module.install_litellm(destination=destination, project_dir=project)
@@ -50,6 +50,27 @@ def test_install_reads_existing_global_failure_policy(monkeypatch, tmp_path):
         project_dir=tmp_path / "project",
     )
     assert result.failure_mode == "fail_open"
+
+
+def test_install_selects_an_older_qualified_runtime(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, "_installed_litellm_version", lambda: "1.112.2")
+    result = module.install_litellm(
+        destination=tmp_path / "operator",
+        project_dir=tmp_path / "project",
+        litellm_version="1.112.2",
+    )
+    assert result.selected_litellm_version == "1.112.2"
+    assert result.package_ready is True
+    assert "litellm[proxy]==1.112.2" in module.format_install_result(result)
+
+
+def test_install_rejects_unqualified_runtime(tmp_path):
+    with pytest.raises(module.LiteLLMInstallError, match="unsupported LiteLLM version"):
+        module.install_litellm(
+            destination=tmp_path / "operator",
+            project_dir=tmp_path / "project",
+            litellm_version="1.114.0",
+        )
 
 
 def test_install_remote_transport_writes_paths_not_token(monkeypatch, tmp_path):

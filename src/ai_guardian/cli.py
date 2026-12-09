@@ -431,7 +431,10 @@ def _handle_bifrost_install_command(args):
 
 def _handle_litellm_install_command(args):
     """Generate isolated LiteLLM configuration and daemon environment files."""
-    from ai_guardian.litellm_installer import LiteLLMInstallError
+    from ai_guardian.litellm_installer import (
+        DEFAULT_LITELLM_VERSION,
+        LiteLLMInstallError,
+    )
 
     try:
         from ai_guardian.litellm_installer import (
@@ -450,6 +453,8 @@ def _handle_litellm_install_command(args):
             timeout_seconds=getattr(args, "middleware_timeout", 10.0),
             max_payload_bytes=getattr(args, "middleware_max_payload", 262144),
             replay_bytes=getattr(args, "middleware_replay", None),
+            litellm_version=getattr(args, "litellm_version", None)
+            or DEFAULT_LITELLM_VERSION,
             dry_run=getattr(args, "dry_run", False),
             force=getattr(args, "force", False),
         )
@@ -726,6 +731,11 @@ def main():
             "--middleware-replay",
             type=int,
             help="LiteLLM maximum buffered stream replay size in bytes",
+        )
+        setup_parser.add_argument(
+            "--litellm-version",
+            default=None,
+            help="Qualified LiteLLM version for generated setup guidance (default: current)",
         )
 
         # IDE setup state subcommand

@@ -8,11 +8,12 @@
 ## Status and Scope
 
 Issue #2985 adds an optional native LiteLLM guardrail against the shared
-[`ai-guardian.middleware` v1 contract](MIDDLEWARE_CONTRACT.md). The pinned target
-is **LiteLLM 1.112.2**, recorded in
+[`ai-guardian.middleware` v1 contract](MIDDLEWARE_CONTRACT.md). The default target
+is **LiteLLM 1.113.0**, and the qualified support set is LiteLLM
+**1.112.2** and **1.113.0**, recorded in
 `src/ai_guardian/middleware/litellm/compatibility.json`. A compatibility file or
 configuration example is not a certificate that a running proxy is protected.
-Focused tests and credential-free native probes against the exact pin provide
+Focused tests and credential-free native probes against each qualified version provide
 local evidence. An isolated installed-wheel HTTP proxy run against a real
 isolated daemon now adds local request/response and streaming evidence; external
 CI and operator deployment qualification remain separate gates in the matrix
@@ -29,17 +30,24 @@ does it replace IDE hooks, sandbox isolation, or network policy.
 Follow [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#configure-litellm) for
 the optional installation, intended `ai-guardian setup --middleware litellm
 install` entry point, separate YAML/environment configuration, and credential
-placement. The extra pins `litellm==1.112.2`; the base `ai-guardian` installation
-does not depend on LiteLLM and must remain usable without it. Installing the
-extra does not register a proxy guardrail, start a daemon, configure provider
-credentials, or install all optional dependencies needed to operate a LiteLLM
-proxy. The operator owns the proxy environment and its startup configuration.
+placement. The default extra pins `litellm==1.113.0`; to select the qualified
+older runtime, install base `ai-guardian` and the exact
+`litellm[proxy]==1.112.2` dependency explicitly. The base `ai-guardian`
+installation does not depend on LiteLLM and must remain usable without it.
+Choose one exact version per environment. Installing an extra does not register
+a proxy guardrail, start a daemon, configure provider credentials, or install
+all optional dependencies needed to operate a LiteLLM proxy. The operator owns
+the proxy environment and its startup configuration.
 
-The [pinned upstream LICENSE](https://github.com/BerriAI/litellm/blob/v1.112.2/LICENSE)
-licenses content outside `litellm/enterprise/` under MIT. That directory has a
-separate license. This integration targets the non-enterprise guardrail API;
-it does not grant enterprise rights or require enterprise code. Transitive
-dependency and deployment-image license review remains the operator's duty.
+The [pinned upstream LICENSE](https://github.com/BerriAI/litellm/blob/v1.113.0/LICENSE)
+licenses content outside `litellm/enterprise/` under MIT. The
+[`litellm/enterprise/` directory](https://github.com/BerriAI/litellm/tree/v1.113.0/litellm/enterprise)
+has a separate commercial `LICENSE.md`. This integration targets the
+non-enterprise guardrail API; it does not grant enterprise rights, import
+enterprise modules, or redistribute enterprise code. A proxy installation using
+`litellm[proxy]` may pull a separately licensed `litellm-enterprise` package;
+operators must review that transitive dependency and the deployment image's
+licenses independently.
 
 ## Registration Boundary
 
@@ -237,8 +245,8 @@ Its deliverable remains the normal AI Guardian Python wheel with the optional
 |---|---|---|
 | `litellm-middleware.yml` | Relevant pull requests, main pushes, manual dispatch | Read-only installed-wheel validation; fork PRs do not receive publication credentials |
 | `litellm-build.yml` | Reusable workflow | Build the normal wheel at an exact source SHA; retain wheel, SHA-256 checksum and CI provenance |
-| `litellm-runtime-contract.yml` | Standalone validation, Release Readiness, stable/TestPyPI, nightly RC and Early Bird qualification | Install the exact supplied wheel or build once if absent; run related unit/UX contracts and the pinned native probe on Linux Python 3.10/3.12/3.14 |
-| `litellm-compatibility-monitor.yml` | Monthly on the 1st at 09:15 UTC, manual dispatch | Compare the exact pin with newer stable non-yanked PyPI releases and create a deduplicated review issue; never update the pin automatically |
+| `litellm-runtime-contract.yml` | Standalone validation, Release Readiness, stable/TestPyPI, nightly RC and Early Bird qualification | Install the exact supplied wheel or build once if absent; run related unit/UX contracts and the native probe for every qualified runtime on Linux Python 3.10/3.12/3.14 |
+| `litellm-compatibility-monitor.yml` | Monthly on the 1st at 09:15 UTC, manual dispatch | Compare the default exact pin with newer stable non-yanked PyPI releases and create a deduplicated review issue; never update the support set automatically |
 
 The workflow was added after the December 1, 2026 schedule. Manual dispatch
 [#48210363146](https://github.com/RedHatProductSecurity/ai-guardian/actions/runs/48210363146)
@@ -267,45 +275,49 @@ archive is added. Qualification reports are CI artifacts, not extra release asse
 that change immutable release inventories.
 
 The runtime matrix certifies only its executed Linux/Python/native-mock scope.
-The separate #2998 local HTTP run adds evidence for the exact exercised proxy and
-isolated daemon, but workflow definitions and local runs do not establish an
-external deployed HTTP proxy, container, Kubernetes, OpenShift, Windows, or
+The 2026-12-09 local HTTP runs add evidence for both exact exercised proxy and
+isolated-daemon versions, but workflow definitions and local runs do not establish
+an external deployed HTTP proxy, container, Kubernetes, OpenShift, Windows, or
 macOS qualification.
 
 ## Release Qualification
 
 Implementation, focused local validation, native synthetic runtime evidence, and
-deployed HTTP evidence are separate gates. On 2026-12-08 the source tree passed
-285 related tests with one optional native test skipped. The final candidate
-wheel was then installed outside the source tree with Python 3.14 and the exact
-LiteLLM 1.112.2 pin: 286 tests passed with no skips, and the native probe passed
-all reported cases. The candidate wheel was built from source HEAD
-`a286085f11b05d10ff9f36589f735f555cd8a2f3` plus the working-tree qualification
-fix and had SHA-256
-`eb014edd377e6a68592930057a314889b8679eee33582e80a47db4db63d2235c`; this is
-local evidence, not a published or CI release artifact. These counts are scoped
-evidence, not a deployment certificate. The credential-free
+deployed HTTP evidence are separate gates. On 2026-12-09 one wheel built from
+source HEAD `14cdc3ce38ee4103827401f60c467fc5327ce06d` plus the working tree was
+installed and qualified independently with LiteLLM 1.112.2 and 1.113.0. Each
+runtime passed 288 installed-wheel tests with zero skips and all 16 fixed native
+probe cases. The isolated HTTP qualification also exercised a synthetic local
+provider and isolated daemon for each version, covering clean request/response,
+fallback, terminal pre/post denial, and buffered stream allow/deny behavior. The
+wheel SHA-256 was
+`df32ea6440531129f461de7377d6ef2632316fb479bfae2070f6432ceaafee16`. This is
+local working-tree evidence, not a published or CI release artifact or an
+external deployment certificate. These counts are scoped evidence, not a
+deployment certificate. The credential-free
 `scripts/litellm_compatibility_probe.py` uses the real pinned Router/lifecycle APIs
 with mock providers and an in-process fake daemon; it is not an HTTP proxy or a
-real-daemon transport run. The complete expanded probe passed all 20 nonchat
-cases and actual chat/text mock-stream allow/deny cases with network sends
-forbidden. The built wheel was installed in the isolated pinned environment;
-resource/native-import checks and the full probe passed outside the source tree.
+real-daemon transport run. The fixed probe cases cover native chat/text,
+embedding, Responses, Anthropic registration, retry/fallback terminality,
+buffered streams, and forbidden network sends. The built wheel was installed in
+two isolated pinned environments; resource/native-import checks and the full
+probe passed outside the source tree for both versions.
 
 Release Readiness invokes the reusable installed-wheel integration gate for Python
-3.10/3.12/3.14 with `litellm[proxy]==1.112.2` and runs the related contracts/native
-harness. The workflow and release-integration contracts are validated locally;
+3.10/3.12/3.14 against both qualified runtimes, `litellm[proxy]==1.112.2` and
+`litellm[proxy]==1.113.0`, and runs the related contracts/native harness for each.
+The workflow and release-integration contracts are validated locally;
 matching-CI execution for this working-tree fix remains pending. Installing proxy
 dependencies does not mean the job has certified a deployed HTTP proxy.
 Documentation validation does not run MkDocs or adapter tests.
 
 | Layer / case | Implemented / focused local evidence | Pinned native synthetic evidence | Pending deployed / CI qualification |
 |---|---|---|---|
-| Packaging | Optional exact pin, base-independent lazy package, compatibility metadata; wheel built successfully | Installed-wheel resources, native import, and full probe passed outside source tree | Matching-CI Python matrix and immutable release artifact pending |
+| Packaging | Optional default pin plus qualified exact-version support set, base-independent lazy package, compatibility metadata; wheel built successfully | Each qualified runtime has 288 installed-wheel tests, zero skips, and a passing 16-case native probe | Matching-CI Python/runtime matrix and immutable release artifact pending |
 | Daemon client | Unix/verified HTTPS, auth exclusion, trusted project, bounded payload/deadline; focused tests passed | Probe substitutes an in-process fake daemon | Isolated real-daemon allow/deny evidence passed; pause, timeout, TLS/auth, malformed-response and external deployment evidence pending |
 | Neutral/shared semantics | Envelopes, buffered stream gate, shared verdict contract; 52 related tests passed | Optional native test skipped in base environment and passed in pinned environment | CI on optional pin pending; totals do not certify native routes |
 | Native registration | Default-on configured pre/post modes, independent deployment checks, no caller-disable flag; capabilities do not claim activation | Chat Router/default-on eligibility and mode-specific native probes passed | Isolated HTTP startup, trusted config loading, request selection and correlated output gates passed; external deployment pending |
-| Nonstream Router retries/fallbacks | Chat, text, text embeddings, Responses and Anthropic callback types implemented | Complete probe passed all 20 nonchat cases, including primary retry then secondary, denial at retry prevents fallback, post-denial terminal | Isolated HTTP primary-failure/secondary-success and pre/post denial cases passed; matching CI and external deployment pending |
+| Nonstream Router retries/fallbacks | Chat, text, text embeddings, Responses and Anthropic callback types implemented | Native probe covered each route, including primary retry then secondary, denial at retry prevents fallback, and post-denial terminality | Isolated HTTP primary-failure/secondary-success and pre/post denial cases passed for both versions; matching CI and external deployment pending |
 | Streaming | Single-channel chat/text, finish validation, replay cap, strict field qualification and cleanup implemented | Complete probe and actual native chat/text mock-stream allow/deny passed | Isolated HTTP clean and split-sensitive stream cases passed with no early release; external disconnect/cancellation deployment evidence pending |
 | Async SDK helper | Public chat-only wrapper, outer response/cache/stream gates, no retries/fallbacks; complete adapter unit/UX files passed (88 tests across adapter scope) | Pinned helper probe passed | CI/helper lifecycle qualification pending; raw, unregistered and synchronous SDK excluded |
 | Container / Kubernetes / OpenShift | Operator-owned environment, Secrets, network and TLS boundary documented | No deployment evidence | Each deployment remains independently pending |
