@@ -101,6 +101,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **LiteLLM proxy streaming compatibility (#2998):** Accept LiteLLM 1.112.2's
+  usage-only terminal chunk with an empty choice delta after a completed stream,
+  while continuing to reject content-bearing or otherwise unqualified late
+  chunks. Add installed-wheel and isolated real-daemon HTTP qualification
+  evidence for fallback, pre/post denial, and split-stream no-leak behavior.
 - **Agent configuration protection false positives (#2991):** Match protected
   configuration names as complete operation targets instead of unbounded command
   substrings. Keep shell segments and supported interpreter wrappers tied to the

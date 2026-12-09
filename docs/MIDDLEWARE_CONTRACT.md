@@ -66,9 +66,10 @@ as a mode list or separate instances. Each instance honors its configured phases
 while independently checking each selected deployment attempt. There is no caller/admin
 metadata disable switch. Supported nonstream callback types cover chat/text
 completion, text embeddings, Responses, and `anthropic_messages`, including
-supported tool schemas/arguments. Pinned synthetic Router probes establish
-per-attempt retry/fallback gates and terminal denials; deployed HTTP proxy
-qualification remains pending.
+supported tool schemas/arguments. Pinned synthetic Router probes and the
+isolated #2998 HTTP run establish per-attempt retry/fallback gates and terminal
+denials for the exercised local proxy; external deployed qualification remains
+pending.
 
 LiteLLM streaming is narrower: single-choice chat/text with one content or refusal
 channel, without tool deltas, logprobs, or unqualified replay fields. It buffers through a valid finish marker and complete

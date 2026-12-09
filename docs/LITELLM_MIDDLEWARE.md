@@ -13,8 +13,10 @@ is **LiteLLM 1.112.2**, recorded in
 `src/ai_guardian/middleware/litellm/compatibility.json`. A compatibility file or
 configuration example is not a certificate that a running proxy is protected.
 Focused tests and credential-free native probes against the exact pin provide
-local evidence. Deployed HTTP proxy, installed-wheel, and deployment qualification
-remain separate pending gates in the matrix below.
+local evidence. An isolated installed-wheel HTTP proxy run against a real
+isolated daemon now adds local request/response and streaming evidence; external
+CI and operator deployment qualification remain separate gates in the matrix
+below.
 
 The native class path is
 `ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail`. Protection applies
@@ -60,9 +62,10 @@ checks intentionally do not reuse a proxy-prechecked marker.
 
 The adapter overrides stock deployment selection/deduplication: caller guardrail
 lists and proxy-prechecked markers do not suppress its per-attempt input checks.
-Pinned synthetic Router probes establish retry/fallback re-entry and terminal
-denials for the qualified nonstream routes below; this is not proof of deployed
-HTTP proxy routing. There is no request-level disable switch, including through
+Pinned synthetic Router probes and the isolated HTTP qualification establish
+retry/fallback re-entry and terminal denials for the qualified nonstream routes
+below. The isolated run is not proof of an external deployment. There is no
+request-level disable switch, including through
 purported admin fields. Operator disablement means removing trusted host
 registration, not setting caller metadata. Project context, daemon address,
 credentials, failure policy, and resource limits are operator-owned.
@@ -187,7 +190,9 @@ the inspection payload limit and defaults to four times that limit. A final
 daemon control-plane error follows the configured failure mode; a daemon denial
 or required redaction always terminates. Source iterators are closed on exit.
 Pinned synthetic iterator evidence is distinct from an HTTP client's final
-framing, disconnect, cancellation, and no-leak behavior in a deployed proxy.
+framing, disconnect, cancellation, and no-leak behavior. The isolated HTTP run
+covered the supported final framing and no-leak cases; external deployment
+behavior remains a separate gate.
 
 The following are explicitly excluded from protection claims: Responses and
 Anthropic streaming, embedding streaming/nontext inputs, tool streams, multiple
@@ -208,7 +213,7 @@ transport fields from model tool schemas does not protect an MCP transaction.
 
 | Deployment | Operator responsibilities | Qualification |
 |---|---|---|
-| Local process | Same-environment installation, protected configuration, socket ownership, daemon lifecycle, project mapping | Pinned native synthetic evidence only; deployed HTTP proxy pending |
+| Local process | Same-environment installation, protected configuration, socket ownership, daemon lifecycle, project mapping | Isolated real-daemon HTTP request/response and streaming matrix recorded for #2998; operator deployment remains separate |
 | Container | Install optional extra in proxy image; mount socket or use verified HTTPS; non-root credential/config ownership; explicit egress and provider routing | Pending built-image and runtime proof |
 | Kubernetes | Secret-backed token/CA mounts, service identity and DNS, network policy, readiness, daemon availability and policy context | Pending cluster run |
 | OpenShift | Kubernetes requirements plus restricted security context, allowed UID/file permissions, mounted-secret access and service TLS trust | Pending cluster run |
@@ -257,17 +262,24 @@ archive is added. Qualification reports are CI artifacts, not extra release asse
 that change immutable release inventories.
 
 The runtime matrix certifies only its executed Linux/Python/native-mock scope.
-Workflow definitions and a passing monitor do not establish deployed HTTP proxy,
-real-daemon, container, Kubernetes, OpenShift, Windows, or macOS qualification.
+The separate #2998 local HTTP run adds evidence for the exact exercised proxy and
+isolated daemon, but workflow definitions and local runs do not establish an
+external deployed HTTP proxy, container, Kubernetes, OpenShift, Windows, or
+macOS qualification.
 
 ## Release Qualification
 
 Implementation, focused local validation, native synthetic runtime evidence, and
-deployed HTTP evidence are separate gates. The final base-environment run passed
-281 related tests: 138 client, 49 codec, 3 shared-contract, 88 adapter/UX, and
-3 packaging tests. The optional native test skipped there and passed separately
-with the exact pinned runtime. These counts are scoped evidence, not a deployment
-certificate. The credential-free
+deployed HTTP evidence are separate gates. On 2026-12-08 the source tree passed
+285 related tests with one optional native test skipped. The final candidate
+wheel was then installed outside the source tree with Python 3.14 and the exact
+LiteLLM 1.112.2 pin: 286 tests passed with no skips, and the native probe passed
+all reported cases. The candidate wheel was built from source HEAD
+`a286085f11b05d10ff9f36589f735f555cd8a2f3` plus the working-tree qualification
+fix and had SHA-256
+`eb014edd377e6a68592930057a314889b8679eee33582e80a47db4db63d2235c`; this is
+local evidence, not a published or CI release artifact. These counts are scoped
+evidence, not a deployment certificate. The credential-free
 `scripts/litellm_compatibility_probe.py` uses the real pinned Router/lifecycle APIs
 with mock providers and an in-process fake daemon; it is not an HTTP proxy or a
 real-daemon transport run. The complete expanded probe passed all 20 nonchat
@@ -278,18 +290,18 @@ resource/native-import checks and the full probe passed outside the source tree.
 Release Readiness invokes the reusable installed-wheel integration gate for Python
 3.10/3.12/3.14 with `litellm[proxy]==1.112.2` and runs the related contracts/native
 harness. The workflow and release-integration contracts are validated locally;
-actual execution of the new CI workflows is pending;
-installing proxy dependencies does not mean the job has certified a deployed
-HTTP proxy. Documentation validation does not run MkDocs or adapter tests.
+matching-CI execution for this working-tree fix remains pending. Installing proxy
+dependencies does not mean the job has certified a deployed HTTP proxy.
+Documentation validation does not run MkDocs or adapter tests.
 
 | Layer / case | Implemented / focused local evidence | Pinned native synthetic evidence | Pending deployed / CI qualification |
 |---|---|---|---|
-| Packaging | Optional exact pin, base-independent lazy package, compatibility metadata; wheel built successfully | Installed-wheel resources, native import, and full probe passed outside source tree | Full CI Python matrix pending |
-| Daemon client | Unix/verified HTTPS, auth exclusion, trusted project, bounded payload/deadline; 138 focused tests passed | Probe substitutes an in-process fake daemon, not transport | Real-daemon deployment allow/deny/pause, timeout, TLS/auth and malformed-response evidence pending |
+| Packaging | Optional exact pin, base-independent lazy package, compatibility metadata; wheel built successfully | Installed-wheel resources, native import, and full probe passed outside source tree | Matching-CI Python matrix and immutable release artifact pending |
+| Daemon client | Unix/verified HTTPS, auth exclusion, trusted project, bounded payload/deadline; focused tests passed | Probe substitutes an in-process fake daemon | Isolated real-daemon allow/deny evidence passed; pause, timeout, TLS/auth, malformed-response and external deployment evidence pending |
 | Neutral/shared semantics | Envelopes, buffered stream gate, shared verdict contract; 52 related tests passed | Optional native test skipped in base environment and passed in pinned environment | CI on optional pin pending; totals do not certify native routes |
-| Native registration | Default-on configured pre/post modes, independent deployment checks, no caller-disable flag; capabilities do not claim activation | Chat Router/default-on eligibility and mode-specific native probes passed | Deployed HTTP proxy startup, trusted config loading, request-selection and correlated output gates pending |
-| Nonstream Router retries/fallbacks | Chat, text, text embeddings, Responses and Anthropic callback types implemented | Complete probe passed all 20 nonchat cases, including primary retry then secondary, denial at retry prevents fallback, post-denial terminal | CI and deployed HTTP per-attempt correlation pending |
-| Streaming | Single-channel chat/text, finish validation, replay cap, strict field qualification and cleanup implemented | Complete probe and actual native chat/text mock-stream allow/deny passed | HTTP framing/disconnect/cancellation/no-leak evidence pending |
+| Native registration | Default-on configured pre/post modes, independent deployment checks, no caller-disable flag; capabilities do not claim activation | Chat Router/default-on eligibility and mode-specific native probes passed | Isolated HTTP startup, trusted config loading, request selection and correlated output gates passed; external deployment pending |
+| Nonstream Router retries/fallbacks | Chat, text, text embeddings, Responses and Anthropic callback types implemented | Complete probe passed all 20 nonchat cases, including primary retry then secondary, denial at retry prevents fallback, post-denial terminal | Isolated HTTP primary-failure/secondary-success and pre/post denial cases passed; matching CI and external deployment pending |
+| Streaming | Single-channel chat/text, finish validation, replay cap, strict field qualification and cleanup implemented | Complete probe and actual native chat/text mock-stream allow/deny passed | Isolated HTTP clean and split-sensitive stream cases passed with no early release; external disconnect/cancellation deployment evidence pending |
 | Async SDK helper | Public chat-only wrapper, outer response/cache/stream gates, no retries/fallbacks; complete adapter unit/UX files passed (88 tests across adapter scope) | Pinned helper probe passed | CI/helper lifecycle qualification pending; raw, unregistered and synchronous SDK excluded |
 | Container / Kubernetes / OpenShift | Operator-owned environment, Secrets, network and TLS boundary documented | No deployment evidence | Each deployment remains independently pending |
 | Unsupported surfaces | Explicit codec errors and constructor rejection of MCP modes | Not a supported-surface claim | Negative HTTP routing/rejection evidence pending; all MCP excluded |
