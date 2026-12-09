@@ -1,5 +1,6 @@
 """Detached native actions: only explicit View/body activation opens details."""
 
+import logging
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -250,6 +251,7 @@ def test_linux_old_cli_or_missing_session_never_promises_view(monkeypatch):
 
 
 def test_preflight_failures_are_safe_and_never_log_provider_output(monkeypatch, caplog):
+    caplog.set_level(logging.WARNING, logger=worker.__name__)
     monkeypatch.setattr(worker.shutil, "which", lambda _: "/provider/terminal-notifier")
     monkeypatch.setattr(
         worker.os.path, "isfile", lambda p: p == "/provider/terminal-notifier"
@@ -261,6 +263,7 @@ def test_preflight_failures_are_safe_and_never_log_provider_output(monkeypatch, 
     )
     assert MACOS_DISCOVERY() is None
     assert LINUX_CAPABILITIES() is False
+    assert "terminal-notifier 3.x unavailable" in caplog.text
     assert "private provider output" not in caplog.text
 
 
@@ -286,11 +289,14 @@ def test_plain_fallback_has_no_action_cue(monkeypatch, system):
 
 
 def test_browser_failure_is_not_retried_or_logged_with_payload(monkeypatch, caplog):
+    caplog.set_level(logging.WARNING, logger=worker.__name__)
+    opener = Mock(side_effect=RuntimeError("private event data"))
     monkeypatch.setattr(
         "ai_guardian.tray.menu.open_violation_detail",
-        Mock(side_effect=RuntimeError("private event data")),
+        opener,
     )
     worker._open_violation_detail(*ARGS[-2:])
+    opener.assert_called_once_with(*ARGS[-2:])
     assert "Could not open violation Console detail page" in caplog.text
     assert "private event data" not in caplog.text
     assert ARGS[-2] not in caplog.text
