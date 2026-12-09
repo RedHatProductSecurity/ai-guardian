@@ -1564,8 +1564,11 @@ show_ask_dialog()
 | macOS < 14 | tkinter / NiceGUI per `preferred_ui` config |
 
 The full dialog is shown in all cases: Allow Once, Allow Always (with pattern
-editor), Suppress in Source, Ignore File, and Block. Pattern saving and source
-annotations are applied by the **triggering daemon** (not the host), so they
+editor), Suppress in Source, Ignore File, and Block. **Allow Once** applies only
+to the current hook invocation; a later matching hook asks again and does not
+inherit the decision. **Allow Always** remains a separate pattern/configuration
+review flow. Pattern saving and source annotations are applied by the
+**triggering daemon** (not the host), so they
 land in the correct config files and source tree.
 
 ## Testing Ask Dialog Forwarding
@@ -1618,8 +1621,13 @@ PreToolUse → PostToolUse) with content that triggers the ask mode. The daemon
 queues the prompt, the tray polls `/api/pending-prompts`, and the dialog
 appears on the host.
 
-**Expected result:** Ask dialog appears on the host machine with **Allow Once**,
-**Allow Always**, **Suppress in Source**, **Ignore File**, and **Block** options.
+**Expected result:** The host machine shows the Ask dialog before the protected
+operation proceeds, with **Allow Once** and **Block** available and
+**Allow Always** visibly separate when that scanner supports persistent
+exceptions. Choose Allow Once, repeat the synthetic finding in a later hook,
+and verify that the dialog appears again without writing an allowlist,
+annotation, or ignore rule. Use synthetic content only; do not use real
+credentials or provider requests.
 
 ### Option B — direct REST API (workaround / quick smoke test)
 

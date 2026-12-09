@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   range and architecture; explicit host-version selection, checksums,
   provenance, release inventories, and monitoring fail closed on malformed or
   overlapping ranges.
+- **Ask-mode Allow Once qualification (#3012):** Document the operation-scoped
+  Allow Once/Block contract, the separate Allow Always review flow, local and
+  remote tray qualification, fail-closed unavailable-approval behavior, and
+  explicit `ask:warn`/`ask:log-only` fallback semantics.
 - **Cross-platform violation notification View actions (#3004):** Request a native
   **View** button on macOS (`terminal-notifier` 3.x), Linux (action-capable
   `notify-send` and notification server), and Windows 10/11 (native toasts).

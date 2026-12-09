@@ -469,7 +469,15 @@ The `@moderator` profile sets every scanner action to `ask`, routing each findin
 - **Compliance review** where each finding needs explicit human sign-off
 - **Training and onboarding** — understand the tool's coverage interactively
 
-> **Note:** `ask` mode requires the daemon tray for the interactive dialog. Without daemon mode, findings fall back to the `on_scan_error` behavior (`allow` by default). Run `ai-guardian daemon start` before using this profile for the full moderator experience.
+> **Note:** `ask` mode requires an available interactive approval path. With the
+> daemon and tray running, a supported hook pauses before the protected operation
+> and shows the Ask dialog. Plain `ask` (including `ask:block`) denies when the
+> dialog cannot be shown, including cancellation, timeout, missing tray/UI, or
+> explicit headless mode; it never silently approves. `ask:warn` and
+> `ask:log-only` are explicit advisory fallbacks for unavailable approval, not
+> successful Allow Once decisions. SDK and static scans do not open a dialog;
+> enforcing SDK checks deny unresolved Ask. Run `ai-guardian daemon start` before
+> using this profile for the full moderator experience.
 
 ## Remote Config URL Cascading Priority (Security Feature)
 
