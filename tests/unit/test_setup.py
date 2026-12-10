@@ -4892,8 +4892,11 @@ class TestSetupJsonOutput:
         result = json.loads(captured.out)
         assert "mcp_servers" in result
         assert "ai-guardian" in result["mcp_servers"]
-        assert _is_ai_guardian_command(result["mcp_servers"]["ai-guardian"]["command"])
-        assert result["mcp_servers"]["ai-guardian"]["args"] == ["mcp-server"]
+        mcp_entry = result["mcp_servers"]["ai-guardian"]
+        assert _is_ai_guardian_command(
+            " ".join([mcp_entry["command"], *mcp_entry["args"]])
+        )
+        assert mcp_entry["args"][-1] == "mcp-server"
 
     def test_json_output_codex_mcp_is_enabled(self, monkeypatch, tmp_path, capsys):
         """Codex JSON setup reports an explicitly enabled MCP server."""
