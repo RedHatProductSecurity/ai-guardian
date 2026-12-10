@@ -3201,6 +3201,7 @@ class TestConfigScopeSelection:
             decision=AskDecision.ALLOW_ALWAYS,
             allowlist_pattern=r"FAKE\w+",
             config_path="/project/.ai-guardian/ai-guardian.json",
+            config_scope="project",
         )
         with patch("ai_guardian.config.writer.save_ask_pattern") as mock_write:
             mock_write.return_value = True
@@ -3210,6 +3211,7 @@ class TestConfigScopeSelection:
                 "FAKE_TOKEN",
                 "secret_scanning",
                 "error",
+                hook_context={"project_path": "/project"},
             )
         assert result.decision == AskDecision.ALLOW_ALWAYS
         mock_write.assert_called_once_with(

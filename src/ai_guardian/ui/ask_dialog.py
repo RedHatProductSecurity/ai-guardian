@@ -195,12 +195,11 @@ def _config_scope_for_path(
     if not config_path:
         return None
     try:
-        from pathlib import Path
         from ai_guardian.config.utils import get_all_config_paths
 
-        candidate = Path(config_path).expanduser().resolve()
+        candidate = os.path.normcase(config_path)
         for scope, path in get_all_config_paths(project_dir).items():
-            if Path(path).expanduser().resolve() == candidate:
+            if os.path.normcase(str(path)) == candidate:
                 return scope
     except (OSError, RuntimeError, TypeError):
         pass  # intentionally silent — best-effort metadata

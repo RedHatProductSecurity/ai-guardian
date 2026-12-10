@@ -65,21 +65,26 @@ def _build_permission_matched_text(tool_name, tool_input, tool_identifier):
     return tool_identifier or tool_name or ""
 
 
-def _resolve_ask_config_path(config_scope, project_path):
+def _resolve_ask_config_path(config_scope, project_path, config_path=None):
     """Resolve a portable ask-dialog scope to the local config path."""
-    if config_scope not in ("global", "project"):
-        return None
     try:
         from ai_guardian.config.utils import get_all_config_paths
 
-        return get_all_config_paths(project_path).get(config_scope)
+        paths = get_all_config_paths(project_path)
+        if config_scope in ("global", "project"):
+            return paths.get(config_scope)
+        if config_path:
+            candidate = os.path.normcase(config_path)
+            for path in paths.values():
+                if os.path.normcase(str(path)) == candidate:
+                    return path
     except (OSError, RuntimeError, TypeError):
-        return None
+        pass  # intentionally silent — best-effort scope resolution
+    return None
 
 
 def _clear_ask_config_cache(config_path, config_scope, project_path):
     """Invalidate the cache affected by a persisted ask-mode change."""
-    from pathlib import Path
     from ai_guardian.config.loaders import _clear_config_cache
 
     if config_scope == "global":
@@ -96,8 +101,8 @@ def _clear_ask_config_cache(config_path, config_scope, project_path):
         try:
             from ai_guardian.config.utils import get_config_dir
 
-            global_path = (get_config_dir() / "ai-guardian.json").resolve()
-            if Path(config_path).expanduser().resolve() == global_path:
+            global_path = str(get_config_dir() / "ai-guardian.json")
+            if os.path.normcase(config_path) == os.path.normcase(global_path):
                 _clear_config_cache()
                 return
         except (OSError, RuntimeError, TypeError):
@@ -261,17 +266,16 @@ def _handle_ask_mode(
             )
 
         if result.decision == AskDecision.ALLOW_ALWAYS and result.allowlist_pattern:
-            project_path = hctx.get("project_path")
+            project_path = hctx.get("project_path") or violation_info.project_path
             config_scope = getattr(result, "config_scope", None)
             config_path = getattr(result, "config_path", None)
             persisted = bool(getattr(result, "config_saved", False))
             if not persisted:
-                from pathlib import Path as _Path
                 from ai_guardian.config.writer import save_ask_pattern
 
-                cp = _resolve_ask_config_path(config_scope, project_path)
-                if cp is None and isinstance(config_path, str):
-                    cp = _Path(config_path)
+                cp = _resolve_ask_config_path(
+                    config_scope, project_path, config_path=config_path
+                )
                 persisted = bool(
                     save_ask_pattern(
                         config_section, result.allowlist_pattern, config_path=cp
