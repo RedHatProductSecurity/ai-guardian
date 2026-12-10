@@ -2237,7 +2237,7 @@
         },
         "by_type": {
           "type": "object",
-          "description": "Per-type channel overrides. Types omitted here default to desktop enabled and email disabled.",
+          "description": "Per-type channel overrides. Types omitted here default to desktop enabled and email disabled, except annotation_suppressed audit records, which default to both channels disabled. Legacy enabled/channels settings retain their existing defaults until a Console save writes per-type preferences.",
           "propertyNames": {
             "enum": [
               "tool_permission",

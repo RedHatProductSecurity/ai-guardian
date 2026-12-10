@@ -117,6 +117,20 @@ def test_violation_outcome_normalization_uses_fixed_display_safe_values():
     assert action_taken_from_policy_decision({"decision": "redact"}) == "unknown"
 
 
+def test_annotation_audit_decision_remains_non_blocking_with_details():
+    decision = PolicyDecision.from_violation(
+        "annotation_suppressed",
+        blocked={"file_path": "src/example.py", "total_lines_suppressed": 2},
+        context={"action": "log", "hook_event": "PreToolUse"},
+        severity="info",
+        source="annotations",
+    ).to_dict()
+
+    assert decision["decision"] == "log"
+    assert decision["reason"] == "annotation_suppressed detected"
+    assert action_taken_from_policy_decision(decision) == "log"
+
+
 def test_violation_protection_outcome_distinguishes_block_and_non_block_results():
     assert violation_protection_outcome("block", "not_redacted") == {
         "action_taken": "block",

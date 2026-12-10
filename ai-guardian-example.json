@@ -1274,7 +1274,7 @@
     "_log_types_note": "Which violation types to log. Remove types to suppress specific categories."
   },
 
-  "_comment_violation_notifications": "Privacy-safe per-violation-type alerts, independent of logging/detection. The minimum severity defaults to critical; lower levels include all higher severities. Only category, severity and daemon identity are sent; no detected values or scanned content. Types omitted from by_type default to desktop enabled and email disabled.",
+  "_comment_violation_notifications": "Privacy-safe per-violation-type alerts, independent of logging/detection. The minimum severity defaults to critical; lower levels include all higher severities. Only category, severity and daemon identity are sent; no detected values or scanned content. Types omitted from by_type default to desktop enabled and email disabled, except annotation_suppressed audit records, which default to both channels disabled. Legacy enabled/channels settings retain their existing defaults until a Console save writes per-type preferences.",
   "_comment_violation_notifications_email": "Email uses the SMTP host/TLS/authentication from support.email, but this recipient is separate from support-bundle destinations. Email preferences require this recipient and usable TLS SMTP settings.",
   "violation_notifications": {
     "minimum_severity": "critical",
@@ -1284,6 +1284,10 @@
         "email": false
       },
       "prompt_injection": {
+        "desktop": false,
+        "email": false
+      },
+      "annotation_suppressed": {
         "desktop": false,
         "email": false
       }

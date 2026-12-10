@@ -376,7 +376,9 @@ def create_violation_logging_page(service, daemon_name: str):
                     ).classes("text-xs text-grey-6")
                     ui.label(
                         "Choose desktop and email alerts separately for each violation "
-                        "type. Missing preferences default to desktop on and email off."
+                        "type. Missing preferences default to desktop on and email off, "
+                        "except annotation suppression audit records, which are quiet "
+                        "unless enabled explicitly."
                     ).classes("text-xs text-grey-6")
 
                     with ui.row().classes("items-center gap-4 w-full"):

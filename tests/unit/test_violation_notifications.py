@@ -298,14 +298,27 @@ def test_open_violation_detail_does_not_launch_against_stale_port_marker(
     browser.assert_not_called()
 
 
-def test_missing_type_preferences_default_to_desktop_only():
+def test_missing_type_preferences_keep_audit_events_quiet():
     preferences = notifications.get_notification_preferences({})
 
     assert set(preferences) == set(notifications.VIOLATION_NOTIFICATION_TYPES)
-    assert all(
-        settings == {"desktop": True, "email": False}
-        for settings in preferences.values()
+    assert preferences["annotation_suppressed"] == {
+        "desktop": False,
+        "email": False,
+    }
+    assert preferences["prompt_injection"] == {"desktop": True, "email": False}
+
+
+def test_explicit_audit_preferences_override_quiet_default():
+    preferences = notifications.get_notification_preferences(
+        {
+            "by_type": {
+                "annotation_suppressed": {"desktop": True, "email": True},
+            }
+        }
     )
+
+    assert preferences["annotation_suppressed"] == {"desktop": True, "email": True}
 
 
 def test_missing_minimum_severity_defaults_to_critical():
@@ -473,6 +486,54 @@ def test_per_type_preferences_control_local_channels(tmp_path, monkeypatch):
     }
 
 
+def test_annotation_suppression_is_quiet_but_remains_in_local_outbox(tmp_path):
+    sender = Mock(return_value=True)
+    service = _service(
+        tmp_path / "notifications.sqlite3",
+        desktop_sender=sender,
+    )
+
+    service.notify_local(
+        "annotation_suppressed",
+        "info",
+        "viol_0123456789abcdef",
+        action_taken="log",
+        redaction_status="not_applicable",
+    )
+
+    sender.assert_not_called()
+    event = service.store.recent_local_events()[0]
+    assert event["action_taken"] == "log"
+    assert event["redaction_status"] == "not_applicable"
+    assert event["delivery"] == {
+        "desktop": "not_configured",
+        "email": "not_configured",
+    }
+
+
+def test_explicit_annotation_suppression_alert_keeps_logged_outcome(tmp_path):
+    sender = Mock(return_value=True)
+    service = _service(
+        tmp_path / "notifications.sqlite3",
+        settings={
+            "by_type": {"annotation_suppressed": {"desktop": True, "email": False}}
+        },
+        desktop_sender=sender,
+    )
+
+    service.notify_local(
+        "annotation_suppressed",
+        "info",
+        "viol_abcdef0123456789",
+        action_taken="log",
+        redaction_status="not_applicable",
+    )
+
+    sender.assert_called_once()
+    assert "Protection outcome: Not applied (logged only)" in sender.call_args.args[1]
+    assert "Action taken: Logged" in sender.call_args.args[1]
+
+
 def test_legacy_global_settings_preserve_disabled_intent():
     disabled = notifications.get_notification_preferences(
         {
@@ -495,6 +556,17 @@ def test_legacy_global_settings_preserve_disabled_intent():
         settings == {"desktop": False, "email": True}
         for settings in legacy_channels.values()
     )
+
+
+def test_legacy_global_channels_still_apply_to_audit_events():
+    preferences = notifications.get_notification_preferences(
+        {"enabled": True, "channels": {"desktop": True, "email": False}}
+    )
+
+    assert preferences["annotation_suppressed"] == {
+        "desktop": True,
+        "email": False,
+    }
 
 
 def test_notification_store_adds_violation_type_to_existing_outbox(tmp_path):
@@ -587,6 +659,34 @@ def test_direct_hook_handoff_honors_per_type_preferences(tmp_path, monkeypatch):
     spawned.assert_not_called()
     event = service.store.recent_local_events()[0]
     assert event["violation_type"] == "secret_detected"
+    assert event["delivery"] == {
+        "desktop": "not_configured",
+        "email": "not_configured",
+    }
+
+
+def test_direct_hook_handoff_keeps_annotation_audit_quiet(tmp_path, monkeypatch):
+    service = _service(tmp_path / "notifications.sqlite3")
+    spawned = Mock(return_value=True)
+    monkeypatch.setattr(
+        ViolationNotificationService,
+        "from_global_config",
+        classmethod(lambda cls, **_kwargs: service),
+    )
+    monkeypatch.setattr(notifications, "_spawn_notification_worker", spawned)
+
+    with notifications.direct_hook_notification_handoff():
+        assert notifications.schedule_violation_notification(
+            "annotation_suppressed",
+            "info",
+            "viol_0123456789abcdef",
+            action_taken="log",
+            redaction_status="not_applicable",
+        )
+
+    spawned.assert_not_called()
+    event = service.store.recent_local_events()[0]
+    assert event["action_taken"] == "log"
     assert event["delivery"] == {
         "desktop": "not_configured",
         "email": "not_configured",
@@ -808,6 +908,31 @@ def test_remote_success_suppresses_local_duplicate(tmp_path):
     local_send = Mock(return_value=True)
     local = _service(tmp_path / "local.sqlite3", desktop_sender=local_send)
     assert local.relay_remote_event("a" * 64, remote_event) is False
+    assert local.relay_remote_event("a" * 64, remote_event) is False
+    local_send.assert_not_called()
+
+
+def test_remote_annotation_audit_failure_does_not_create_local_alert(tmp_path):
+    remote = _service(
+        tmp_path / "remote.sqlite3",
+        settings={
+            "by_type": {"annotation_suppressed": {"desktop": True, "email": False}}
+        },
+        desktop_sender=lambda *_args: False,
+        daemon_name="remote-daemon",
+    )
+    remote.notify_local(
+        "annotation_suppressed",
+        "info",
+        "viol_0123456789abcdef",
+        action_taken="log",
+        redaction_status="not_applicable",
+    )
+    remote_event = remote.store.recent_local_events()[0]
+    assert remote_event["delivery"]["desktop"] == "failed"
+
+    local_send = Mock(return_value=True)
+    local = _service(tmp_path / "local.sqlite3", desktop_sender=local_send)
     assert local.relay_remote_event("a" * 64, remote_event) is False
     local_send.assert_not_called()
 

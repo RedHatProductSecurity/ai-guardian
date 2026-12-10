@@ -142,6 +142,35 @@ class HookInputParsingTests(TestCase):
         assert mock_pipeline.call_args.kwargs["content_to_scan"] == prompt
         assert mock_pipeline.call_args.kwargs["annotation_content_overrides"] is None
 
+    def test_annotation_suppression_audit_is_explicitly_non_blocking(self):
+        from ai_guardian.hook_processing import _log_annotation_suppression_audit
+
+        violation_logger = Mock()
+        _log_annotation_suppression_audit(
+            violation_logger,
+            agent_type="claude",
+            hook_event="PreToolUse",
+            file_path="src/example.py",
+            suppressions=[
+                {"type": "inline", "lines": [2, 3]},
+                {"type": "block", "lines": [8]},
+            ],
+            hook_tool_use_id="tool-1",
+            hook_session_id="session-1",
+        )
+
+        kwargs = violation_logger.log_violation.call_args.kwargs
+        assert kwargs["violation_type"] == "annotation_suppressed"
+        assert kwargs["severity"] == "info"
+        assert kwargs["action_taken"] == "log"
+        assert kwargs["redaction_status"] == "not_applicable"
+        assert kwargs["blocked"]["total_lines_suppressed"] == 3
+        decision = kwargs["policy_decision"].to_dict()
+        assert decision["decision"] == "log"
+        assert decision["reason"] == "annotation suppression recorded"
+        assert decision["correlation_id"] == "tool-1"
+        assert decision["violation_id"] == kwargs["violation_id"]
+
     @patch("ai_guardian.config.loaders._load_secret_redaction_config")
     @patch("ai_guardian.hook_processing._load_pattern_server_config")
     def test_pretooluse_hook_processing(

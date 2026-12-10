@@ -87,6 +87,7 @@ from ai_guardian.developer_session import (
 from ai_guardian.ide_registry import get_ide_integration_for_agent_type
 from ai_guardian.scanners.scan_result import ScanResult
 from ai_guardian.utils.path_matching import match_leading_doublestar_pattern
+from ai_guardian.violations.decision import PolicyDecision
 
 import ai_guardian.config.loaders as _loaders
 from ai_guardian.config.loaders import (
@@ -2131,6 +2132,61 @@ def _shell_command_value(value: object) -> Optional[str]:
     return normalize_shell_command(value)
 
 
+def _log_annotation_suppression_audit(
+    violation_logger: Any,
+    *,
+    agent_type: Any,
+    hook_event: Any,
+    file_path: str,
+    suppressions: list[dict[str, Any]],
+    hook_tool_use_id: Optional[str] = None,
+    hook_session_id: Optional[str] = None,
+) -> None:
+    """Persist annotation activity as a non-blocking audit event."""
+    if violation_logger is None:
+        return
+
+    from ai_guardian.scanners.scan_result import generate_violation_id
+
+    context = {
+        "ide_type": agent_type,
+        "hook_event": hook_event,
+        "file_path": file_path,
+    }
+    if hook_tool_use_id:
+        context["tool_use_id"] = hook_tool_use_id
+    if hook_session_id:
+        context["session_id"] = hook_session_id
+
+    violation_id = generate_violation_id()
+    violation_logger.log_violation(
+        violation_type="annotation_suppressed",
+        blocked={
+            "file_path": file_path,
+            "suppressions": suppressions,
+            "total_lines_suppressed": sum(
+                len(suppression.get("lines", [])) for suppression in suppressions
+            ),
+        },
+        context=context,
+        severity="info",
+        policy_decision=PolicyDecision(
+            event="annotation_suppression",
+            decision="log",
+            reason="annotation suppression recorded",
+            severity="info",
+            source="annotations",
+            agent=agent_type,
+            correlation_id=hook_tool_use_id or hook_session_id,
+            violation_id=violation_id,
+            violation_type="annotation_suppressed",
+        ),
+        action_taken="log",
+        redaction_status="not_applicable",
+        violation_id=violation_id,
+    )
+
+
 def _process_hook_data(hook_data, daemon_state=None):
     """
     Process parsed hook data and return response.
@@ -3210,39 +3266,20 @@ def _process_hook_data(hook_data, daemon_state=None):
 
                         if ann_suppressions:
                             # Log suppressions for audit trail
-                            if violation_logger:
-                                try:
-                                    ann_ctx = {
-                                        "ide_type": agent_type,
-                                        "hook_event": hook_event,
-                                        "file_path": file_path,
-                                    }
-                                    if hook_tool_use_id:
-                                        ann_ctx["tool_use_id"] = hook_tool_use_id
-                                    if hook_session_id:
-                                        ann_ctx["session_id"] = hook_session_id
-                                    from ai_guardian.scanners.scan_result import (
-                                        generate_violation_id,
-                                    )
-
-                                    violation_logger.log_violation(
-                                        violation_type="annotation_suppressed",
-                                        blocked={
-                                            "file_path": file_path,
-                                            "suppressions": ann_suppressions,
-                                            "total_lines_suppressed": sum(
-                                                len(s.get("lines", []))
-                                                for s in ann_suppressions
-                                            ),
-                                        },
-                                        context=ann_ctx,
-                                        severity="info",
-                                        violation_id=generate_violation_id(),
-                                    )
-                                except Exception as e:
-                                    logger.error(
-                                        f"Failed to log annotation suppression: {e}"
-                                    )
+                            try:
+                                _log_annotation_suppression_audit(
+                                    violation_logger,
+                                    agent_type=agent_type,
+                                    hook_event=hook_event,
+                                    file_path=file_path,
+                                    suppressions=ann_suppressions,
+                                    hook_tool_use_id=hook_tool_use_id,
+                                    hook_session_id=hook_session_id,
+                                )
+                            except Exception as e:
+                                logger.error(
+                                    f"Failed to log annotation suppression: {e}"
+                                )
 
                         for w in ann_warnings:
                             warning_messages.append(w)

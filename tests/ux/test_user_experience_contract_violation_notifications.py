@@ -8,13 +8,14 @@ Scenario:
 4. For a remote daemon, local fallback uses the same preference for that exact type.
 
 Expected experience:
-- Missing type preferences default to desktop on and email off.
+- Missing type preferences default to desktop on and email off, except routine
+  annotation suppression audit records, which are quiet unless enabled explicitly.
 - Global minimum notification severity defaults to `critical`; lower selections
   include all higher canonical severities, while `none` is never an alert.
 - There is no global notification-enable control; each type has two independent
   channel preferences.
 - Legacy global disable migrates to all types disabled; legacy channels become
-  defaults for types without explicit preferences.
+  defaults for types without explicit preferences, including annotation audits.
 - Email has a separate alert recipient and requires usable TLS SMTP settings.
 - Neither channel includes secrets, PII, prompts, commands, paths or scan content.
 - Remote attribution identifies the originating daemon, and an ambiguous send is
@@ -35,31 +36,35 @@ Manual verification:
 3. Without valid TLS SMTP settings, confirm email switches are disabled and cannot
    be enabled through a preference save. Configure the recipient and SMTP settings
    and confirm the email switches become available.
-4. Open a legacy config with notifications disabled and save one per-type setting;
+4. Open a fresh config with the minimum severity lowered to Info. Confirm repeated
+   annotation suppression reads are logged in history without desktop/email alerts,
+   then explicitly enable the annotation_suppressed desktop row and confirm the
+   logged-only outcome is delivered without a blocked label.
+5. Open a legacy config with notifications disabled and save one per-type setting;
    confirm all other types stay disabled.
-5. Hover the (?) beside **Alert email recipient** and confirm it points to global
+6. Hover the (?) beside **Alert email recipient** and confirm it points to global
    `support.email` SMTP settings, lists TLS ports, and rejects plaintext SMTP.
-6. Configure a TLS SMTP host and alert recipient, generate a synthetic violation,
+7. Configure a TLS SMTP host and alert recipient, generate a synthetic violation,
    and verify only category, severity and daemon identity arrive in the message.
-7. Generate one violation on a paired remote daemon. Confirm its selected channel
+8. Generate one violation on a paired remote daemon. Confirm its selected channel
    sends once; make that channel fail and confirm local fallback occurs once.
    Confirm a remotely delivered or uncertain channel does not produce a duplicate.
-8. With the daemon unavailable, trigger a direct-mode hook violation. Confirm the
+9. With the daemon unavailable, trigger a direct-mode hook violation. Confirm the
    hook returns without waiting for delivery, the privacy-safe event is committed
     to the outbox before exit, and the detached worker sends the configured alert.
-9. On macOS (terminal-notifier 3.x), Linux GNOME/KDE (notify-send with actions and
+10. On macOS (terminal-notifier 3.x), Linux GNOME/KDE (notify-send with actions and
    gdbus), and Windows 10/11 (windows-toasts 1.3.1–1.x), inspect a synthetic alert.
    Hover/expand it or open Notification Center to see View. Select View and verify
    that the matching daemon's detail page opens once; a body click must not open it.
-10. Repeat after the producer exits and after the Console changes port. Dismiss,
+11. Repeat after the producer exits and after the Console changes port. Dismiss,
     expire, or ignore other alerts: no browser opens. Actions live for five minutes;
     Windows popup fading must not disable its Notification Center action early.
-11. Remove/deny the provider or use an unsupported version: plain fallback does not
+12. Remove/deny the provider or use an unsupported version: plain fallback does not
     promise View. Headless mode shows no alert. Unavailable Console, ambiguous daemon
     names, or browser failure never navigate to a different record or re-alert.
-12. Record OS/provider versions and screenshots on each desktop; automated mocks
+13. Record OS/provider versions and screenshots on each desktop; automated mocks
     and synthetic subprocess checks are not native visibility/activation evidence.
-13. Open Global Settings and confirm the global minimum notification severity
+14. Open Global Settings and confirm the global minimum notification severity
     dropdown lists Critical, High, Warning, and Info in canonical order. Select
     a lower level, reload the page, and confirm the value persists. Verify that
     per-type channel preferences and violation history are unchanged.
@@ -87,7 +92,7 @@ from ai_guardian.web.pages import violation_logging
 
 
 def test_fresh_configuration_defaults_to_desktop_only_alerts():
-    """USER EXPERIENCE: fresh installs alert without opting into email."""
+    """USER EXPERIENCE: fresh installs keep routine audit alerts quiet."""
     from ai_guardian.setup.config import _get_default_config_template
 
     config = _get_default_config_template(permissive=False)
@@ -98,9 +103,30 @@ def test_fresh_configuration_defaults_to_desktop_only_alerts():
     }
     preferences = get_notification_preferences(config["violation_notifications"])
     assert set(preferences) == set(VIOLATION_NOTIFICATION_TYPES)
+    assert preferences["annotation_suppressed"] == {
+        "desktop": False,
+        "email": False,
+    }
     assert all(
-        values == {"desktop": True, "email": False} for values in preferences.values()
+        values == {"desktop": True, "email": False}
+        for violation_type, values in preferences.items()
+        if violation_type != "annotation_suppressed"
     )
+
+
+def test_annotation_audit_alerts_require_explicit_opt_in():
+    """USER EXPERIENCE: audit history is independent from alert opt-in."""
+    quiet = get_notification_preferences({})
+    explicit = get_notification_preferences(
+        {"by_type": {"annotation_suppressed": {"desktop": True, "email": False}}}
+    )
+    legacy = get_notification_preferences(
+        {"enabled": True, "channels": {"desktop": True, "email": True}}
+    )
+
+    assert quiet["annotation_suppressed"] == {"desktop": False, "email": False}
+    assert explicit["annotation_suppressed"] == {"desktop": True, "email": False}
+    assert legacy["annotation_suppressed"] == {"desktop": True, "email": True}
 
 
 @pytest.mark.parametrize(
@@ -133,6 +159,7 @@ def test_console_explains_independent_privacy_safe_channel_controls():
     assert 'field_help_icon("violation_notifications.email.recipient")' in page_source
     assert "independent of violation logging and detection" in page_source
     assert "detected values and scanned content are never included" in page_source
+    assert "annotation suppression audit records" in page_source
     assert "TLS SMTP settings" in page_source
     assert 'notifications.pop("enabled", None)' in save_source
     assert 'notifications.pop("channels", None)' in save_source
