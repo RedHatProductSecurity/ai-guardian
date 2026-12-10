@@ -73,6 +73,7 @@ from ai_guardian.violations.notifications import (
     NotificationStore,
     VIOLATION_NOTIFICATION_TYPES,
     ViolationNotificationService,
+    _severity_label,
     get_notification_preferences,
 )
 from ai_guardian.web.pages import violation_logging
@@ -92,6 +93,15 @@ def test_fresh_configuration_defaults_to_desktop_only_alerts():
     assert all(
         values == {"desktop": True, "email": False} for values in preferences.values()
     )
+
+
+@pytest.mark.parametrize(
+    ("scanner_label", "display_label"),
+    [("low", "info"), ("medium", "warning"), ("error", "warning")],
+)
+def test_notifications_expose_canonical_severity_labels(scanner_label, display_label):
+    """USER EXPERIENCE: alerts use the public severity taxonomy."""
+    assert _severity_label(scanner_label) == display_label
 
 
 def test_console_explains_independent_privacy_safe_channel_controls():

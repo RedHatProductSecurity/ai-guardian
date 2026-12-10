@@ -24,6 +24,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
+from ai_guardian.constants import ViolationSeverity, normalize_violation_severity
 from ai_guardian.storage import check_storage_file, make_private_directory
 from ai_guardian.violations.decision import violation_protection_outcome
 
@@ -46,7 +47,11 @@ DELIVERY_STATUSES = frozenset(
 )
 _SAFE_EVENT_ID_RE = re.compile(r"^viol_[0-9a-fA-F]{8,64}$", re.ASCII)
 _SAFE_SOURCE_KEY_RE = re.compile(r"^[0-9a-fA-F]{64}$", re.ASCII)
-_SAFE_SEVERITIES = frozenset({"info", "warning", "high", "critical"})
+_SAFE_SEVERITIES = frozenset(
+    severity.value
+    for severity in ViolationSeverity
+    if severity is not ViolationSeverity.NONE
+)
 _SENSITIVE_NOTIFICATION_TYPES = frozenset(
     {
         "secret_detected",
@@ -227,10 +232,8 @@ def get_notification_preferences(
 
 
 def _severity_label(severity: Any) -> str:
-    value = getattr(severity, "value", severity)
-    if isinstance(value, str) and value.lower() in _SAFE_SEVERITIES:
-        return value.lower()
-    return "warning"
+    value = normalize_violation_severity(severity)
+    return value if value in _SAFE_SEVERITIES else "warning"
 
 
 def _display_name(value: Any, fallback: str = "AI Guardian") -> str:

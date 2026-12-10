@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, List, Optional
 
-from ai_guardian.constants import HookEvent
+from ai_guardian.constants import HookEvent, normalize_violation_severity
 from ai_guardian.developer_session import (
     non_blocking_finding_advisory_message,
     should_downgrade_blocking_finding,
@@ -182,10 +182,10 @@ def _effective_scan_result(
 ) -> ScanResult:
     """Apply the same configured severity used by the violation logger."""
     if severity_override:
-        return replace(result, severity=severity_override)
+        return replace(result, severity=normalize_violation_severity(severity_override))
     entry_severity = getattr(entry, "violation_severity", None)
     if entry_severity:
-        return replace(result, severity=entry_severity)
+        return replace(result, severity=normalize_violation_severity(entry_severity))
     return result
 
 
@@ -261,7 +261,9 @@ def log_scan_violations_per_finding(
         finding_id = generate_violation_id()
         rule_id = getattr(f, "rule_id", None) or ""
         description = getattr(f, "description", None) or ""
-        severity = getattr(f, "severity", None) or entry.violation_severity
+        severity = normalize_violation_severity(
+            getattr(f, "severity", None) or entry.violation_severity
+        )
         line_number = getattr(f, "line_number", None)
         start_column = getattr(f, "start_column", None)
 

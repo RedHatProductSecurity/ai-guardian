@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
+from ai_guardian.constants import ViolationSeverity
+
 
 def generate_violation_id() -> str:
     """Generate a unique violation ID: ``viol_`` + 8-char hex."""
@@ -26,7 +28,7 @@ class ScanResult:
     detected: bool
     violation_type: str
     id: Optional[str] = None
-    severity: str = "high"
+    severity: str = ViolationSeverity.HIGH.value
     should_block: bool = True
     error_message: str = ""
     matched_text: str = ""
@@ -59,7 +61,7 @@ class ScanResult:
             detected=False,
             violation_type=violation_type,
             should_block=False,
-            severity="none",
+            severity=ViolationSeverity.NONE.value,
             **kwargs,
         )
 

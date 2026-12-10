@@ -25,6 +25,59 @@ class ActionMode(str, Enum):
     ASK = "ask"
 
 
+class ViolationSeverity(str, Enum):
+    """Canonical severity labels for persisted violation records.
+
+    Scanner engines may use their own vocabularies (for example LOW or
+    MEDIUM).  Those values are normalized at violation boundaries; they are
+    not additional public violation severities.
+    """
+
+    CRITICAL = "critical"
+    HIGH = "high"
+    WARNING = "warning"
+    INFO = "info"
+    NONE = "none"
+
+
+VIOLATION_SEVERITY_VALUES = frozenset(item.value for item in ViolationSeverity)
+
+_VIOLATION_SEVERITY_ALIASES = {
+    "critical": ViolationSeverity.CRITICAL.value,
+    "fatal": ViolationSeverity.CRITICAL.value,
+    "high": ViolationSeverity.HIGH.value,
+    "error": ViolationSeverity.WARNING.value,
+    "warning": ViolationSeverity.WARNING.value,
+    "warn": ViolationSeverity.WARNING.value,
+    "medium": ViolationSeverity.WARNING.value,
+    "info": ViolationSeverity.INFO.value,
+    "notice": ViolationSeverity.INFO.value,
+    "low": ViolationSeverity.INFO.value,
+    "none": ViolationSeverity.NONE.value,
+}
+
+
+def normalize_violation_severity(
+    value: object, default: ViolationSeverity | str = ViolationSeverity.WARNING
+) -> str:
+    """Return one canonical, lowercase violation severity label.
+
+    The aliases preserve the meaning of older persisted records and scanner
+    findings while preventing arbitrary labels from crossing a violation
+    boundary.
+    """
+    default_value = getattr(default, "value", default)
+    if not isinstance(default_value, str):
+        default_value = ViolationSeverity.WARNING.value
+    default_value = _VIOLATION_SEVERITY_ALIASES.get(
+        default_value.strip().lower(), ViolationSeverity.WARNING.value
+    )
+    raw_value = getattr(value, "value", value)
+    if not isinstance(raw_value, str):
+        return default_value
+    return _VIOLATION_SEVERITY_ALIASES.get(raw_value.strip().lower(), default_value)
+
+
 def parse_ask_action(action_str: str):
     """Parse action string, handling 'ask:fallback' compound syntax.
 

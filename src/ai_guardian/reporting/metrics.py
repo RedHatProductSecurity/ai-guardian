@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, TextIO, Tuple
 
+from ai_guardian.constants import normalize_violation_severity
+
 logger = logging.getLogger(__name__)
 
 
@@ -178,6 +180,10 @@ class MetricsComputer:
                     ):
                         continue
 
+                    if "severity" in entry:
+                        entry["severity"] = normalize_violation_severity(
+                            entry.get("severity")
+                        )
                     violations.append(entry)
         except Exception as e:
             logger.warning(f"Error reading violations log: {e}")
@@ -189,6 +195,8 @@ class MetricsComputer:
         counter: Counter = Counter()
         for v in violations:
             val = v.get(key)
+            if key == "severity" and val is not None:
+                val = normalize_violation_severity(val)
             if val:
                 counter[val] += 1
         return dict(counter.most_common())

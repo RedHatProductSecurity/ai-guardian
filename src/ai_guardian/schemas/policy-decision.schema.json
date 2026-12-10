@@ -44,7 +44,9 @@
       "description": "Safe policy summary; never raw input content."
     },
     "severity": {
-      "type": ["string", "null"]
+      "type": ["string", "null"],
+      "enum": ["critical", "high", "warning", "info", "none", null],
+      "description": "Canonical violation severity; none is reserved for clean decisions."
     },
     "confidence": {
       "type": ["number", "null"],

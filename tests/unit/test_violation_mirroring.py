@@ -195,6 +195,27 @@ def test_mirror_imports_only_curated_fields_and_preserves_source_identity(tmp_pa
     assert "private-correlation-content" not in serialized
 
 
+def test_mirror_normalizes_legacy_severity_labels(tmp_path):
+    source = _remote_record(severity="medium")
+    client = _Client([source])
+    local_logger = _logger(tmp_path / "violations.jsonl")
+
+    assert (
+        mirror_remote_violations(
+            client,
+            [_target()],
+            enabled=True,
+            violation_logger=local_logger,
+            mirror_index=MirrorIndex(tmp_path / "mirror.sqlite3"),
+        )
+        == 1
+    )
+
+    mirrored = local_logger.get_recent_violations(limit=10)[0]
+    assert mirrored["severity"] == "warning"
+    assert source["severity"] == "medium"
+
+
 def test_each_remote_daemon_has_its_own_jsonl_file(tmp_path):
     logger = _logger(tmp_path / "violations.jsonl")
     imported = mirror_remote_violations(

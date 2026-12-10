@@ -18,7 +18,7 @@ from ai_guardian_hook_runtime import (
     get_on_scan_error_action,
 )
 from ai_guardian import __version__
-from ai_guardian.constants import ViolationType
+from ai_guardian.constants import ViolationSeverity, ViolationType
 from ai_guardian.ide_registry import SUPPORTED_IDE_TYPES
 
 from ai_guardian.config.loaders import (
@@ -847,7 +847,11 @@ def main():
         )
         metrics_parser.add_argument(
             "--severity",
-            choices=["warning", "high", "critical"],
+            choices=[
+                severity.value
+                for severity in ViolationSeverity
+                if severity is not ViolationSeverity.NONE
+            ],
             help="Filter by severity level",
         )
         metrics_parser.add_argument(

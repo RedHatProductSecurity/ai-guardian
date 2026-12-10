@@ -1112,9 +1112,12 @@ def _render_violation_card(v: dict, service=None, daemon_name: str = ""):
     from ai_guardian.theme import quasar_severity, violation_badge
 
     sev_color = quasar_severity(severity)
-    sev_icon = {"critical": "error", "high": "warning", "warning": "info"}.get(
-        severity, "help"
-    )
+    sev_icon = {
+        "critical": "error",
+        "high": "warning",
+        "warning": "info",
+        "info": "info_outline",
+    }.get(severity, "help")
     v_icon, _ = violation_badge(vtype)
 
     with ui.card().classes("w-full"):

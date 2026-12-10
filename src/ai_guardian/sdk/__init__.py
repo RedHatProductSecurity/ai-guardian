@@ -214,6 +214,7 @@ class GuardSession:
     @staticmethod
     def _sanitize_violation(v: Dict, sanitize_fn) -> Dict[str, Any]:
         """Extract and sanitize a single violation record."""
+        from ai_guardian.constants import normalize_violation_severity
         from ai_guardian.violations.decision import (
             safe_policy_decision,
             safe_violation_outcome,
@@ -271,7 +272,7 @@ class GuardSession:
             "tool_use_id": "" if is_sensitive else ctx.get("tool_use_id", ""),
             "session_id": "" if is_sensitive else ctx.get("session_id", ""),
             "timestamp": v.get("timestamp", ""),
-            "severity": v.get("severity", ""),
+            "severity": normalize_violation_severity(v.get("severity")),
             "policy_decision": (
                 None if is_sensitive else safe_policy_decision(v.get("policy_decision"))
             ),

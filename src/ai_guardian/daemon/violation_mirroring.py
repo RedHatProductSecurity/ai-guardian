@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 from urllib.parse import urlsplit
 
+from ai_guardian.constants import normalize_violation_severity
 from ai_guardian.storage import check_storage_file, make_private_directory
 from ai_guardian.violations.identity import stable_violation_id
 from ai_guardian.violations.logger import ViolationLogger
@@ -197,11 +198,7 @@ def _make_mirror_record(
         "id": mirror_id,
         "timestamp": _safe_timestamp(record.get("timestamp")),
         "violation_type": violation_type,
-        "severity": (
-            record.get("severity")
-            if isinstance(record.get("severity"), str) and len(record["severity"]) <= 32
-            else "warning"
-        ),
+        "severity": normalize_violation_severity(record.get("severity")),
         "blocked": {},
         "context": {},
         "suggestion": {},

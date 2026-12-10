@@ -38,7 +38,8 @@ class Finding:
         line_number: Line number where the finding was detected (1-based)
         matched_text: The text that triggered the finding
         description: Human-readable description of the finding
-        severity: Severity level — "critical", "warning", or "info"
+        severity: Public violation severity — "critical", "high", "warning",
+            or "info". Clean results use "none".
         end_line: Optional ending line number for multi-line findings
         commit: Optional git commit hash (for git-aware scanners)
         category: Pattern category (e.g., "secrets", "pii") for violation routing
