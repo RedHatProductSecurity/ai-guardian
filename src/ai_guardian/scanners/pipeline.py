@@ -249,14 +249,30 @@ def scan_content(
                 logger.warning("Password-likelihood stage failed; details withheld")
                 results.append(incomplete_password_scan(scanner_config))
                 continue
-            logger.warning(
-                "%s scan error (fail-open)", scanner_name.value, exc_info=True
-            )
+            if source_type == "image_ocr":
+                logger.warning(
+                    "%s image OCR scan failed; details withheld", scanner_name.value
+                )
+            else:
+                logger.warning(
+                    "%s scan error (fail-open)", scanner_name.value, exc_info=True
+                )
             error_result = ScanResult(
                 detected=False,
                 violation_type=entry.violation_type.value,
-                error_message=str(exc),
-                extra={"scan_error": str(exc), "scanner_name": scanner_name.value},
+                error_message=(
+                    "image content scanner failed"
+                    if source_type == "image_ocr"
+                    else str(exc)
+                ),
+                extra={
+                    "scan_error": (
+                        "image_content_scan_failed"
+                        if source_type == "image_ocr"
+                        else str(exc)
+                    ),
+                    "scanner_name": scanner_name.value,
+                },
             )
             results.append(error_result)
 

@@ -281,7 +281,8 @@ def send_sdk_check(check_type, data, timeout=5.0):
     When AI_GUARDIAN_DAEMON_URL is set, forwards via HTTP POST to /api/check.
 
     Args:
-        check_type: "content", "file", "command", "sanitize", or "violations"
+        check_type: "content", "file", "command", "image", "sanitize",
+            "sanitize_image", or "violations"
         data: Check-specific parameters
         timeout: Connection + response timeout in seconds
 

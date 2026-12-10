@@ -1515,7 +1515,7 @@ class PromptInjectionDetector:
             file_path: Optional file path being scanned (for ignore_files matching)
             tool_name: Optional tool name being used (for ignore_tools matching)
             source_type: Source of content - "user_prompt" (default),
-                "file_content", or "provider_content"
+                "file_content", "provider_content", or "image_ocr"
 
         Returns:
             Tuple of (should_block, error_message, detected)
@@ -1531,6 +1531,13 @@ class PromptInjectionDetector:
         self.last_line_number = None
         self.last_start_column = None
         self.last_end_column = None
+
+        # OCR text is untrusted image content; never echo it into logs or
+        # user-facing diagnostics even when the caller did not request
+        # sensitive-log suppression explicitly.
+        suppress_sensitive_logging = suppress_sensitive_logging or (
+            source_type == "image_ocr"
+        )
 
         if not self.enabled:
             return False, None, False

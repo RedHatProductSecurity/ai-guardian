@@ -17,11 +17,12 @@ NEW in v1.10.0 (Issue #720)
 import base64
 import io
 import logging
+import math
 import os
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from PIL import Image, ImageFilter
@@ -53,6 +54,26 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+
+class ImageProcessingError(RuntimeError):
+    """Raised when an image cannot be processed safely."""
+
+
+SUPPORTED_IMAGE_FORMATS = frozenset(
+    {"PNG", "JPEG", "GIF", "BMP", "TIFF", "WEBP", "ICO"}
+)
+
+IMAGE_MEDIA_TYPES = {
+    "PNG": "image/png",
+    "JPEG": "image/jpeg",
+    "GIF": "image/gif",
+    "BMP": "image/bmp",
+    "TIFF": "image/tiff",
+    "WEBP": "image/webp",
+    "ICO": "image/x-icon",
+}
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
 IMAGE_EXTENSIONS = frozenset(
     {
         ".png",
@@ -76,6 +97,7 @@ MAGIC_BYTES = {
     b"II\x2a\x00": "tiff",
     b"MM\x00\x2a": "tiff",
     b"RIFF": "webp",
+    b"\x00\x00\x01\x00": "ico",
 }
 
 _BASE64_IMAGE_RE = re.compile(
@@ -115,6 +137,18 @@ class ImageScanResult:
     face_regions: List[Tuple[int, int, int, int]] = field(default_factory=list)
     ocr_confidence: float = 0.0
     elapsed_ms: float = 0.0
+    skipped: bool = False
+
+
+@dataclass(frozen=True)
+class ImageMetadata:
+    """Safe metadata for a validated, single-frame image."""
+
+    format: str
+    media_type: str
+    width: int
+    height: int
+    frame_count: int = 1
 
 
 class ImageDetector:
@@ -179,6 +213,80 @@ class ImageDetector:
         return results
 
 
+def _image_size_limit(config: Optional[Dict[str, Any]]) -> int:
+    """Return the configured byte limit or raise for invalid policy data."""
+    raw_limit = (config or {}).get("max_image_size_mb", 10)
+    try:
+        limit_mb = float(raw_limit)
+    except (TypeError, ValueError):
+        raise ImageProcessingError("invalid image size limit") from None
+    if not math.isfinite(limit_mb) or limit_mb <= 0:
+        raise ImageProcessingError("invalid image size limit")
+    return min(int(limit_mb * 1024 * 1024), MAX_IMAGE_BYTES)
+
+
+def _processing_time_limit(config: Optional[Dict[str, Any]]) -> Optional[float]:
+    """Return the optional processing budget in milliseconds."""
+    raw_limit = (config or {}).get("max_processing_ms", 1500)
+    if raw_limit is None:
+        return None
+    try:
+        limit_ms = float(raw_limit)
+    except (TypeError, ValueError):
+        raise ImageProcessingError("invalid image processing limit") from None
+    if not math.isfinite(limit_ms) or limit_ms < 0:
+        raise ImageProcessingError("invalid image processing limit")
+    return limit_ms if limit_ms > 0 else None
+
+
+def validate_image_bytes(
+    image_data: bytes,
+    config: Optional[Dict[str, Any]] = None,
+) -> ImageMetadata:
+    """Validate image bytes before a fail-closed SDK operation.
+
+    Only supported single-frame formats are accepted.  Animated and
+    multi-page images are rejected instead of claiming that an inspected first
+    frame represents the whole input.
+    """
+    if not isinstance(image_data, (bytes, bytearray, memoryview)):
+        raise ImageProcessingError("image data must be bytes")
+    image_data = bytes(image_data)
+    if not image_data:
+        raise ImageProcessingError("image data is empty")
+    if len(image_data) > _image_size_limit(config):
+        raise ImageProcessingError("image exceeds the configured size limit")
+    if not HAS_PILLOW:
+        raise ImageProcessingError("Pillow is required for image processing")
+    if not ImageDetector.is_image_bytes(image_data):
+        raise ImageProcessingError("unsupported or invalid image format")
+
+    try:
+        with Image.open(io.BytesIO(image_data)) as image:
+            image_format = (image.format or "").upper()
+            if image_format not in SUPPORTED_IMAGE_FORMATS:
+                raise ImageProcessingError("unsupported image format")
+            frame_count = int(getattr(image, "n_frames", 1) or 1)
+            if frame_count != 1:
+                raise ImageProcessingError(
+                    "animated and multi-page images are unsupported"
+                )
+            image.load()
+            width, height = image.size
+    except ImageProcessingError:
+        raise
+    except Exception as exc:
+        raise ImageProcessingError("image is corrupt or unsupported") from exc
+
+    return ImageMetadata(
+        format=image_format,
+        media_type=IMAGE_MEDIA_TYPES[image_format],
+        width=int(width),
+        height=int(height),
+        frame_count=frame_count,
+    )
+
+
 class OCREngine:
     """Extracts text from images using RapidOCR."""
 
@@ -198,7 +306,7 @@ class OCREngine:
             )
         return self._engine
 
-    def extract_text(self, image_data: bytes) -> OCRResult:
+    def extract_text(self, image_data: bytes, *, strict: bool = False) -> OCRResult:
         start = time.monotonic()
         min_confidence = self._config.get("min_confidence", 0.5)
 
@@ -250,7 +358,9 @@ class OCREngine:
         except ImportError:
             raise
         except Exception as e:
-            logger.warning(f"OCR extraction failed: {e}")
+            if strict:
+                raise ImageProcessingError("OCR extraction failed") from e
+            logger.warning("OCR extraction failed; details withheld")
             return OCRResult(text="", elapsed_ms=_elapsed(start))
 
 
@@ -361,7 +471,11 @@ class FaceDetector:
 
 
 def scan_image(
-    image_data: bytes, config: dict, *, verbose: bool = False
+    image_data: bytes,
+    config: dict,
+    *,
+    verbose: bool = False,
+    strict: bool = False,
 ) -> ImageScanResult:
     """
     Scan an image for text (via OCR), QR codes, and faces.
@@ -374,33 +488,46 @@ def scan_image(
         image_data: Raw image bytes
         config: image_scanning config dict
         verbose: Include RapidOCR informational diagnostics.
+        strict: Validate the image and fail instead of collapsing processing
+            errors into an empty OCR result.
 
     Returns:
         ImageScanResult with extracted text and detected regions
     """
     start = time.monotonic()
+    config = config or {}
 
-    max_size = config.get("max_image_size_mb", 10) * 1024 * 1024
-    if len(image_data) > max_size:
-        logger.warning(
-            f"Image too large ({len(image_data)} bytes > {max_size} bytes), "
-            "skipping OCR"
-        )
-        return ImageScanResult(elapsed_ms=_elapsed(start))
+    if strict:
+        validate_image_bytes(image_data, config)
+
+    if not strict:
+        max_size = config.get("max_image_size_mb", 10) * 1024 * 1024
+        if len(image_data) > max_size:
+            logger.warning(
+                f"Image too large ({len(image_data)} bytes > {max_size} bytes), "
+                "skipping OCR"
+            )
+            return ImageScanResult(elapsed_ms=_elapsed(start))
 
     result = ImageScanResult()
 
     # OCR text extraction
     try:
         ocr = OCREngine(config, verbose=verbose)
-        ocr_result = ocr.extract_text(image_data)
+        ocr_result = ocr.extract_text(image_data, strict=strict)
         result.extracted_text = ocr_result.text
         result.text_regions = ocr_result.regions
         result.ocr_confidence = ocr_result.confidence
-    except ImportError:
+    except ImportError as exc:
+        if strict:
+            raise ImageProcessingError("OCR dependencies are unavailable") from exc
         logger.warning("rapidocr/onnxruntime not available, skipping OCR")
+    except ImageProcessingError:
+        raise
     except Exception as e:
-        logger.warning(f"OCR failed: {e}")
+        if strict:
+            raise ImageProcessingError("OCR extraction failed") from e
+        logger.warning("OCR failed; details withheld")
 
     # QR code scanning (opt-in)
     if config.get("qr_scanning", False):
@@ -415,6 +542,10 @@ def scan_image(
             logger.info(f"Face detector found {len(result.face_regions)} face(s)")
 
     result.elapsed_ms = _elapsed(start)
+    if strict:
+        max_processing_ms = _processing_time_limit(config)
+        if max_processing_ms is not None and result.elapsed_ms > max_processing_ms:
+            raise ImageProcessingError("image processing exceeded the time limit")
     return result
 
 
