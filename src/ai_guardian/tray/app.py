@@ -1938,6 +1938,7 @@ class DaemonTray:
                         "allowlist_pattern": result.allowlist_pattern,
                         "config_saved": False,
                         "config_path": None,
+                        "config_scope": result.config_scope,
                         "source_annotation_saved": False,
                         "ignore_path": result.ignore_path,
                         "ignore_scanner_types": result.ignore_scanner_types,

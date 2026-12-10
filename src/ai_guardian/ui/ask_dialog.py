@@ -113,6 +113,7 @@ class AskResult:
     ignore_scanner_types: Optional[List[str]] = None
     config_path: Optional[str] = None
     per_finding_results: Optional[List] = None
+    config_scope: Optional[str] = None
 
 
 def build_dialog_title(violation_info: AskViolationInfo) -> str:
@@ -186,6 +187,24 @@ def _map_fallback_to_decision(fallback_action: str) -> AskDecision:
     if fallback_action in ("warn", "log-only"):
         return AskDecision.ALLOW_ONCE
     return AskDecision.BLOCK
+
+
+def _config_scope_for_path(
+    config_path: Optional[str], project_dir: Optional[str] = None
+) -> Optional[str]:
+    """Return the portable scope name for a saved config path."""
+    if not config_path:
+        return None
+    try:
+        from ai_guardian.config.utils import get_all_config_paths
+
+        candidate = os.path.normcase(config_path)
+        for scope, path in get_all_config_paths(project_dir).items():
+            if os.path.normcase(str(path)) == candidate:
+                return scope
+    except (OSError, RuntimeError, TypeError):
+        pass  # intentionally silent — best-effort metadata
+    return None
 
 
 def _save_pattern_to_config(
@@ -331,6 +350,7 @@ def _show_via_tray_forwarding(
         ignore_path=data.get("ignore_path"),
         ignore_scanner_types=data.get("ignore_scanner_types"),
         config_path=data.get("config_path"),
+        config_scope=data.get("config_scope"),
     )
 
 
@@ -413,6 +433,7 @@ def _show_via_daemon(
             ignore_path=data.get("ignore_path"),
             ignore_scanner_types=data.get("ignore_scanner_types"),
             config_path=data.get("config_path"),
+            config_scope=data.get("config_scope"),
         )
     except (URLError, OSError, json.JSONDecodeError, ValueError):
         logger.debug("Daemon prompt request failed")
@@ -516,6 +537,7 @@ def _show_via_subprocess(
                 ignore_path=data.get("ignore_path"),
                 ignore_scanner_types=data.get("ignore_scanner_types"),
                 config_path=data.get("config_path"),
+                config_scope=data.get("config_scope"),
             )
     except Exception as e:
         logger.warning(f"Failed to read prompt ask result: {e}")

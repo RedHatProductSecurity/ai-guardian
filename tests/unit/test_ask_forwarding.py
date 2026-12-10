@@ -263,6 +263,7 @@ class TestShowViaTrayForwarding:
                             "decision": "allow_always",
                             "allowlist_pattern": "FAKE_SECRET.*",
                             "config_saved": True,
+                            "config_scope": "project",
                         },
                     )
                     return
@@ -278,6 +279,7 @@ class TestShowViaTrayForwarding:
         assert result.decision == AskDecision.ALLOW_ALWAYS
         assert result.allowlist_pattern == "FAKE_SECRET.*"
         assert result.config_saved is True
+        assert result.config_scope == "project"
 
 
 # ---------------------------------------------------------------------------
