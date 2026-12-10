@@ -3952,7 +3952,7 @@ class TestPluginMenuItems:
                     args = mock_run.call_args[0][0]
                     assert args[0] == "/bin/zsh"
                     assert args[1] == "-lc"
-                    assert "ai-guardian" in args[2]
+                    assert "ai-guardian" in args[2] or "-m ai_guardian" in args[2]
                     assert args[2].endswith(" --version")
                     mock_dialog.assert_called_once_with("Version", "ai-guardian 1.8.0")
 
@@ -4394,7 +4394,10 @@ class TestPluginMenuItems:
                     args = mock_run.call_args[0][0]
                     assert args[0] == "/bin/zsh"
                     assert args[1] == "-lc"
-                    assert "ai-guardian doctor > /tmp/report.txt" in args[2]
+                    assert (
+                        "ai-guardian doctor > /tmp/report.txt" in args[2]
+                        or "-m ai_guardian doctor > /tmp/report.txt" in args[2]
+                    )
 
     def test_execute_plugin_command_shell_terminal(self):
         with mock.patch(
