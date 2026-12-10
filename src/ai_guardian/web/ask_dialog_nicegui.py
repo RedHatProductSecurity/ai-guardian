@@ -15,6 +15,7 @@ from ai_guardian.ui.ask_dialog import (
     AskDecision,
     AskViolationInfo,
     AskResult,
+    _config_scope_for_path,
     _write_config_text,
     _write_aiguardignore_text,
     build_dialog_title,
@@ -123,6 +124,9 @@ def _show_nicegui_config_editor(dialog_self, app, save_pat, config_section):
                         allowlist_pattern=save_pat,
                         config_saved=True,
                         config_path=selected["path"],
+                        config_scope=_config_scope_for_path(
+                            selected["path"], project_dir
+                        ),
                     )
                     ui.run_javascript("window.close()")
                     app.shutdown()
