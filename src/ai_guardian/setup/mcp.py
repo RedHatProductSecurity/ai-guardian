@@ -2089,6 +2089,15 @@ def _install_mcp_config(
     # Add MCP server entry with absolute path
     abs_path = _resolve_binary_path()
     resolved_command = [*_resolved_binary_tokens(), "mcp-server"]
+    if ide_type == "omp" and resolved_command[1:] == [
+        "-m",
+        "ai_guardian",
+        "mcp-server",
+    ]:
+        # OMP identity attestation binds module launches to the interpreter
+        # running setup; retain the quiet Windows fallback for other clients.
+        resolved_command[0] = sys.executable
+        abs_path = f"{sys.executable} -m ai_guardian"
     key = mcp_ide["config_key"]
 
     if ide_type in {"opencode", "kilo"}:

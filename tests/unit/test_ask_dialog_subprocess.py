@@ -16,9 +16,11 @@ def test_ask_subprocess_uses_current_interpreter_not_path_ai_guardian(tmp_path):
     process.communicate.return_value = (None, b"")
 
     with (
-        mock.patch("sys.executable", "/daemon/venv/bin/python"),
+        mock.patch(
+            "ai_guardian.daemon.get_executable_command",
+            return_value=["/daemon/venv/bin/ai-guardian"],
+        ),
         mock.patch("tempfile.mkdtemp", return_value=str(tmp_path)),
-        mock.patch("shutil.which", return_value="/old/bin/ai-guardian") as which,
         mock.patch("subprocess.Popen", return_value=process) as popen,
         mock.patch("shutil.rmtree"),
     ):
@@ -26,12 +28,9 @@ def test_ask_subprocess_uses_current_interpreter_not_path_ai_guardian(tmp_path):
 
     assert result is None
     command = popen.call_args[0][0]
-    assert command[:6] == [
-        "/daemon/venv/bin/python",
-        "-m",
-        "ai_guardian",
+    assert command[:4] == [
+        "/daemon/venv/bin/ai-guardian",
         "prompt",
         "--mode",
         "ask",
     ]
-    which.assert_not_called()

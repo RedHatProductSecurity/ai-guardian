@@ -332,15 +332,15 @@ def test_omp_configuration_writes_openai_compatible_provider(
             quiet.parent.mkdir()
             quiet.write_bytes(b"synthetic quiet launcher")
             runtime = str(quiet)
+        runtime_command = f'"{runtime}"' if " " in runtime else runtime
         monkeypatch.setattr(
             mcp_setup,
             "_resolve_binary_path",
-            lambda: f"{runtime} -m ai_guardian",
+            lambda: f"{runtime_command} -m ai_guardian",
         )
     expected_binary = mcp_setup._resolve_binary_path()
-    suffix = " -m ai_guardian"
     expected_args = ["mcp-server"]
-    if expected_binary.endswith(suffix):
+    if expected_binary.endswith(" -m ai_guardian"):
         expected_binary = sys.executable
         expected_args = ["-m", "ai_guardian", "mcp-server"]
     setup_calls = []
