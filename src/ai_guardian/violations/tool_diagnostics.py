@@ -20,6 +20,9 @@ INPUT_FAILURE_GUIDANCE = (
     "the operation was blocked before execution."
 )
 WORKSPACE_SOURCES = frozenset({"session", "hook", "request", "unknown"})
+ANNOTATION_SUPPRESSION_TYPES = frozenset({"block", "inline", "inline_secrets"})
+MAX_ANNOTATION_SUPPRESSIONS = 128
+MAX_ANNOTATION_LINES = 4096
 
 
 def safe_version(value: Any) -> Optional[str]:
@@ -144,6 +147,40 @@ def safe_tool_correlation(violation: Dict) -> Dict:
     return result
 
 
+def safe_annotation_suppressions(value: Any) -> list[Dict[str, Any]]:
+    """Keep only the bounded, display-safe shape of annotation metadata."""
+    if not isinstance(value, list):
+        return []
+
+    safe: list[Dict[str, Any]] = []
+    for entry in value[:MAX_ANNOTATION_SUPPRESSIONS]:
+        if not isinstance(entry, dict):
+            continue
+        suppression_type = entry.get("type")
+        if suppression_type not in ANNOTATION_SUPPRESSION_TYPES:
+            continue
+
+        lines: list[int] = []
+        raw_lines = entry.get("lines")
+        if isinstance(raw_lines, list):
+            for line in raw_lines[:MAX_ANNOTATION_LINES]:
+                if type(line) is int and 1 <= line <= 2**31 - 1:
+                    lines.append(line)
+        annotation_line = entry.get("annotation_line")
+        if not lines and not (
+            type(annotation_line) is int and 1 <= annotation_line <= 2**31 - 1
+        ):
+            continue
+
+        safe_entry: Dict[str, Any] = {"type": suppression_type}
+        if lines:
+            safe_entry["lines"] = lines
+        if type(annotation_line) is int and 1 <= annotation_line <= 2**31 - 1:
+            safe_entry["annotation_line"] = annotation_line
+        safe.append(safe_entry)
+    return safe
+
+
 def diagnostic_safe_violation(violation: Dict) -> Dict:
     """Scrub human detail/JSON copies, preserving only safe sensitive locators."""
     violation_type = violation.get("violation_type", violation.get("type", ""))
@@ -247,6 +284,29 @@ def diagnostic_safe_violation(violation: Dict) -> Dict:
         if mirror is not None:
             result["mirror"] = mirror
         return result
+
+    if violation_type == "annotation_suppressed":
+        from ai_guardian.violations.command_context import (
+            sanitize_sensitive_file_path,
+            sanitize_source_url_metadata,
+        )
+
+        annotation_result = dict(violation)
+        annotation_result.update(outcome_fields)
+        raw_blocked = violation.get("blocked")
+        raw_blocked = raw_blocked if isinstance(raw_blocked, dict) else {}
+        annotation_blocked: Dict[str, Any] = {}
+        file_path = sanitize_sensitive_file_path(raw_blocked.get("file_path"))
+        if file_path:
+            annotation_blocked["file_path"] = file_path
+        suppressions = safe_annotation_suppressions(raw_blocked.get("suppressions"))
+        if suppressions:
+            annotation_blocked["suppressions"] = suppressions
+        total_lines = raw_blocked.get("total_lines_suppressed")
+        if type(total_lines) is int and 0 <= total_lines <= 2**31 - 1:
+            annotation_blocked["total_lines_suppressed"] = total_lines
+        annotation_result["blocked"] = sanitize_source_url_metadata(annotation_blocked)
+        return sanitize_source_url_metadata(annotation_result)
 
     violation = dict(violation)
     violation.update(outcome_fields)
