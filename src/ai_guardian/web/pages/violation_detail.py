@@ -4,7 +4,6 @@ import json
 
 from nicegui import run, ui
 
-from ai_guardian.constants import HookEvent
 from ai_guardian.violations.allowlist_context import get_annotation_target
 from ai_guardian.violations.guidance import (
     IMMUTABLE_VIOLATION_NOTICE,
@@ -15,7 +14,11 @@ from ai_guardian.violations.utils import (
     is_immutable_violation,
     is_mirrored_violation,
 )
-from ai_guardian.violations.tool_diagnostics import diagnostic_safe_violation
+from ai_guardian.violations.tool_diagnostics import (
+    diagnostic_safe_violation,
+    safe_tool_correlation,
+    violation_input_diagnostics,
+)
 from ai_guardian.web.components.header import create_header, create_sidebar
 from ai_guardian.web.components.local_time import (
     inject_local_time_js,
@@ -24,15 +27,15 @@ from ai_guardian.web.components.local_time import (
 from ai_guardian.web.pages.violations import (
     _ALLOWLIST_TYPES,
     _NO_SUPPRESSION_TYPES,
-    _detail_fields,
     _format_violation_markdown,
     _load_local_violations,
     _render_tool_diagnostics,
     _render_violation_outcome_badges,
+    _violation_context_items,
+    _violation_detail_items,
     _show_allow_always_flow,
     _show_ignore_file_flow,
     _show_suppress_in_source_flow,
-    _sensitive_detail_value,
     _with_sensitive_blocked_details,
 )
 
@@ -133,10 +136,6 @@ def _render_violation_detail(v: dict, service, daemon_name: str):
     resolved = v.get("resolved", False)
     immutable = is_immutable_violation(v)
     mirrored = is_mirrored_violation(v)
-    context = v.get("context", {})
-    if not isinstance(context, dict):
-        context = {}
-
     from ai_guardian.theme import quasar_severity, violation_badge
 
     sev_color = quasar_severity(severity)
@@ -166,37 +165,14 @@ def _render_violation_detail(v: dict, service, daemon_name: str):
     render_mirror_attribution(v, service)
 
     # --- Blocked details ---
-    fields = _detail_fields(vtype, blocked)
-    if fields:
+    detail_items = _violation_detail_items(v)
+    if detail_items:
         with ui.card().classes("w-full"):
             ui.label("Details").classes("text-sm font-bold")
             with ui.grid(columns=2).classes("gap-2 mt-1"):
-                for label, key in fields:
-                    val = _sensitive_detail_value(vtype, key, blocked.get(key))
-                    if val is not None:
-                        ui.label(f"{label}:").classes("text-xs text-grey-6")
-                        display = str(val)
-                        if key == "secret_type":
-                            from ai_guardian.scanners.secret_types import (
-                                get_secret_type_display,
-                            )
-
-                            display = get_secret_type_display(display)
-                        if key == "start_column" and isinstance(val, int):
-                            display = str(val + 1)
-                        if (
-                            vtype in {"sensitive_finding", "secret_redaction"}
-                            and key == "end_column"
-                            and isinstance(val, int)
-                        ):
-                            display = str(val + 1)
-                        if isinstance(val, list):
-                            display = ", ".join(str(x) for x in val)
-                        if isinstance(val, float):
-                            display = f"{val:.2f}"
-                        ui.label(display).classes("text-xs").style(
-                            "word-break: break-all"
-                        )
+                for label, display in detail_items:
+                    ui.label(f"{label}:").classes("text-xs text-grey-6")
+                    ui.label(display).classes("text-xs").style("word-break: break-all")
 
     _render_tool_diagnostics(v)
 
@@ -214,27 +190,11 @@ def _render_violation_detail(v: dict, service, daemon_name: str):
             )
 
     # --- Context ---
-    session_id = context.get("session_id")
-    project_path = context.get("project_path")
-    ide_type = context.get("ide_type")
-    tool_use_id = context.get("tool_use_id")
-    hook_event = context.get("hook_event", "")
+    session_id = safe_tool_correlation(v).get("session_id")
 
-    context_items = []
-    if session_id:
-        context_items.append(("Session ID", session_id))
-    if project_path:
-        context_items.append(("Project", project_path))
-    if ide_type:
-        context_items.append(("IDE", ide_type))
-    if tool_use_id:
-        context_items.append(("Tool Use ID", tool_use_id))
-    if hook_event:
-        try:
-            hook_label = HookEvent(hook_event).display_name
-        except ValueError:
-            hook_label = hook_event
-        context_items.append(("Hook Event", hook_label))
+    context_items = _violation_context_items(
+        v, include_unknown=violation_input_diagnostics(v) is not None
+    )
 
     if context_items:
         with ui.card().classes("w-full"):

@@ -579,3 +579,50 @@ def test_unverified_command_is_omitted_from_violation_history(tmp_path, monkeypa
 
     entry = logger.get_recent_violations(limit=1)[0]
     assert "source_command" not in entry["blocked"]
+
+
+def test_copy_markdown_keeps_annotation_and_future_location_details_safe():
+    """
+    USER EXPERIENCE: Copy as Markdown → actionable safe review details.
+
+    Annotation findings show the affected file, suppression lines, and count.
+    A future violation type still shows validated location metadata without
+    copying arbitrary matched payloads.
+    """
+    pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
+    from unittest.mock import patch
+
+    from ai_guardian.web.pages.violations import _format_violation_markdown
+
+    with patch(
+        "ai_guardian.violations.command_context._source_path_is_verified_safe",
+        return_value=True,
+    ):
+        annotation = _format_violation_markdown(
+            {
+                "violation_type": "annotation_suppressed",
+                "blocked": {
+                    "file_path": "src/example.py",
+                    "suppressions": [{"type": "block", "lines": [10, 11]}],
+                    "total_lines_suppressed": 2,
+                },
+            }
+        )
+        future = _format_violation_markdown(
+            {
+                "violation_type": "future_scanner_type",
+                "blocked": {
+                    "file_path": "src/future.py",
+                    "line_number": 5,
+                    "start_column": 0,
+                    "matched_text": "PRIVATE_MATCHED_VALUE",
+                },
+            }
+        )
+
+    assert "**Suppressions:** block: lines 10, 11" in annotation
+    assert "**Total Lines Suppressed:** 2" in annotation
+    assert "**File:** src/future.py" in future
+    assert "**Line:** 5" in future
+    assert "**Column:** 1" in future
+    assert "PRIVATE_MATCHED_VALUE" not in future

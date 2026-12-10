@@ -32,6 +32,7 @@ from ai_guardian.tools.input import INPUT_FAILURE_LABELS
 from ai_guardian.violations.tool_diagnostics import (
     INPUT_FAILURE_GUIDANCE,
     diagnostic_safe_violation,
+    safe_annotation_suppressions,
     safe_tool_correlation,
     violation_input_diagnostics,
 )
@@ -95,6 +96,15 @@ DETAIL_FIELDS = {
         ("Pattern", "pattern"),
         ("Matched", "matched_text"),
         ("Method", "method"),
+        ("Confidence", "confidence"),
+    ],
+    "prompt_injection_in_transcript": [
+        ("Source", "source"),
+        ("File", "file_path"),
+        ("Line", "line_number"),
+        ("Column", "start_column"),
+        ("Pattern", "pattern"),
+        ("Matched", "matched_text"),
         ("Confidence", "confidence"),
     ],
     "secret_redaction": [
@@ -207,7 +217,44 @@ DETAIL_FIELDS = {
         ("Line", "line_number"),
         ("Action", "action"),
     ],
+    "annotation_suppressed": [
+        ("File", "file_path"),
+        ("Suppressions", "suppressions"),
+        ("Total Lines Suppressed", "total_lines_suppressed"),
+    ],
 }
+
+_COMMON_DETAIL_FIELDS = [
+    ("File", "file_path"),
+    ("Line", "line_number"),
+    ("Column", "start_column"),
+    ("End Line", "end_line"),
+    ("End Column", "end_column"),
+]
+_FALLBACK_DETAIL_FIELDS = [
+    *_COMMON_DETAIL_FIELDS,
+    ("Position", "position"),
+    ("Source", "source_context"),
+    ("Rule", "rule_id"),
+    ("Category", "category"),
+    ("Findings", "total_findings"),
+    ("Confidence", "confidence"),
+]
+_SAFE_GENERIC_SOURCES = frozenset(
+    {
+        "command",
+        "file",
+        "file_content",
+        "file_scan",
+        "hook",
+        "prompt",
+        "scanner",
+        "tool_input",
+        "tool_output",
+        "transcript",
+        "unknown",
+    }
+)
 
 
 def _get_resolution_instructions(violation: dict):
@@ -215,8 +262,15 @@ def _get_resolution_instructions(violation: dict):
 
 
 def _detail_fields(violation_type: str, blocked: dict) -> list:
-    """Return standard detail fields plus an optional command fallback."""
-    fields = list(DETAIL_FIELDS.get(violation_type, []))
+    """Return the intentional safe detail projection for a violation type."""
+    fields = list(DETAIL_FIELDS.get(violation_type, _FALLBACK_DETAIL_FIELDS))
+    field_keys = {key for _label, key in fields}
+    if violation_type in DETAIL_FIELDS:
+        fields.extend(
+            (label, key)
+            for label, key in _COMMON_DETAIL_FIELDS
+            if key in blocked and key not in field_keys
+        )
     if blocked.get("source_url"):
         fields.insert(0, ("Source URL", "source_url"))
     if sensitive_source_context_label(
@@ -238,6 +292,98 @@ def _detail_fields(violation_type: str, blocked: dict) -> list:
     ):
         fields.insert(0, ("Source Command", "source_command"))
     return fields
+
+
+def _safe_generic_detail_value(key: str, value):
+    """Validate fields used by the unknown/future violation projection."""
+    if value is None:
+        return None
+    if key in {"line_number", "end_line"}:
+        return value if type(value) is int and 1 <= value <= 2**31 - 1 else None
+    if key in {"start_column", "end_column", "position"}:
+        return value if type(value) is int and 0 <= value <= 2**31 - 1 else None
+    if key == "total_findings":
+        return value if type(value) is int and 0 <= value <= 1_000_000 else None
+    if key == "confidence":
+        return value if isinstance(value, (int, float)) and 0 <= value <= 1 else None
+    if key == "file_path":
+        return sanitize_sensitive_file_path(value)
+    if key == "source":
+        return value if value in _SAFE_GENERIC_SOURCES else None
+    if key in {"category", "rule_id"}:
+        return (
+            value
+            if isinstance(value, str) and 0 < len(value) <= 128 and value.isprintable()
+            else None
+        )
+    return value
+
+
+def _format_suppression_summary(value) -> str | None:
+    """Format only the bounded line metadata for annotation copy/display."""
+    entries = safe_annotation_suppressions(value)
+    if not entries:
+        return None
+    summaries = []
+    for entry in entries:
+        parts = [entry["type"]]
+        lines = entry.get("lines")
+        if lines:
+            parts.append(f"lines {', '.join(str(line) for line in lines)}")
+        if "annotation_line" in entry:
+            parts.append(f"annotation line {entry['annotation_line']}")
+        summary = parts[0]
+        if len(parts) > 1:
+            summary += f": {', '.join(parts[1:])}"
+        summaries.append(summary)
+    return "; ".join(summaries)
+
+
+def _format_detail_value(violation_type: str, key: str, value):
+    """Return one shared, human-readable value for UI and Markdown details."""
+    value = _sensitive_detail_value(violation_type, key, value)
+    if value is None:
+        return None
+    if key == "suppressions":
+        return _format_suppression_summary(value)
+    if violation_type == "annotation_suppressed" and key == "file_path":
+        value = sanitize_sensitive_file_path(value)
+        if value is None:
+            return None
+    if violation_type not in DETAIL_FIELDS:
+        value = _safe_generic_detail_value(key, value)
+        if value is None:
+            return None
+    if key == "start_column" and isinstance(value, int):
+        value += 1
+    if (
+        violation_type in {"sensitive_finding", "secret_redaction"}
+        and key == "end_column"
+        and isinstance(value, int)
+    ):
+        value += 1
+    if key == "secret_type":
+        from ai_guardian.scanners.secret_types import get_secret_type_display
+
+        value = get_secret_type_display(str(value))
+    if isinstance(value, list):
+        value = ", ".join(str(item) for item in value)
+    if isinstance(value, float):
+        value = f"{value:.2f}"
+    return str(value)
+
+
+def _violation_detail_items(violation: dict) -> list[tuple[str, str]]:
+    """Return one safe detail projection for the card, page, and clipboard."""
+    violation_type = violation.get("violation_type", violation.get("type", "unknown"))
+    blocked = violation.get("blocked", {})
+    blocked = blocked if isinstance(blocked, dict) else {}
+    items = []
+    for label, key in _detail_fields(violation_type, blocked):
+        value = _format_detail_value(violation_type, key, blocked.get(key))
+        if value is not None:
+            items.append((label, value))
+    return items
 
 
 def _violation_outcome_items(violation: dict) -> list[tuple[str, str]]:
@@ -398,37 +544,59 @@ def _tool_diagnostic_items(violation: dict) -> list:
         ),
         ("Target Status", diagnostics["target_status"]),
     ]
-    metadata = safe_tool_correlation(violation)
+    return items
+
+
+def _safe_context_text(value):
+    return (
+        value
+        if isinstance(value, str) and 0 < len(value) <= 4096 and value.isprintable()
+        else None
+    )
+
+
+def _violation_context_items(violation: dict, *, include_unknown: bool = False) -> list:
+    """Return the safe correlation/context fields shared by detail and copy."""
+    context = violation.get("context")
+    context = context if isinstance(context, dict) else {}
+    correlation = safe_tool_correlation(violation)
+    items = []
+
+    def add(label, value, *, unknown=False):
+        if value is not None and value != "":
+            items.append((label, value))
+        elif unknown:
+            items.append((label, "unknown"))
+
+    add("Violation ID", correlation.get("id"), unknown=include_unknown)
+    add("Session ID", correlation.get("session_id"), unknown=include_unknown)
+    add("Project", _safe_context_text(context.get("project_path")))
+    add("IDE", _safe_context_text(context.get("ide_type")))
+    add("Tool Use ID", correlation.get("tool_use_id"), unknown=include_unknown)
+    hook_event = context.get("hook_event")
+    if isinstance(hook_event, str) and hook_event:
+        try:
+            hook_event = HookEvent(hook_event).display_name
+        except ValueError:
+            hook_event = _safe_context_text(hook_event)
+    add("Hook Event", hook_event)
     for label, key in (
-        ("Violation ID", "id"),
-        ("Session ID", "session_id"),
-        ("Tool Use ID", "tool_use_id"),
         ("Message ID", "message_id"),
         ("Host Version", "host_version"),
         ("Integration Version", "integration_version"),
         ("Workspace Source", "workspace_source"),
     ):
-        items.append((label, metadata[key] or "unknown"))
-    context = violation.get("context")
-    context = context if isinstance(context, dict) else {}
-    for label, key in (
-        ("Hook Workspace", "project_path"),
-        ("Policy Workspace", "policy_project_path"),
-        ("Plugin Location", "plugin_cwd"),
-    ):
-        value = context.get(key)
-        items.append(
-            (
-                label,
-                (
-                    value
-                    if isinstance(value, str)
-                    and 0 < len(value) <= 4096
-                    and value.isprintable()
-                    else "unknown"
-                ),
-            )
-        )
+        value = correlation.get(key)
+        if value == "unknown" and not include_unknown:
+            value = None
+        add(label, value, unknown=include_unknown)
+    if include_unknown:
+        for label, key in (
+            ("Hook Workspace", "project_path"),
+            ("Policy Workspace", "policy_project_path"),
+            ("Plugin Location", "plugin_cwd"),
+        ):
+            add(label, _safe_context_text(context.get(key)), unknown=True)
     return items
 
 
@@ -453,34 +621,21 @@ def _format_violation_markdown(v: dict) -> str:
     vtype = v.get("violation_type", v.get("type", "unknown"))
     severity = v.get("severity", "warning")
     timestamp = v.get("timestamp", "")
-    blocked = v.get("blocked", {})
-    if not isinstance(blocked, dict):
-        blocked = {}
-
     lines = [f"**Type:** {vtype}"]
     lines.append(f"**Severity:** {severity}")
     for label, value in _violation_outcome_items(v):
         lines.append(f"**{label}:** {value}")
 
-    fields = _detail_fields(vtype, blocked)
-    for label, key in fields:
-        val = _sensitive_detail_value(vtype, key, blocked.get(key))
-        if val is not None:
-            if vtype in {"sensitive_finding", "secret_redaction"} and key in {
-                "start_column",
-                "end_column",
-            }:
-                val += 1
-            if key == "secret_type":
-                from ai_guardian.scanners.secret_types import get_secret_type_display
-
-                val = get_secret_type_display(str(val))
-            if isinstance(val, list):
-                val = ", ".join(str(x) for x in val)
-            lines.append(f"**{label}:** {val}")
+    for label, value in _violation_detail_items(v):
+        lines.append(f"**{label}:** {value}")
 
     if timestamp:
         lines.append(f"**Time:** {timestamp}")
+
+    for label, value in _violation_context_items(
+        v, include_unknown=violation_input_diagnostics(v) is not None
+    ):
+        lines.append(f"**{label}:** {value}")
 
     for label, value in _tool_diagnostic_items(v):
         lines.append(f"**{label}:** {value}")
@@ -982,35 +1137,14 @@ def _render_violation_card(v: dict, service=None, daemon_name: str = ""):
 
         render_mirror_attribution(v, service)
 
-        fields = _detail_fields(vtype, blocked)
-        if fields:
+        detail_items = _violation_detail_items(v)
+        if detail_items:
             with ui.grid(columns=2).classes("gap-1 mt-1"):
-                for label, key in fields:
-                    val = _sensitive_detail_value(vtype, key, blocked.get(key))
-                    if val is not None:
-                        ui.label(f"{label}:").classes("text-xs text-grey-6")
-                        display = str(val)
-                        if key == "secret_type":
-                            from ai_guardian.scanners.secret_types import (
-                                get_secret_type_display,
-                            )
-
-                            display = get_secret_type_display(display)
-                        if key == "start_column" and isinstance(val, int):
-                            display = str(val + 1)
-                        if (
-                            vtype in {"sensitive_finding", "secret_redaction"}
-                            and key == "end_column"
-                            and isinstance(val, int)
-                        ):
-                            display = str(val + 1)
-                        if isinstance(val, list):
-                            display = ", ".join(str(x) for x in val)
-                        if isinstance(val, float):
-                            display = f"{val:.2f}"
-                        if len(display) > 100 and key != "source_url":
-                            display = display[:97] + "..."
-                        ui.label(display).classes("text-xs")
+                for label, display in detail_items:
+                    if len(display) > 100 and label != "Source URL":
+                        display = display[:97] + "..."
+                    ui.label(f"{label}:").classes("text-xs text-grey-6")
+                    ui.label(display).classes("text-xs")
 
         if (
             not immutable

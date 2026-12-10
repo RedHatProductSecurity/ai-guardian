@@ -7,6 +7,7 @@ import pytest
 pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
 
 from ai_guardian.web.pages.violations import (
+    DETAIL_FIELDS,
     _format_violation_markdown,
     _render_violation_outcome_badges,
 )
@@ -382,3 +383,98 @@ class TestFormatViolationMarkdown:
 
         assert "with-unverified-value" not in markdown
         assert "**File:**" not in markdown
+
+    def test_annotation_suppression_copy_includes_bounded_lines_and_count(self):
+        record = {
+            "id": "viol_3035abcd",
+            "violation_type": "annotation_suppressed",
+            "severity": "info",
+            "blocked": {
+                "file_path": "src/example.py",
+                "suppressions": [
+                    {
+                        "type": "inline",
+                        "lines": [4, 5],
+                        "annotation_line": 3,
+                        "private_payload": "PRIVATE_SUPPRESSION_VALUE",
+                    }
+                ],
+                "total_lines_suppressed": 2,
+            },
+        }
+        with patch(
+            "ai_guardian.violations.command_context._source_path_is_verified_safe",
+            return_value=True,
+        ):
+            markdown = _format_violation_markdown(record)
+            from ai_guardian.violations.tool_diagnostics import (
+                diagnostic_safe_violation,
+            )
+
+            safe = diagnostic_safe_violation(record)
+
+        assert "**File:** src/example.py" in markdown
+        assert "**Suppressions:** inline: lines 4, 5, annotation line 3" in markdown
+        assert "**Total Lines Suppressed:** 2" in markdown
+        assert "PRIVATE_SUPPRESSION_VALUE" not in markdown
+        assert safe["blocked"]["suppressions"] == [
+            {"type": "inline", "lines": [4, 5], "annotation_line": 3}
+        ]
+        assert "PRIVATE_SUPPRESSION_VALUE" not in str(safe)
+        assert record["blocked"]["suppressions"][0]["private_payload"] == (
+            "PRIVATE_SUPPRESSION_VALUE"
+        )
+
+    def test_unknown_violation_uses_safe_generic_location_projection(self):
+        private_marker = "synthetic-private-future-payload"
+        record = {
+            "violation_type": "future_scanner_type",
+            "severity": "warning",
+            "blocked": {
+                "file_path": "src/future.py",
+                "line_number": 8,
+                "start_column": 0,
+                "end_line": 9,
+                "end_column": 3,
+                "source_context": "file_scan",
+                "matched_text": private_marker,
+            },
+        }
+        with patch(
+            "ai_guardian.violations.command_context._source_path_is_verified_safe",
+            return_value=True,
+        ):
+            markdown = _format_violation_markdown(record)
+
+        assert "**File:** src/future.py" in markdown
+        assert "**Line:** 8" in markdown
+        assert "**Column:** 1" in markdown
+        assert "**End Line:** 9" in markdown
+        assert "**End Column:** 3" in markdown
+        assert "**Source:** File scan" in markdown
+        assert private_marker not in markdown
+
+    def test_legacy_annotation_without_suppression_entries_stays_readable(self):
+        with patch(
+            "ai_guardian.violations.command_context._source_path_is_verified_safe",
+            return_value=True,
+        ):
+            markdown = _format_violation_markdown(
+                {
+                    "violation_type": "annotation_suppressed",
+                    "blocked": {"file_path": "src/legacy.py"},
+                }
+            )
+
+        assert "**File:** src/legacy.py" in markdown
+        assert "Suppressions" not in markdown
+
+    def test_supported_filter_types_have_explicit_detail_projections(self):
+        from ai_guardian.constants import VIOLATION_FILTER_TYPES
+
+        missing = [
+            violation_type
+            for _label, violation_type, _description in VIOLATION_FILTER_TYPES
+            if violation_type not in DETAIL_FIELDS
+        ]
+        assert missing == []
