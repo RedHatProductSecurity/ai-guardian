@@ -145,6 +145,7 @@ For a manual Cursor registration, add the following to `~/.cursor/mcp.json`:
 | Claude Code | `~/.claude.json` → `mcpServers` |
 | Cursor desktop / CLI | `~/.cursor/mcp.json` (`type: "stdio"`) |
 | Windsurf | `~/.windsurf/mcp.json` |
+| Kilo Code CLI | Kilo's `mcp` object in the selected global or project `kilo.json`/`kilo.jsonc` |
 | Pi | Managed extension API (`registerMcpServer`; Pi 0.99.0+) |
 | ChatGPT desktop (regular mode) | Desktop-only local plugin `~/.agents/plugins/ai-guardian-chatgpt/mcp.json`; host installation/load is not verified |
 
@@ -165,6 +166,21 @@ chat or agent session is **not** a reliable shutdown trigger: a host may retain
 the connection for other sessions, or may create a new one per session. Fully
 quitting the host normally closes its stdio connections, but exact cleanup and
 reconnect behavior is host-specific.
+
+One host process may therefore own more than one `ai-guardian mcp-server`
+child. This is expected when the host opens separate connections for concurrent
+sessions, workspaces, or reconnects. Kilo can also load a global MCP registration
+and a project-local registration; each active registration is a separate
+host-owned stdio connection. Multiple children are not evidence of duplicate
+AI Guardian daemons, and AI Guardian must not deduplicate or terminate them by
+process name. Check each child's full command line, parent PID, process group,
+and start time before treating it as stale.
+
+For Kilo, inspect the effective global file and the project-local candidates
+(`.kilo/`, `.kilocode/`, and the project root) when counting registrations.
+`ai-guardian doctor` reports registration health without starting a connection;
+the host's MCP status and operating-system process manager are required to
+confirm live ownership.
 
 Stopping or restarting the AI Guardian daemon does not stop or restart the MCP
 process. Pausing the daemon also leaves the process running; global and
