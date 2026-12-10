@@ -1574,6 +1574,7 @@ class _RestHandler(BaseHTTPRequestHandler):
                     "allowlist_pattern": None,
                     "config_saved": False,
                     "config_path": None,
+                    "config_scope": None,
                     "source": "fallback",
                 }
             )
@@ -1584,6 +1585,7 @@ class _RestHandler(BaseHTTPRequestHandler):
                     "allowlist_pattern": result.allowlist_pattern,
                     "config_saved": getattr(result, "config_saved", False),
                     "config_path": getattr(result, "config_path", None),
+                    "config_scope": getattr(result, "config_scope", None),
                     "source_annotation_saved": getattr(
                         result, "source_annotation_saved", False
                     ),

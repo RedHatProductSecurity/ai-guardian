@@ -133,6 +133,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Ask-mode persistent configuration reloads (#3016):** Reload the owning daemon
+  and invalidate the affected global or project cache only after Allow Always or
+  Ignore File writes succeed, including headless and tray-forwarded decisions.
 - **Pattern-server cache diagnostics (#3017):** Distinguish fresh caches rejected
   for missing or invalid SHA-256 pins or failed verification from genuinely
   expired caches while preserving fail-closed behavior.
