@@ -45,6 +45,7 @@ class TestConfigFieldHelp:
             "secret_scanning.engines",
             "ssrf_protection.allowed_domains",
             "violation_notifications.by_type",
+            "violation_notifications.minimum_severity",
             "violation_notifications.email.recipient",
         ]
         for key in expected_nested:
@@ -60,6 +61,14 @@ class TestConfigFieldHelp:
         assert "global config under support.email" in help_text
         assert "587 STARTTLS or 465 implicit TLS" in help_text
         assert "plaintext SMTP is not used" in help_text
+
+    def test_notification_threshold_help_explains_order_and_warn_action(self):
+        help_text = CONFIG_FIELD_HELP["violation_notifications.minimum_severity"]
+
+        assert "Critical" in help_text
+        assert "Warning" in help_text
+        assert "warn action" in help_text
+        assert "none" in help_text
 
     def test_build_field_help_idempotent(self):
         result1 = _build_field_help()

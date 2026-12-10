@@ -2229,6 +2229,12 @@
       "type": "object",
       "description": "Privacy-safe global violation alerts with independent desktop and email preferences per violation type. Email uses support.email SMTP transport/authentication but the alert recipient is independent of support-bundle destinations.",
       "properties": {
+        "minimum_severity": {
+          "type": "string",
+          "enum": ["critical", "high", "warning", "info"],
+          "description": "Minimum canonical severity required for desktop or email notification delivery. Critical is the default; lower selections include all higher severities.",
+          "default": "critical"
+        },
         "by_type": {
           "type": "object",
           "description": "Per-type channel overrides. Types omitted here default to desktop enabled and email disabled.",

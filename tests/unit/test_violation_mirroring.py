@@ -112,6 +112,7 @@ def test_generated_config_and_bundled_profiles_default_mirroring_off():
     generated = _get_default_config_template(permissive=False)
     assert generated["violation_logging"]["mirror_remote_violations"] is False
     assert generated["violation_notifications"] == {
+        "minimum_severity": "critical",
         "by_type": {},
         "email": {"recipient": ""},
     }

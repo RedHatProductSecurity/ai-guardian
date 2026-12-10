@@ -185,6 +185,7 @@ def test_notification_preferences_schema_accepts_per_type_and_legacy_settings(sc
     validate(
         instance={
             "violation_notifications": {
+                "minimum_severity": "high",
                 "by_type": {"secret_detected": {"desktop": False, "email": True}},
                 "email": {"recipient": "alerts@example.org"},
             }
@@ -200,6 +201,11 @@ def test_notification_preferences_schema_accepts_per_type_and_legacy_settings(sc
         },
         schema=schema,
     )
+    with pytest.raises(ValidationError):
+        validate(
+            instance={"violation_notifications": {"minimum_severity": "none"}},
+            schema=schema,
+        )
     with pytest.raises(ValidationError):
         validate(
             instance={

@@ -9,6 +9,8 @@ Scenario:
 
 Expected experience:
 - Missing type preferences default to desktop on and email off.
+- Global minimum notification severity defaults to `critical`; lower selections
+  include all higher canonical severities, while `none` is never an alert.
 - There is no global notification-enable control; each type has two independent
   channel preferences.
 - Legacy global disable migrates to all types disabled; legacy channels become
@@ -57,6 +59,10 @@ Manual verification:
     names, or browser failure never navigate to a different record or re-alert.
 12. Record OS/provider versions and screenshots on each desktop; automated mocks
     and synthetic subprocess checks are not native visibility/activation evidence.
+13. Open Global Settings and confirm the global minimum notification severity
+    dropdown lists Critical, High, Warning, and Info in canonical order. Select
+    a lower level, reload the page, and confirm the value persists. Verify that
+    per-type channel preferences and violation history are unchanged.
 """
 
 import inspect
@@ -76,6 +82,7 @@ from ai_guardian.violations.notifications import (
     _severity_label,
     get_notification_preferences,
 )
+from ai_guardian.web.pages import global_settings
 from ai_guardian.web.pages import violation_logging
 
 
@@ -85,6 +92,7 @@ def test_fresh_configuration_defaults_to_desktop_only_alerts():
 
     config = _get_default_config_template(permissive=False)
     assert config["violation_notifications"] == {
+        "minimum_severity": "critical",
         "by_type": {},
         "email": {"recipient": ""},
     }
@@ -108,6 +116,10 @@ def test_console_explains_independent_privacy_safe_channel_controls():
     """USER EXPERIENCE: users can control each alert channel explicitly."""
     page_source = inspect.getsource(violation_logging.create_violation_logging_page)
     save_source = inspect.getsource(violation_logging._save_notification_config)
+    global_page_source = inspect.getsource(global_settings.create_global_settings_page)
+    severity_source = inspect.getsource(
+        global_settings._create_notification_severity_settings
+    )
 
     assert '"Violation Notifications"' in page_source
     assert '"Enable violation notifications"' not in page_source
@@ -127,6 +139,16 @@ def test_console_explains_independent_privacy_safe_channel_controls():
     assert "load_web_config_global()" in save_source
     assert 'scope="global"' in save_source
     assert 'config["support"]' not in save_source
+    assert "_create_notification_severity_settings" in global_page_source
+    assert '"Minimum Notification Severity"' in severity_source
+    assert "NOTIFICATION_SEVERITY_OPTIONS" in severity_source
+    assert (
+        'field_help_icon("violation_notifications.minimum_severity")' in severity_source
+    )
+    assert "warning` is the severity label" in severity_source
+    assert 'scope="global"' in inspect.getsource(
+        global_settings._save_minimum_notification_severity
+    )
 
     recipient_source = page_source.split("async def save_alert_recipient", 1)[1].split(
         'recipient_input.on("blur", save_alert_recipient)', 1
@@ -140,6 +162,7 @@ def test_notification_preferences_preserve_history_and_support_settings(monkeypa
         "violation_logging": {"enabled": True, "max_entries": 100},
         "support": {"email": {"to": "support@example.org"}},
         "violation_notifications": {
+            "minimum_severity": "high",
             "enabled": True,
             "channels": {"desktop": True, "email": False},
             "email": {"recipient": ""},
@@ -172,6 +195,7 @@ def test_notification_preferences_preserve_history_and_support_settings(monkeypa
     }
     assert saved["config"]["support"] == {"email": {"to": "support@example.org"}}
     saved_notifications = saved["config"]["violation_notifications"]
+    assert saved_notifications["minimum_severity"] == "high"
     assert "enabled" not in saved_notifications
     assert "channels" not in saved_notifications
     assert saved_notifications["email"] == {"recipient": "alerts@example.org"}
@@ -383,7 +407,11 @@ def test_desktop_violation_action_uses_safe_local_console_routing(
     sender = Mock(return_value=True)
     monkeypatch.setattr(tray_notifications, "show_notification", sender)
     service = ViolationNotificationService(
-        {"by_type": {}, "email": {"recipient": ""}},
+        {
+            "minimum_severity": "info",
+            "by_type": {},
+            "email": {"recipient": ""},
+        },
         store=NotificationStore(tmp_path / "notifications.sqlite3"),
         background=False,
         daemon_name="remote / one",

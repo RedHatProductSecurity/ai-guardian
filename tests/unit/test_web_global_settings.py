@@ -5,6 +5,7 @@ import pytest
 pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
 
 from ai_guardian.web.pages.global_settings import (
+    _get_minimum_notification_severity,
     _get_agent_config_protection_enabled,
     _get_developer_session_enabled,
     _get_developer_session_non_blocking_findings_enabled,
@@ -13,6 +14,7 @@ from ai_guardian.web.pages.global_settings import (
     _set_developer_session_non_blocking_findings_enabled,
     _get_host_agent_cli_protection_enabled,
     _set_host_agent_cli_protection_enabled,
+    _save_minimum_notification_severity,
 )
 
 
@@ -130,3 +132,36 @@ def test_host_agent_cli_protection_save_preserves_other_config():
     assert updated is config
     assert updated["permissions"] == {"enabled": False}
     assert updated["self_protection"] == {"block_host_agent_cli": False}
+
+
+def test_minimum_notification_severity_defaults_to_critical_and_reads_global_value():
+    assert _get_minimum_notification_severity({}) == "critical"
+    assert (
+        _get_minimum_notification_severity(
+            {"violation_notifications": {"minimum_severity": "warning"}}
+        )
+        == "warning"
+    )
+    assert (
+        _get_minimum_notification_severity(
+            {"violation_notifications": {"minimum_severity": "none"}}
+        )
+        == "critical"
+    )
+
+
+def test_minimum_notification_severity_save_is_global_and_normalized(monkeypatch):
+    saved = []
+    monkeypatch.setattr(
+        "ai_guardian.web.pages.global_settings.save_web_config_value",
+        lambda *args, **kwargs: saved.append((args, kwargs)) or True,
+    )
+
+    assert _save_minimum_notification_severity("HIGH") is True
+
+    assert saved == [
+        (
+            ("violation_notifications", "minimum_severity", "high"),
+            {"scope": "global"},
+        )
+    ]

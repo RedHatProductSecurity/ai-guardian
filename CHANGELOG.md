@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Minimum violation notification severity (#3032):** Add a global
+  `violation_notifications.minimum_severity` threshold, defaulting to
+  `critical`, with canonical `critical`, `high`, `warning`, and `info` levels.
+  Apply the same threshold to local, direct-hook, and remote fallback desktop
+  and email delivery without changing detection, history, or per-type channel
+  preferences. Expose the setting in Global Settings and document the
+  `warning` severity versus `warn` action distinction.
 - **Canonical daemon launcher resolution:** Local daemon, tray, restart, hook,
   and MCP setup paths now prefer the active environment's hyphenated
   `ai-guardian` console script, retain Windows `pythonw` behavior, and reject

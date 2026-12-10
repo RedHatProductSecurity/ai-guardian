@@ -740,6 +740,13 @@ _FIELD_HELP_SUPPLEMENT: dict = {
         "Unspecified types default to desktop enabled and email disabled. "
         "Email controls require a valid alert recipient and usable TLS SMTP settings."
     ),
+    "violation_notifications.minimum_severity": (
+        "Global minimum alert level for both desktop and email delivery. "
+        "Critical sends critical only; High includes high and critical; Warning "
+        "includes warning, high, and critical; Info includes all alert severities. "
+        "The canonical warning severity is distinct from the warn action, and none "
+        "records are not notification alerts."
+    ),
     "violation_notifications.email.recipient": (
         "Recipient for violation alerts. Configure SMTP host, port, TLS, and "
         "authentication in the global config under support.email. Email alerts "

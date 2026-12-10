@@ -28,12 +28,15 @@ def _service(
     background=False,
     daemon_name=None,
 ):
+    effective_settings = {
+        "minimum_severity": "info",
+        "by_type": {},
+        "email": {"recipient": ""},
+    }
+    if isinstance(settings, dict):
+        effective_settings.update(settings)
     return ViolationNotificationService(
-        settings
-        or {
-            "by_type": {},
-            "email": {"recipient": ""},
-        },
+        effective_settings,
         smtp or {},
         store=NotificationStore(path),
         desktop_sender=desktop_sender,
@@ -305,6 +308,116 @@ def test_missing_type_preferences_default_to_desktop_only():
     )
 
 
+def test_missing_minimum_severity_defaults_to_critical():
+    assert notifications.get_minimum_notification_severity({}) == "critical"
+    assert (
+        notifications.get_minimum_notification_severity({"minimum_severity": "warning"})
+        == "warning"
+    )
+    assert (
+        notifications.get_minimum_notification_severity(
+            {"minimum_severity": "unsupported"}
+        )
+        == "critical"
+    )
+
+
+def test_service_uses_critical_default_for_omitted_threshold(tmp_path):
+    sender = Mock(return_value=True)
+    service = ViolationNotificationService(
+        {"by_type": {}, "email": {"recipient": ""}},
+        store=NotificationStore(tmp_path / "notifications.sqlite3"),
+        desktop_sender=sender,
+        background=False,
+    )
+
+    service.notify_local("tool_permission", "high", "viol_0123456789abcdef")
+
+    sender.assert_not_called()
+    assert service.store.recent_local_events()[0]["delivery"] == {
+        "desktop": "local_disabled",
+        "email": "local_disabled",
+    }
+
+
+@pytest.mark.parametrize(
+    ("minimum", "severity", "expected_delivery"),
+    [
+        ("critical", "critical", "delivered"),
+        ("critical", "high", "local_disabled"),
+        ("high", "high", "delivered"),
+        ("high", "warning", "local_disabled"),
+        ("warning", "warning", "delivered"),
+        ("warning", "info", "local_disabled"),
+        ("info", "info", "delivered"),
+        ("info", "none", "local_disabled"),
+    ],
+)
+def test_minimum_severity_filters_local_delivery(
+    tmp_path, minimum, severity, expected_delivery
+):
+    sender = Mock(return_value=True)
+    service = _service(
+        tmp_path / "notifications.sqlite3",
+        settings={"minimum_severity": minimum, "by_type": {}, "email": {}},
+        desktop_sender=sender,
+    )
+
+    service.notify_local("tool_permission", severity, "viol_0123456789abcdef")
+
+    event = service.store.recent_local_events()[0]
+    assert event["severity"] == severity
+    assert event["delivery"]["desktop"] == expected_delivery
+    if expected_delivery == "delivered":
+        sender.assert_called_once()
+    else:
+        sender.assert_not_called()
+
+
+def test_legacy_notification_labels_are_normalized_before_threshold_filtering(tmp_path):
+    sender = Mock(return_value=True)
+    service = _service(
+        tmp_path / "notifications.sqlite3",
+        settings={"minimum_severity": "warning", "by_type": {}, "email": {}},
+        desktop_sender=sender,
+    )
+
+    service.notify_local("tool_permission", "medium", "viol_0123456789abcdef")
+
+    event = service.store.recent_local_events()[0]
+    assert event["severity"] == "warning"
+    assert event["delivery"]["desktop"] == "delivered"
+    sender.assert_called_once()
+
+
+def test_minimum_severity_applies_to_desktop_and_email_together(tmp_path, monkeypatch):
+    email_sender = Mock(return_value="delivered")
+    monkeypatch.setattr(notifications, "_send_email_notification", email_sender)
+    sender = Mock(return_value=True)
+    service = _service(
+        tmp_path / "notifications.sqlite3",
+        settings={
+            "minimum_severity": "high",
+            "by_type": {"tool_permission": {"desktop": True, "email": True}},
+            "email": {"recipient": "alerts@example.org"},
+        },
+        smtp={
+            "smtp_host": "mail.example.org",
+            "smtp_port": 587,
+            "smtp_tls": True,
+            "auth": {"method": "none"},
+        },
+        desktop_sender=sender,
+    )
+
+    service.notify_local("tool_permission", "warning", "viol_0123456789abcdef")
+
+    event = service.store.recent_local_events()[0]
+    assert event["delivery"] == {"desktop": "local_disabled", "email": "local_disabled"}
+    sender.assert_not_called()
+    email_sender.assert_not_called()
+
+
 def test_per_type_preferences_control_local_channels(tmp_path, monkeypatch):
     email_sender = Mock(return_value="delivered")
     monkeypatch.setattr(notifications, "_send_email_notification", email_sender)
@@ -478,6 +591,59 @@ def test_direct_hook_handoff_honors_per_type_preferences(tmp_path, monkeypatch):
         "desktop": "not_configured",
         "email": "not_configured",
     }
+
+
+def test_direct_hook_handoff_suppresses_below_minimum_without_starting_worker(
+    tmp_path, monkeypatch
+):
+    service = _service(
+        tmp_path / "notifications.sqlite3",
+        settings={"minimum_severity": "high"},
+    )
+    spawned = Mock(return_value=True)
+    monkeypatch.setattr(
+        ViolationNotificationService,
+        "from_global_config",
+        classmethod(lambda cls, **_kwargs: service),
+    )
+    monkeypatch.setattr(notifications, "_spawn_notification_worker", spawned)
+
+    with notifications.direct_hook_notification_handoff():
+        assert notifications.schedule_violation_notification(
+            "tool_permission", "warning", "viol_0123456789abcdef"
+        )
+
+    spawned.assert_not_called()
+    event = service.store.recent_local_events()[0]
+    assert event["severity"] == "warning"
+    assert event["delivery"] == {
+        "desktop": "local_disabled",
+        "email": "local_disabled",
+    }
+
+
+def test_pending_worker_rechecks_current_minimum_severity(tmp_path):
+    path = tmp_path / "notifications.sqlite3"
+    initial = _service(path, settings={"minimum_severity": "info"})
+    event_id, created, has_pending = initial.persist_local(
+        "tool_permission", "high", "viol_0123456789abcdef"
+    )
+    assert created is True
+    assert has_pending is True
+
+    sender = Mock(return_value=True)
+    current = ViolationNotificationService(
+        {"minimum_severity": "critical"},
+        store=NotificationStore(path),
+        desktop_sender=sender,
+        background=False,
+    )
+
+    assert current.dispatch_pending_local_event(event_id) is True
+    sender.assert_not_called()
+    assert current.store.recent_local_events()[0]["delivery"]["desktop"] == (
+        "local_disabled"
+    )
 
 
 def test_detached_worker_delivers_persisted_event_once(tmp_path):
@@ -669,6 +835,27 @@ def test_remote_failure_falls_back_locally_once(tmp_path):
         "Redaction status: Not applicable\n"
         "Originating daemon: remote-daemon",
     )
+
+
+def test_remote_fallback_respects_local_minimum_severity(tmp_path):
+    local_send = Mock(return_value=True)
+    local = _service(
+        tmp_path / "local.sqlite3",
+        settings={"minimum_severity": "high"},
+        desktop_sender=local_send,
+    )
+    event = {
+        "id": "viol_0123456789abcdef",
+        "category": "Prompt injection",
+        "violation_type": "prompt_injection",
+        "severity": "warning",
+        "source_daemon": "remote-daemon",
+        "delivery": {"desktop": "failed", "email": "not_configured"},
+    }
+
+    assert local.relay_remote_event("b" * 64, event) is False
+    assert local.relay_remote_event("b" * 64, event) is False
+    local_send.assert_not_called()
 
 
 def test_remote_fallback_does_not_guess_ambiguous_legacy_category(tmp_path):
@@ -900,6 +1087,7 @@ def test_email_requires_recipient_and_tls_smtp(tmp_path, monkeypatch, smtp, reci
     service = _service(
         tmp_path / "notifications.sqlite3",
         settings={
+            "minimum_severity": "info",
             "by_type": {"tool_permission": {"desktop": False, "email": True}},
             "email": {"recipient": recipient},
         },
@@ -932,6 +1120,7 @@ def test_smtp_authentication_failure_does_not_log_server_details(
     service = _service(
         tmp_path / "notifications.sqlite3",
         settings={
+            "minimum_severity": "info",
             "by_type": {"tool_permission": {"desktop": False, "email": True}},
             "email": {"recipient": "alerts@example.org"},
         },
