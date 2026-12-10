@@ -436,6 +436,11 @@ process environments nor unrelated processes. It does not execute a guessed
 status does the tray enable its use for explicit CLI actions; arbitrary virtualenv
 paths work even when `ai-guardian` is absent from non-interactive PATH. These
 paths contain no daemon token and are not substituted with workstation paths.
+New local launches prefer the active installation's hyphenated `ai-guardian`
+console script on POSIX. Windows retains the same-environment `pythonw -m
+ai_guardian` form to avoid a console window. During migration, PID and SSH
+discovery accept both the new script argv and legacy `python -m ai_guardian`
+argv, but do not broaden matching to arbitrary Python processes.
 Context is retained **in memory** across a daemon stop/network outage, but not
 across tray restart. If the tray starts while the VM daemon is stopped, or
 the running installation cannot be proven (including older non-Linux daemons

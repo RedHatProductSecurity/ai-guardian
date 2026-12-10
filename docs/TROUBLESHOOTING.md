@@ -92,6 +92,20 @@ distinction and desktop-integration limitations.
 
 ## Daemon Startup Issues
 
+### Daemon process name during launcher migration
+
+Current POSIX launches use the hyphenated console script and appear as
+`ai-guardian daemon ...`. Existing daemons started with `python -m ai_guardian
+daemon ...` remain supported while they are stopped and restarted. To inspect
+only these two launch forms without matching unrelated Python processes:
+
+```bash
+ps -eo pid=,args= | grep -E '(^|[[:space:]])ai-guardian([.]exe|[.]cmd)?[[:space:]]+daemon([[:space:]]|$)|(^|[[:space:]])python([wW]|[0-9.]+)?[[:space:]]+-m[[:space:]]+ai_guardian[[:space:]]+daemon([[:space:]]|$)' | grep -v grep
+```
+
+Prefer `ai-guardian daemon status` and `ai-guardian daemon stop`, which use the
+PID file and ownership checks instead of broad process-name matching.
+
 ### Hook Falls Back to Direct Processing
 
 Hook processes use the daemon when it is available, but daemon availability is
@@ -125,8 +139,8 @@ Another daemon is starting (pid 12345). Stop it first with: ai-guardian daemon s
 
 **Fix:**
 ```bash
-# Verify no daemon is running
-ps aux | grep ai-guardian
+# Verify neither the current nor legacy daemon form is running
+ps -eo pid=,args= | grep -E '(^|[[:space:]])ai-guardian([.]exe|[.]cmd)?[[:space:]]+daemon([[:space:]]|$)|(^|[[:space:]])python([wW]|[0-9.]+)?[[:space:]]+-m[[:space:]]+ai_guardian[[:space:]]+daemon([[:space:]]|$)' | grep -v grep
 
 # Remove the stale lock file
 rm ~/.local/state/ai-guardian/daemon.pid.lock
@@ -164,8 +178,9 @@ ai-guardian daemon start
 # Stop all daemon processes
 ai-guardian daemon stop
 
-# If stop doesn't catch all processes
-pkill -f "ai-guardian daemon"
+# If stop does not catch an orphan, inspect the exact forms above and kill only
+# the verified orphan PID.
+kill <verified-orphan-pid>
 
 # Start a single daemon
 ai-guardian daemon start
@@ -188,7 +203,7 @@ ai-guardian daemon start
 **Fix:**
 ```bash
 # Check for zombie processes
-ps aux | grep -E 'Z.*ai-guardian'
+ps -eo pid=,stat=,args= | grep -E 'Z.*(ai-guardian[[:space:]]+daemon|python([wW]|[0-9.]+)?[[:space:]]+-m[[:space:]]+ai_guardian[[:space:]]+daemon)' | grep -v grep
 
 # The zombie's parent must reap it, or kill the parent
 kill <parent-pid>
@@ -486,9 +501,11 @@ ai-guardian daemon stop
 
 **Fix:** The daemon uses atomic lock file creation to prevent most races, but if issues persist:
 ```bash
-# Stop everything
+# Stop the PID-file-owned daemon
 ai-guardian daemon stop
-pkill -f "ai-guardian daemon" 2>/dev/null
+
+# If an orphan remains, use the exact process filter above and kill only its PID.
+kill <verified-orphan-pid>
 
 # Clean up
 rm -f ~/.local/state/ai-guardian/daemon.pid.lock

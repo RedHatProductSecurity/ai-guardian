@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import stat
 from pathlib import Path
@@ -73,19 +74,52 @@ def _create_config_backup(
 
 
 def _resolve_binary_path() -> str:
-    """Resolve absolute path to ai-guardian binary at setup time.
+    """Resolve the active installation's CLI command for generated config.
 
-    On Windows, prefers ``pythonw.exe -m ai_guardian`` to avoid console
-    window flash on every hook invocation (see issue #902).
+    Daemon, tray, hook, and MCP launches share the resolver so setup cannot
+    accidentally pin an earlier ``PATH`` installation. Windows keeps the
+    ``pythonw -m ai_guardian`` form when that interpreter is available.
     """
-    if platform.system() == "Windows":
-        pythonw = shutil.which("pythonw")
-        if pythonw:
-            return f"{pythonw} -m ai_guardian"
-    path = shutil.which("ai-guardian")
-    if path:
-        return path
-    return "ai-guardian"
+    from ai_guardian.daemon import (
+        _format_executable_command,
+        _resolve_executable_command,
+    )
+
+    system = platform.system()
+    command = _resolve_executable_command(
+        platform_name=system,
+        which=shutil.which,
+    )
+    return _format_executable_command(command, system)
+
+
+def _split_resolved_binary(binary_path: str) -> list[str]:
+    """Parse the shared binary string without splitting unquoted path spaces."""
+    module_suffix = " -m ai_guardian"
+    if binary_path.endswith(module_suffix):
+        executable = binary_path[: -len(module_suffix)]
+        windows_path = bool(re.search(r"(?:^|[\s\"'])[A-Za-z]:[\\/]", executable))
+        try:
+            parsed = shlex.split(executable, posix=not windows_path)
+        except ValueError:
+            parsed = []
+        if len(parsed) == 1:
+            executable = parsed[0]
+            if executable[:1] in {"'", '"'} and executable[-1:] == executable[:1]:
+                executable = executable[1:-1]
+        return [executable, "-m", "ai_guardian"]
+
+    if binary_path[:1] in {"'", '"'} and binary_path[-1:] == binary_path[:1]:
+        windows_path = bool(re.search(r"(?:^|[\s\"'])[A-Za-z]:[\\/]", binary_path))
+        try:
+            parsed = shlex.split(binary_path, posix=not windows_path)
+        except ValueError:
+            parsed = []
+        if len(parsed) == 1:
+            if parsed[0][:1] in {"'", '"'} and parsed[0][-1:] == parsed[0][:1]:
+                parsed[0] = parsed[0][1:-1]
+            return parsed
+    return [binary_path]
 
 
 def _is_ai_guardian_command(cmd: str) -> bool:
@@ -97,7 +131,14 @@ def _is_ai_guardian_command(cmd: str) -> bool:
     """
     if not cmd:
         return False
-    first_token = cmd.split()[0]
+    windows_path = bool(re.search(r"(?:^|[\s\"'])[A-Za-z]:[\\/]", cmd))
+    try:
+        tokens = shlex.split(cmd, posix=not windows_path)
+    except ValueError:
+        tokens = cmd.split()
+    if not tokens:
+        return False
+    first_token = tokens[0].strip("'\"")
     base = Path(first_token).stem
     if base in ("ai-guardian", "ai-guardian.exe"):
         return True
@@ -107,7 +148,7 @@ def _is_ai_guardian_command(cmd: str) -> bool:
         return True
     if first_token.endswith(("/ai-guardian.exe", "\\ai-guardian.exe")):
         return True
-    if "-m" in cmd and "ai_guardian" in cmd:
+    if len(tokens) >= 3 and tokens[1:3] == ["-m", "ai_guardian"]:
         return True
     return False
 

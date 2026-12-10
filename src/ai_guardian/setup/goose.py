@@ -20,14 +20,23 @@ from ai_guardian.goose_support import (
     goose_hook_path,
     goose_user_settings_path,
 )
-from ai_guardian.setup.utils import _load_cli_config, _resolve_binary_path
+from ai_guardian.setup.utils import (
+    _load_cli_config,
+    _resolve_binary_path,
+    _split_resolved_binary,
+)
 
 MANAGED_MARKER = "ai-guardian-goose-command-hooks"
 logger = logging.getLogger(__name__)
 
 
 def expected_hooks() -> Dict[str, Any]:
-    command = f"{shlex.quote(_resolve_binary_path())} --ide goose"
+    from ai_guardian.daemon import _format_executable_command
+
+    command = _format_executable_command(
+        _split_resolved_binary(_resolve_binary_path()) + ["--ide", "goose"],
+        platform.system(),
+    )
     return {
         event: [
             {

@@ -6596,21 +6596,31 @@ class TestKiloPluginVerification:
 class TestResolveBinaryPath:
     """Tests for _resolve_binary_path helper."""
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="Windows prefers pythonw path")
-    def test_returns_shutil_which_result(self):
+    def test_uses_shared_console_script_resolution(self):
         with mock.patch(
-            "ai_guardian.setup.utils.shutil.which",
-            return_value="/usr/local/bin/ai-guardian",
+            "ai_guardian.daemon._resolve_executable_command",
+            return_value=["/usr/local/bin/ai-guardian"],
         ):
             assert _resolve_binary_path() == "/usr/local/bin/ai-guardian"
 
-    def test_falls_back_to_bare_ai_guardian(self, tmp_path):
-        with mock.patch("ai_guardian.setup.utils.shutil.which", return_value=None):
-            assert _resolve_binary_path() == "ai-guardian"
+    def test_uses_current_interpreter_module_fallback(self):
+        with mock.patch(
+            "ai_guardian.daemon._resolve_executable_command",
+            return_value=["/venv/bin/python", "-m", "ai_guardian"],
+        ):
+            assert _resolve_binary_path() == "/venv/bin/python -m ai_guardian"
 
-    def test_falls_back_to_bare_command(self):
-        with mock.patch("ai_guardian.setup.utils.shutil.which", return_value=None):
-            assert _resolve_binary_path() == "ai-guardian"
+    def test_uses_shared_windows_module_fallback(self):
+        with (
+            mock.patch(
+                "ai_guardian.setup.utils.platform.system", return_value="Windows"
+            ),
+            mock.patch(
+                "ai_guardian.daemon._resolve_executable_command",
+                return_value=[r"C:\Python\pythonw.exe", "-m", "ai_guardian"],
+            ),
+        ):
+            assert _resolve_binary_path() == r"C:\Python\pythonw.exe -m ai_guardian"
 
 
 class TestIsAiGuardianCommand:
@@ -6621,6 +6631,9 @@ class TestIsAiGuardianCommand:
 
     def test_absolute_path(self):
         assert _is_ai_guardian_command("/usr/local/bin/ai-guardian") is True
+
+    def test_quoted_path_with_spaces(self):
+        assert _is_ai_guardian_command("'/opt/guardian tools/ai-guardian' --ide goose")
 
     def test_venv_path(self):
         assert _is_ai_guardian_command("/home/user/.venv/bin/ai-guardian") is True
@@ -6899,6 +6912,56 @@ class TestAbsolutePathWritten:
         config = json.loads(mcp_file.read_text())
         assert config["mcpServers"]["ai-guardian"]["command"] == "/mock/bin/ai-guardian"
 
+    def test_mcp_config_splits_quoted_launcher_path_once(self, tmp_path):
+        from ai_guardian.setup import _install_mcp_config, _MCP_IDE_CONFIGS
+
+        mcp_file = tmp_path / "claude.json"
+        setup = IDESetup()
+
+        with mock.patch.dict(
+            _MCP_IDE_CONFIGS,
+            {"claude": {**_MCP_IDE_CONFIGS["claude"], "config_file": str(mcp_file)}},
+        ):
+            with (
+                mock.patch(
+                    "ai_guardian.setup.mcp._resolve_binary_path",
+                    return_value="'/mock/bin with spaces/ai-guardian'",
+                ),
+                mock.patch("ai_guardian.setup.mcp._register_mcp_identity"),
+            ):
+                _install_mcp_config(setup, "claude", dry_run=False)
+
+        config = json.loads(mcp_file.read_text())
+        assert config["mcpServers"]["ai-guardian"] == {
+            "command": "/mock/bin with spaces/ai-guardian",
+            "args": ["mcp-server"],
+        }
+
+    def test_mcp_config_splits_windows_module_fallback(self, tmp_path):
+        from ai_guardian.setup import _install_mcp_config, _MCP_IDE_CONFIGS
+
+        mcp_file = tmp_path / "claude.json"
+        setup = IDESetup()
+
+        with mock.patch.dict(
+            _MCP_IDE_CONFIGS,
+            {"claude": {**_MCP_IDE_CONFIGS["claude"], "config_file": str(mcp_file)}},
+        ):
+            with (
+                mock.patch(
+                    "ai_guardian.setup.mcp._resolve_binary_path",
+                    return_value=r'"C:\Program Files\pythonw.exe" -m ai_guardian',
+                ),
+                mock.patch("ai_guardian.setup.mcp._register_mcp_identity"),
+            ):
+                _install_mcp_config(setup, "claude", dry_run=False)
+
+        config = json.loads(mcp_file.read_text())
+        assert config["mcpServers"]["ai-guardian"] == {
+            "command": r"C:\Program Files\pythonw.exe",
+            "args": ["-m", "ai_guardian", "mcp-server"],
+        }
+
 
 class TestWindowsSetup:
     """Tests for Windows-specific setup behavior (issue #902)."""
@@ -6906,63 +6969,53 @@ class TestWindowsSetup:
     # -- _resolve_binary_path on Windows --
 
     def test_resolve_binary_path_uses_pythonw_on_windows(self, tmp_path):
-        """On Windows, prefer pythonw.exe -m ai_guardian over bare binary."""
+        """On Windows, preserve the pythonw module launch form."""
         fake_pythonw = str(tmp_path / "pythonw.exe")
-
-        def mock_which(cmd):
-            if cmd == "pythonw":
-                return fake_pythonw
-            return None
 
         with mock.patch(
             "ai_guardian.setup.utils.platform.system", return_value="Windows"
         ):
             with mock.patch(
-                "ai_guardian.setup.utils.shutil.which", side_effect=mock_which
+                "ai_guardian.daemon._resolve_executable_command",
+                return_value=[fake_pythonw, "-m", "ai_guardian"],
             ):
                 result = _resolve_binary_path()
 
         assert result == f"{fake_pythonw} -m ai_guardian"
 
     def test_resolve_binary_path_fallback_when_no_pythonw(self, tmp_path):
-        """On Windows without pythonw.exe, fall back to standard resolution."""
-
-        def mock_which(cmd):
-            if cmd == "pythonw":
-                return None
-            if cmd == "ai-guardian":
-                return "C:\\bin\\ai-guardian.exe"
-            return None
+        """On Windows without pythonw.exe, use the verified script."""
 
         with mock.patch(
             "ai_guardian.setup.utils.platform.system", return_value="Windows"
         ):
             with mock.patch(
-                "ai_guardian.setup.utils.shutil.which", side_effect=mock_which
+                "ai_guardian.daemon._resolve_executable_command",
+                return_value=[r"C:\bin\ai-guardian.exe"],
             ):
                 result = _resolve_binary_path()
 
         assert result == "C:\\bin\\ai-guardian.exe"
 
     def test_resolve_binary_path_unchanged_on_macos(self):
-        """macOS behavior is unchanged."""
+        """macOS uses the shared console-script resolution."""
         with mock.patch(
             "ai_guardian.setup.utils.platform.system", return_value="Darwin"
         ):
             with mock.patch(
-                "ai_guardian.setup.utils.shutil.which",
-                return_value="/usr/local/bin/ai-guardian",
+                "ai_guardian.daemon._resolve_executable_command",
+                return_value=["/usr/local/bin/ai-guardian"],
             ):
                 assert _resolve_binary_path() == "/usr/local/bin/ai-guardian"
 
     def test_resolve_binary_path_unchanged_on_linux(self):
-        """Linux behavior is unchanged."""
+        """Linux uses the shared console-script resolution."""
         with mock.patch(
             "ai_guardian.setup.utils.platform.system", return_value="Linux"
         ):
             with mock.patch(
-                "ai_guardian.setup.utils.shutil.which",
-                return_value="/usr/bin/ai-guardian",
+                "ai_guardian.daemon._resolve_executable_command",
+                return_value=["/usr/bin/ai-guardian"],
             ):
                 assert _resolve_binary_path() == "/usr/bin/ai-guardian"
 

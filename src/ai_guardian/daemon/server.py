@@ -1099,11 +1099,13 @@ class DaemonServer:
         # Preserve the actual installation, including arbitrary virtualenvs. This
         # is private SSH protocol metadata, not a workstation executable path.
         from ai_guardian.config.utils import get_config_dir, get_state_dir
-        from ai_guardian.daemon import get_executable_command
+        from ai_guardian.daemon import get_runtime_executable
         import platform
 
         pid_info["cli"] = {
-            "python": get_executable_command()[0],
+            # SSH maintenance needs the interpreter, not a console-script
+            # launcher that may now be the first argv element.
+            "python": get_runtime_executable(),
             "config_dir": str(get_config_dir().absolute()),
             "state_dir": str(get_state_dir().absolute()),
             "system": platform.system().lower(),

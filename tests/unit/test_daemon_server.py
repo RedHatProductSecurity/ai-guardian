@@ -96,6 +96,7 @@ class TestDaemonServerLifecycle:
         pid_path = Path(short_state_dir) / "daemon.pid"
         pid_info = json.loads(pid_path.read_text())
         assert pid_info["pid"] == os.getpid()
+        assert pid_info["cli"]["python"] == sys.executable
 
         server.stop()
         thread.join(timeout=3)

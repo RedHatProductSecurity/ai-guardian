@@ -27,6 +27,7 @@ from ai_guardian.setup.utils import (
     _load_cli_config,
     _resolve_binary_path,
     _resolve_opencode_config,
+    _split_resolved_binary,
     _strip_jsonc_comments,
 )
 
@@ -1314,21 +1315,20 @@ def _pi_source_version(source: str) -> Optional[str]:
 
 def _pi_expected_binary() -> Tuple[str, List[str]]:
     """Return the pinned executable and arguments embedded in Pi's extension."""
-    command = _resolve_binary_path()
-    suffix = " -m ai_guardian"
-    if command.endswith(suffix):
-        return command[: -len(suffix)], ["-m", "ai_guardian"]
-    return command, []
+    tokens = _resolved_binary_tokens()
+    if len(tokens) > 1:
+        return tokens[0], tokens[1:]
+    return tokens[0], []
+
+
+def _resolved_binary_tokens() -> List[str]:
+    """Parse the shared resolver's legacy string representation safely."""
+    return _split_resolved_binary(_resolve_binary_path())
 
 
 def _resolved_mcp_command() -> List[str]:
     """Return an argv-safe MCP command for local JSON configuration."""
-    binary = _resolve_binary_path()
-    suffix = " -m ai_guardian"
-    if binary.endswith(suffix):
-        binary = binary[: -len(suffix)]
-        return [binary, "-m", "ai_guardian", "mcp-server"]
-    return [binary, "mcp-server"]
+    return [*_resolved_binary_tokens(), "mcp-server"]
 
 
 def verify_pi_mcp_extension(
@@ -1875,9 +1875,10 @@ def _remove_codex_mcp_tables(raw: str) -> Tuple[str, bool]:
 
 def _codex_mcp_entry(binary_path: str) -> Dict:
     """Build the stdio MCP entry used by Codex."""
+    command = [*_split_resolved_binary(binary_path), "mcp-server"]
     return {
-        "command": binary_path,
-        "args": ["mcp-server"],
+        "command": command[0],
+        "args": command[1:],
         "enabled": True,
     }
 
@@ -2087,27 +2088,20 @@ def _install_mcp_config(
 
     # Add MCP server entry with absolute path
     abs_path = _resolve_binary_path()
+    resolved_command = [*_resolved_binary_tokens(), "mcp-server"]
     key = mcp_ide["config_key"]
 
     if ide_type in {"opencode", "kilo"}:
         mcp_entry: Dict[str, Any] = {
             "type": "local",
-            "command": _resolved_mcp_command(),
+            "command": resolved_command,
         }
         if ide_type == "kilo" or generation == "v1":
             mcp_entry["enabled"] = True
     else:
         mcp_entry = dict(_MCP_SERVER_ENTRY)
-        if ide_type in ("omp", "qwen"):
-            command = _resolved_mcp_command()
-            if ide_type == "omp" and command[1:] == ["-m", "ai_guardian", "mcp-server"]:
-                # Match the signed owned runtime and retain its virtualenv.
-                command[0] = sys.executable
-                abs_path = f"{command[0]} -m ai_guardian"
-            mcp_entry["command"] = command[0]
-            mcp_entry["args"] = command[1:]
-        else:
-            mcp_entry["command"] = abs_path
+        mcp_entry["command"] = resolved_command[0]
+        mcp_entry["args"] = resolved_command[1:]
         if ide_type == "cursor":
             mcp_entry["type"] = "stdio"
 
@@ -2216,8 +2210,8 @@ def _install_codex_mcp_config(
     )
     if (
         isinstance(existing_entry, dict)
-        and existing_entry.get("command") == binary_path
-        and existing_entry.get("args") == ["mcp-server"]
+        and existing_entry.get("command") == entry["command"]
+        and existing_entry.get("args") == entry["args"]
         and existing_entry.get("enabled", True) is not False
     ):
         print(f"  MCP: ai-guardian MCP server already configured in {config_path}")
@@ -2295,9 +2289,10 @@ def _install_toml_mcp_config(
         return
 
     binary_path = _resolve_binary_path()
+    command = [*_split_resolved_binary(binary_path), "mcp-server"]
     entry = {
-        "command": binary_path,
-        "args": ["mcp-server"],
+        "command": command[0],
+        "args": command[1:],
     }
     existing_entry = servers.get("ai-guardian") if isinstance(servers, dict) else None
     if existing_entry == entry:

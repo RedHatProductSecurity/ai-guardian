@@ -179,7 +179,7 @@ class LinuxDesktop(DesktopIntegration):
 
     def _build_desktop_entry(self, autostart=False):
         cmd = _get_executable_command()
-        exec_line = " ".join(cmd) + " tray start"
+        exec_line = shlex.join(cmd + ["tray", "start"])
         icon_path = _prepare_icon()
 
         lines = [

@@ -50,13 +50,13 @@ class TestGetDesktopIntegration:
 
 class TestGetExecutableCommand:
     def test_uses_current_interpreter_even_when_path_has_another_install(self):
-        with (
-            mock.patch("sys.executable", "/venv/bin/python"),
-            mock.patch("shutil.which", return_value="/old/bin/ai-guardian") as which,
-        ):
+        with mock.patch(
+            "ai_guardian.daemon.get_executable_command",
+            return_value=["/venv/bin/ai-guardian"],
+        ) as resolver:
             result = _get_executable_command()
-        assert result == ["/venv/bin/python", "-m", "ai_guardian"]
-        which.assert_not_called()
+        assert result == ["/venv/bin/ai-guardian"]
+        resolver.assert_called_once_with()
 
 
 class TestPrepareIcon:
