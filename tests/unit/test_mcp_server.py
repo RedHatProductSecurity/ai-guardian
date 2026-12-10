@@ -22,6 +22,63 @@ from ai_guardian.mcp.server import (
     create_server,
 )
 
+
+def test_mcp_server_revokes_attestation_after_stdio_eof():
+    """A clean stdio disconnect must release the process-bound session."""
+    from ai_guardian.mcp.server import run_mcp_server
+
+    with (
+        patch("ai_guardian.mcp.server.HAS_MCP", True),
+        patch("ai_guardian.mcp.identity.ensure_mcp_identity", return_value=True),
+        patch("ai_guardian.mcp.identity.attest_mcp_server", return_value=True),
+        patch("ai_guardian.mcp.identity.revoke_active_attestation") as revoke,
+        patch("ai_guardian.mcp.server.create_server") as create,
+    ):
+        assert run_mcp_server() == 0
+
+    create.return_value.run.assert_called_once_with(transport="stdio")
+    revoke.assert_called_once_with()
+
+
+def test_mcp_server_revokes_attestation_after_transport_failure():
+    """A transport failure must not retain the process-bound session."""
+    from ai_guardian.mcp.server import run_mcp_server
+
+    with (
+        patch("ai_guardian.mcp.server.HAS_MCP", True),
+        patch("ai_guardian.mcp.identity.ensure_mcp_identity", return_value=True),
+        patch("ai_guardian.mcp.identity.attest_mcp_server", return_value=True),
+        patch("ai_guardian.mcp.identity.revoke_active_attestation") as revoke,
+        patch("ai_guardian.mcp.server.create_server") as create,
+    ):
+        create.return_value.run.side_effect = RuntimeError(
+            "synthetic transport failure"
+        )
+        with pytest.raises(RuntimeError, match="synthetic transport failure"):
+            run_mcp_server()
+
+    revoke.assert_called_once_with()
+
+
+def test_mcp_server_can_reconnect_after_clean_disconnect():
+    """A host can close and reopen the stdio connection without stale state."""
+    from ai_guardian.mcp.server import run_mcp_server
+
+    with (
+        patch("ai_guardian.mcp.server.HAS_MCP", True),
+        patch("ai_guardian.mcp.identity.ensure_mcp_identity", return_value=True),
+        patch("ai_guardian.mcp.identity.attest_mcp_server", return_value=True),
+        patch("ai_guardian.mcp.identity.revoke_active_attestation") as revoke,
+        patch("ai_guardian.mcp.server.create_server") as create,
+    ):
+        create.return_value.run.side_effect = (None, None)
+        assert run_mcp_server() == 0
+        assert run_mcp_server() == 0
+
+    assert create.call_count == 2
+    assert revoke.call_count == 2
+
+
 # ─── Security Check Tool Tests ────────────────────────────────
 
 

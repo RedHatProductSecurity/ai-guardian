@@ -61,6 +61,40 @@ def test_genuine_process_passes_nonce_attestation(tmp_path, monkeypatch):
         identity.revoke_active_attestation()
 
 
+def test_dead_process_attestation_is_not_active(tmp_path, monkeypatch):
+    """An abrupt host termination cannot leave a valid active attestation."""
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("AI_GUARDIAN_STATE_DIR", str(tmp_path / "state"))
+    assert identity.register_mcp_identity(_module_command()) is True
+
+    try:
+        assert identity.attest_mcp_server() is True
+        with patch("ai_guardian.mcp.identity.is_pid_alive", return_value=False):
+            assert identity.verify_active_attestation() is False
+    finally:
+        identity.revoke_active_attestation()
+
+
+def test_concurrent_mcp_sessions_use_distinct_pid_records(tmp_path, monkeypatch):
+    """Concurrent host connections keep independent process-bound records."""
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("AI_GUARDIAN_STATE_DIR", str(tmp_path / "state"))
+    assert identity.register_mcp_identity(_module_command()) is True
+
+    with patch.object(identity, "_process_executable", return_value=None):
+        for pid in (41001, 41002):
+            with patch.object(identity.os, "getpid", return_value=pid):
+                assert identity.attest_mcp_server() is True
+
+    session_paths = sorted(identity.get_identity_session_dir().glob("session-*.json"))
+    assert [
+        json.loads(path.read_text(encoding="utf-8"))["pid"] for path in session_paths
+    ] == [
+        41001,
+        41002,
+    ]
+
+
 def test_missing_identity_is_migrated_on_startup(tmp_path, monkeypatch):
     monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("AI_GUARDIAN_STATE_DIR", str(tmp_path / "state"))
