@@ -432,6 +432,16 @@ def test_bifrost_release_dispatch_is_correlated_and_serialized():
             assert "${{ inputs." not in step.get("run", "")
 
 
+def test_bifrost_build_job_cache_paths_use_job_env_safe_contexts():
+    """Reusable workflow job env cannot resolve the runner context."""
+    workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-build.yml").read_text())
+    env = workflow["jobs"]["build"]["env"]
+
+    assert env["GOMODCACHE"].startswith("/tmp/bifrost-gomod-")
+    assert env["GOCACHE"].startswith("/tmp/bifrost-gocache-")
+    assert "runner." not in json.dumps(env)
+
+
 def test_bifrost_release_validates_source_before_building_and_publishing():
     workflow = yaml.safe_load((WORKFLOW_DIR / "bifrost-middleware.yml").read_text())
     jobs = workflow["jobs"]

@@ -92,8 +92,8 @@ jobs:
       matrix: ${{ fromJSON(needs.metadata.outputs.matrix) }}
     env:
       BIFROST_DIR: .bifrost-${{ matrix.range_id }}-${{ matrix.goarch }}
-      GOMODCACHE: ${{ runner.temp }}/bifrost-gomod-${{ matrix.range_id }}-${{ matrix.goarch }}
-      GOCACHE: ${{ runner.temp }}/bifrost-gocache-${{ matrix.range_id }}-${{ matrix.goarch }}
+      GOMODCACHE: /tmp/bifrost-gomod-${{ matrix.range_id }}-${{ matrix.goarch }}
+      GOCACHE: /tmp/bifrost-gocache-${{ matrix.range_id }}-${{ matrix.goarch }}
     steps:
       - uses: actions/checkout@v7
         with:

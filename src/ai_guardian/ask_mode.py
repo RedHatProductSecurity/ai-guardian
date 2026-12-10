@@ -584,10 +584,10 @@ def _log_ask_decision(
                 violation_id=generate_violation_id(),
             )
 
-        # Record allowed findings for transcript scanner dedup within this invocation (#1364, #1439).
-        # Uses invocation_allowed_findings (local set) so Allow Once does not persist to next invocation.
+        # Record redacted finding fingerprints for transcript dedup within this
+        # invocation (#1364, #1439). The local set keeps Allow Once non-persistent.
         if (
-            not private_candidate
+            (not private_candidate or violation_type == ViolationType.SECRET_DETECTED)
             and action_taken == "allowed"
             and invocation_allowed_findings is not None
         ):
