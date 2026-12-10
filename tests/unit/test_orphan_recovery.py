@@ -844,8 +844,9 @@ def test_current_windows_mcp_setup_round_trips_without_runtime(
         monkeypatch.setattr(mcp, "_opencode_mcp_generation", lambda: "v1")
     with (
         mock.patch.object(utils.platform, "system", return_value="Windows"),
-        mock.patch.object(
-            utils.shutil, "which", return_value=r"C:\removed\Python\pythonw.EXE"
+        mock.patch(
+            "ai_guardian.daemon._resolve_executable_command",
+            return_value=[r"C:\removed\Python\pythonw.EXE", "-m", "ai_guardian"],
         ),
     ):
         launch = utils._resolve_binary_path()
