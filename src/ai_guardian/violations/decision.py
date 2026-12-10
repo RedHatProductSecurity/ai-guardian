@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, Mapping, Optional
 
+from ai_guardian.constants import normalize_violation_severity
+
 POLICY_DECISION_SCHEMA_VERSION = "1.0"
 LEGACY_POLICY_DECISION_SCHEMA_VERSION = "0.0"
 
@@ -268,7 +270,7 @@ class PolicyDecision:
             "decision": normalize_decision(self.decision, default="error"),
             "reason": _safe_reason(self.reason, self.violation_type),
             "severity": (
-                _safe_text(self.severity, "none", 32) if self.severity else None
+                normalize_violation_severity(self.severity) if self.severity else None
             ),
             "confidence": _safe_float(self.confidence),
             "policy_version": _safe_text(

@@ -601,7 +601,7 @@ class TestLogScanViolationsPerFinding:
         with patch("ai_guardian.config.utils.get_project_dir", return_value="/proj"):
             log_scan_violations_per_finding(entry, [finding], ctx)
         call_kwargs = ctx.violation_logger.log_violation.call_args[1]
-        assert call_kwargs["severity"] == "medium"
+        assert call_kwargs["severity"] == "warning"
 
 
 class TestBuildDetailedWarnMessage:

@@ -163,13 +163,16 @@ class TestMetricsComputer:
         violations = [
             _make_violation(severity="warning"),
             _make_violation(severity="warning"),
+            _make_violation(severity="medium"),
+            _make_violation(severity="low"),
             _make_violation(severity="high"),
             _make_violation(severity="critical"),
         ]
         _write_violations(state_dir, violations)
         computer = MetricsComputer(since_days=30)
         report = computer.compute()
-        assert report.by_severity["warning"] == 2
+        assert report.by_severity["warning"] == 3
+        assert report.by_severity["info"] == 1
         assert report.by_severity["high"] == 1
         assert report.by_severity["critical"] == 1
 

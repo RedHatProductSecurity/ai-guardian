@@ -112,6 +112,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow definition or unrelated test count cannot certify an integration.
 
 ### Changed
+- **Canonical violation severity taxonomy (#3034):** Persisted violation and
+  policy-decision outputs now use `none`, `info`, `warning`, `high`, and
+  `critical`. Scanner-specific `low`, `medium`, and `error` labels are
+  normalized at violation boundaries, while scanner thresholds and audit
+  finding vocabularies remain unchanged.
 - **View-only violation notification activation (#3013):** Body/default
   activation is no longer treated as View on Linux, macOS, or Windows. Linux no
   longer registers a default action; macOS accepts only terminal-notifier's

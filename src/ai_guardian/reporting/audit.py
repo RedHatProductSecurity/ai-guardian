@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, TextIO, Tuple
 
+from ai_guardian.constants import normalize_violation_severity
 from ai_guardian.reporting.metrics import (
     MetricsComputer,
     _parse_since,
@@ -118,7 +119,9 @@ class AuditComputer:
         self._since_str = since or "30d"
         self._until_str = until
         self._violation_type = violation_type
-        self._severity = severity
+        self._severity = (
+            normalize_violation_severity(severity) if severity is not None else None
+        )
 
         self._cutoff = _parse_since(self._since_str)
         if until:
@@ -612,7 +615,13 @@ def format_audit_html(report: AuditReport) -> str:
 
     severity_rows = ""
     if report.by_severity:
-        sev_colors = {"critical": "#c62828", "high": "#e65100", "warning": "#f9a825"}
+        sev_colors = {
+            "critical": "#c62828",
+            "high": "#e65100",
+            "warning": "#f9a825",
+            "info": "#546e7a",
+            "none": "#757575",
+        }
         for sev, count in report.by_severity.items():
             color = sev_colors.get(sev, "#757575")
             severity_rows += (

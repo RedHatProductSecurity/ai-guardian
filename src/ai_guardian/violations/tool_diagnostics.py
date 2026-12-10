@@ -7,6 +7,7 @@ keys/values, session titles, or extra stored diagnostic fields to an agent.
 import re
 from typing import Any, Dict, Optional
 
+from ai_guardian.constants import normalize_violation_severity
 from ai_guardian.tools.input import (
     ARGUMENT_KEYS_BY_TOOL,
     DIAGNOSTIC_SUBREASONS,
@@ -23,6 +24,21 @@ WORKSPACE_SOURCES = frozenset({"session", "hook", "request", "unknown"})
 ANNOTATION_SUPPRESSION_TYPES = frozenset({"block", "inline", "inline_secrets"})
 MAX_ANNOTATION_SUPPRESSIONS = 128
 MAX_ANNOTATION_LINES = 4096
+
+
+def _normalize_output_severity(value: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize severity labels in a copied output projection."""
+    severity = value.get("severity")
+    if severity is not None:
+        value["severity"] = normalize_violation_severity(severity)
+    policy_decision = value.get("policy_decision")
+    if isinstance(policy_decision, dict) and "severity" in policy_decision:
+        policy_decision = dict(policy_decision)
+        policy_severity = policy_decision.get("severity")
+        if policy_severity is not None:
+            policy_decision["severity"] = normalize_violation_severity(policy_severity)
+        value["policy_decision"] = policy_decision
+    return value
 
 
 def safe_version(value: Any) -> Optional[str]:
@@ -220,6 +236,7 @@ def diagnostic_safe_violation(violation: Dict) -> Dict:
             )
             if key in violation
         }
+        _normalize_output_severity(result)
         result.update(outcome_fields)
         if violation_type != "sensitive_finding":
             if "violation_type" in result:
@@ -292,6 +309,7 @@ def diagnostic_safe_violation(violation: Dict) -> Dict:
         )
 
         annotation_result = dict(violation)
+        _normalize_output_severity(annotation_result)
         annotation_result.update(outcome_fields)
         raw_blocked = violation.get("blocked")
         raw_blocked = raw_blocked if isinstance(raw_blocked, dict) else {}
@@ -309,6 +327,7 @@ def diagnostic_safe_violation(violation: Dict) -> Dict:
         return sanitize_source_url_metadata(annotation_result)
 
     violation = dict(violation)
+    _normalize_output_severity(violation)
     violation.update(outcome_fields)
     from ai_guardian.violations.command_context import sanitize_source_url_metadata
 

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from ai_guardian.config.utils import get_config_dir, get_state_dir, is_feature_enabled
+from ai_guardian.constants import normalize_violation_severity
 from ai_guardian.storage import (
     check_storage_directory,
     check_storage_file,
@@ -167,23 +168,9 @@ def _safe_violation_label(violation_type: str) -> str:
     return "other"
 
 
-def _safe_severity_label(severity: str) -> str:
-    """Return a fixed severity label, rejecting arbitrary scanner values."""
-    if severity == "critical":
-        return "critical"
-    if severity == "high":
-        return "high"
-    if severity == "medium":
-        return "medium"
-    if severity == "low":
-        return "low"
-    if severity == "info":
-        return "info"
-    if severity == "error":
-        return "error"
-    if severity == "none":
-        return "none"
-    return "warning"
+def _safe_severity_label(severity: Any) -> str:
+    """Return a canonical severity label for persisted violation records."""
+    return normalize_violation_severity(severity)
 
 
 def _first_present(*values: Any) -> Any:
@@ -739,11 +726,32 @@ class ViolationLogger:
             violations.sort(
                 key=lambda entry: self._parse_timestamp(entry.get("timestamp"))
             )
-            return violations[-limit:][::-1]
+            return [
+                self._canonicalize_violation_entry(entry)
+                for entry in violations[-limit:][::-1]
+            ]
 
         except Exception as e:
             logger.error(f"Error reading violations log: {e}")
             return []
+
+    @staticmethod
+    def _canonicalize_violation_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
+        """Normalize legacy severity labels without rewriting history on read."""
+        canonical = dict(entry)
+        entry_severity = entry.get("severity")
+        if entry_severity is not None:
+            canonical["severity"] = normalize_violation_severity(entry_severity)
+        policy_decision = entry.get("policy_decision")
+        if isinstance(policy_decision, dict) and "severity" in policy_decision:
+            canonical_policy_decision = dict(policy_decision)
+            policy_severity = policy_decision.get("severity")
+            if policy_severity is not None:
+                canonical_policy_decision["severity"] = normalize_violation_severity(
+                    policy_severity
+                )
+            canonical["policy_decision"] = canonical_policy_decision
+        return canonical
 
     def _mirrored_logs_dir(self) -> Path:
         """Directory containing one JSONL history file per remote daemon."""
@@ -825,6 +833,8 @@ class ViolationLogger:
             return False
         if not self._is_logging_enabled() or not self._should_log_type(violation_type):
             return False
+
+        entry = self._canonicalize_violation_entry(entry)
 
         source_key = mirror.get("source_key")
         if not isinstance(source_key, str) or len(source_key) != 64:

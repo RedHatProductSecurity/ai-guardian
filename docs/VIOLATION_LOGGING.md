@@ -16,6 +16,24 @@ All logs use **JSONL format** (JSON Lines) - one JSON object per line for easy p
 
 > **Note:** SARIF format is available for secret scanning results via `ai-guardian scan --sarif-output`.
 
+## Canonical Severity Taxonomy
+
+Persisted violations and policy-decision projections use one canonical,
+lowercase vocabulary:
+
+| Severity | Meaning |
+|----------|---------|
+| `critical` | Immediate, highest-impact security finding |
+| `high` | Significant security finding that normally requires blocking or prompt review |
+| `warning` | Actionable finding with lower impact or a non-blocking policy outcome |
+| `info` | Informational finding or advisory result |
+| `none` | No finding; used for clean policy decisions and scan results only |
+
+Scanner-specific labels are normalized at violation boundaries: `medium` and
+`error` become `warning`, while `low` becomes `info`. Unknown labels also use
+`warning`. Scanner threshold and audit-finding fields retain their own
+scanner-specific vocabularies and are not persisted violation severities.
+
 ---
 
 ## What Gets Logged
