@@ -737,7 +737,10 @@ _FIELD_HELP_SUPPLEMENT: dict = {
     ),
     "violation_notifications.by_type": (
         "Choose desktop and email delivery independently for each violation type. "
-        "Unspecified types default to desktop enabled and email disabled. "
+        "Unspecified types default to desktop enabled and email disabled, except "
+        "annotation_suppressed audit records, which default to both channels disabled. "
+        "Legacy global channel settings remain in effect until a Console save writes "
+        "per-type preferences. "
         "Email controls require a valid alert recipient and usable TLS SMTP settings."
     ),
     "violation_notifications.minimum_severity": (

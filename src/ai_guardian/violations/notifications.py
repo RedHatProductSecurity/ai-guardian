@@ -130,6 +130,8 @@ NOTIFICATION_TYPE_LABELS = {
 }
 VIOLATION_NOTIFICATION_TYPES = tuple(NOTIFICATION_TYPE_LABELS)
 DEFAULT_NOTIFICATION_PREFERENCES = {"desktop": True, "email": False}
+_QUIET_NOTIFICATION_TYPES = frozenset({"annotation_suppressed"})
+_QUIET_NOTIFICATION_PREFERENCES = {"desktop": False, "email": False}
 _SAFE_CATEGORY_LABELS = frozenset(_CATEGORY_LABELS.values()) | {"Security violation"}
 _MAX_NOTIFICATION_EVENTS = 10_000
 _MAX_NOTIFICATION_SOURCES = 1_000
@@ -209,7 +211,7 @@ def get_notification_preferences(
     legacy_channels = legacy_channels if isinstance(legacy_channels, dict) else {}
     has_legacy = "enabled" in config or "channels" in config
     legacy_enabled = config.get("enabled", True) is True
-    defaults = (
+    legacy_defaults = (
         {
             "desktop": legacy_enabled and legacy_channels.get("desktop", True) is True,
             "email": legacy_enabled and legacy_channels.get("email", False) is True,
@@ -222,6 +224,9 @@ def get_notification_preferences(
     for violation_type in VIOLATION_NOTIFICATION_TYPES:
         configured = by_type.get(violation_type, {})
         configured = configured if isinstance(configured, dict) else {}
+        defaults = legacy_defaults
+        if not has_legacy and violation_type in _QUIET_NOTIFICATION_TYPES:
+            defaults = _QUIET_NOTIFICATION_PREFERENCES
         values = dict(defaults)
         for channel in CHANNELS:
             if isinstance(configured.get(channel), bool):
@@ -839,7 +844,14 @@ class ViolationNotificationService:
         if not violation_severity_at_or_above(severity, self.minimum_severity):
             return {channel: "local_disabled" for channel in CHANNELS}
         type_key = _safe_violation_type(violation_type)
-        preferences = self.preferences.get(type_key, DEFAULT_NOTIFICATION_PREFERENCES)
+        preferences = self.preferences.get(
+            type_key,
+            (
+                _QUIET_NOTIFICATION_PREFERENCES
+                if type_key in _QUIET_NOTIFICATION_TYPES
+                else DEFAULT_NOTIFICATION_PREFERENCES
+            ),
+        )
         desktop_selected = preferences.get("desktop") is True
         email_selected = preferences.get("email") is True
         recipient = self.alert_email.get("recipient")

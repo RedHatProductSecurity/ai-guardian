@@ -124,6 +124,14 @@ stdout is an interactive terminal. JSON/Markdown copies show the same outcome
 metadata. Legacy records without these fields remain readable and do not display
 invented outcomes.
 
+Annotation suppression records are audit-only: they record that an inline
+annotation changed scanner input, but they do not block, warn, or redact the
+operation. New records use `action_taken: "log"`, `redaction_status:
+"not_applicable"`, and a `policy_decision.decision` of `log`. Records written
+before this classification was added retain their stored outcome rather than
+being silently rewritten; they are historical data and are not evidence that a
+new operation was blocked.
+
 For detailed command-originated violations without a usable source file path,
 history may include the optional `blocked.source_command` fallback. It is
 normalized and capped at 500 characters, and is included only when secret and
@@ -369,7 +377,11 @@ Violation logging is enabled by default:
 
 Privacy-safe alerts are independent of violation history logging and detection.
 Each supported violation type has separate desktop and email preferences. Types
-without an explicit preference default to desktop enabled and email disabled.
+without an explicit preference default to desktop enabled and email disabled,
+except `annotation_suppressed`, which is a routine audit event and defaults to
+both channels disabled. An explicit per-type choice always wins. Legacy global
+`enabled`/`channels` settings retain their old defaults for omitted types until a
+Console save migrates them to per-type settings.
 Configure them in the Web Console's **Violation Notifications** card or under
 `violation_notifications`:
 
@@ -379,7 +391,8 @@ Configure them in the Web Console's **Violation Notifications** card or under
     "minimum_severity": "critical",
     "by_type": {
       "secret_detected": {"desktop": true, "email": false},
-      "prompt_injection": {"desktop": false, "email": false}
+      "prompt_injection": {"desktop": false, "email": false},
+      "annotation_suppressed": {"desktop": false, "email": false}
     },
     "email": {"recipient": "security@example.org"}
   }
@@ -577,7 +590,7 @@ Notification options are separate from that history configuration:
 | Option | Description | Default |
 |--------|-------------|---------|
 | `violation_notifications.minimum_severity` | Global minimum canonical severity for both desktop and email alerts | `critical` |
-| `violation_notifications.by_type.<type>.desktop` | Deliver OS desktop notifications for one supported violation type | `true` |
+| `violation_notifications.by_type.<type>.desktop` | Deliver OS desktop notifications for one supported violation type | `true` (`false` for omitted `annotation_suppressed`) |
 | `violation_notifications.by_type.<type>.email` | Deliver email for one type when recipient and TLS SMTP settings are usable | `false` |
 | `violation_notifications.email.recipient` | Alert recipient; SMTP transport/auth uses `support.email` | Empty |
 

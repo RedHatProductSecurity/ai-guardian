@@ -389,6 +389,8 @@ class TestFormatViolationMarkdown:
             "id": "viol_3035abcd",
             "violation_type": "annotation_suppressed",
             "severity": "info",
+            "action_taken": "log",
+            "redaction_status": "not_applicable",
             "blocked": {
                 "file_path": "src/example.py",
                 "suppressions": [
@@ -416,6 +418,9 @@ class TestFormatViolationMarkdown:
         assert "**File:** src/example.py" in markdown
         assert "**Suppressions:** inline: lines 4, 5, annotation line 3" in markdown
         assert "**Total Lines Suppressed:** 2" in markdown
+        assert "**Protection:** Not applied (logged only)" in markdown
+        assert "**Action Taken:** Logged" in markdown
+        assert "**Redaction Status:** Not applicable" in markdown
         assert "PRIVATE_SUPPRESSION_VALUE" not in markdown
         assert safe["blocked"]["suppressions"] == [
             {"type": "inline", "lines": [4, 5], "annotation_line": 3}

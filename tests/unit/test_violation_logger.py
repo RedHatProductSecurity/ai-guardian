@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from ai_guardian.violations import logger as violation_logger_module
+from ai_guardian.violations.decision import PolicyDecision
 from ai_guardian.violations.logger import ViolationLogger
 
 
@@ -336,6 +337,43 @@ def test_sensitive_violation_storage_omits_values_and_partial_hints(
     assert context["raw_input"] == sensitive_value
     assert suggestion["warning"] == sensitive_value
     assert allowlist_context["surrounding_context"] == sensitive_value
+
+
+def test_annotation_suppression_persists_non_blocking_outcome(tmp_path):
+    log_path = tmp_path / "violations.jsonl"
+    logger = _logger(log_path)
+    violation_id = "viol_0123456789abcdef"
+
+    logger.log_violation(
+        "annotation_suppressed",
+        blocked={
+            "file_path": "src/example.py",
+            "suppressions": [{"type": "inline", "lines": [2]}],
+        },
+        context={"hook_event": "PreToolUse", "ide_type": "claude"},
+        severity="info",
+        policy_decision=PolicyDecision(
+            event="annotation_suppression",
+            decision="log",
+            reason="annotation suppression recorded",
+            severity="info",
+            source="annotations",
+            agent="claude",
+            violation_id=violation_id,
+            violation_type="annotation_suppressed",
+        ),
+        action_taken="log",
+        redaction_status="not_applicable",
+        violation_id=violation_id,
+    )
+
+    stored = json.loads(log_path.read_text(encoding="utf-8"))
+    assert stored["violation_type"] == "annotation_suppressed"
+    assert stored["severity"] == "info"
+    assert stored["action_taken"] == "log"
+    assert stored["redaction_status"] == "not_applicable"
+    assert stored["policy_decision"]["decision"] == "log"
+    assert stored["policy_decision"]["reason"] == "annotation suppression recorded"
 
 
 @pytest.mark.parametrize(

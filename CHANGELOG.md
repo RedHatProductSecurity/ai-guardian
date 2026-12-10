@@ -150,6 +150,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Annotation suppression audit outcomes (#3031):** Record annotation
+  suppressions explicitly as non-blocking `log` outcomes with no redaction, and
+  keep their desktop and email notifications quiet by default. Explicit
+  per-type choices and legacy global channel settings remain respected.
 - **Ask-mode persistent configuration reloads (#3016):** Reload the owning daemon
   and invalidate the affected global or project cache only after Allow Always or
   Ignore File writes succeed, including headless and tray-forwarded decisions.

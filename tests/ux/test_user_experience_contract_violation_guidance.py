@@ -210,6 +210,15 @@ def test_terminal_violation_history_shows_safe_outcome_badges(capsys):
             "blocked": {},
             "suggestion": {},
         },
+        {
+            "violation_type": "annotation_suppressed",
+            "severity": "info",
+            "timestamp": "2026-05-13T10:02:00Z",
+            "action_taken": "log",
+            "redaction_status": "not_applicable",
+            "blocked": {},
+            "suggestion": {},
+        },
     ]
     args = Namespace(clear=False, yes=False, export=None, limit=10, type=None)
 
@@ -221,6 +230,8 @@ def test_terminal_violation_history_shows_safe_outcome_badges(capsys):
     assert "[Protection: Unknown]" in output
     assert "[Action Taken: Warned]" in output
     assert "[Redaction Status: Not applicable]" in output
+    assert "[Protection: Not applied (logged only)]" in output
+    assert "[Action Taken: Logged]" in output
     assert "[Action Taken: Unknown]" in output
     assert "[Redaction Status: Unknown]" in output
     assert "private-value-must-not-appear" not in output
@@ -601,6 +612,8 @@ def test_copy_markdown_keeps_annotation_and_future_location_details_safe():
         annotation = _format_violation_markdown(
             {
                 "violation_type": "annotation_suppressed",
+                "action_taken": "log",
+                "redaction_status": "not_applicable",
                 "blocked": {
                     "file_path": "src/example.py",
                     "suppressions": [{"type": "block", "lines": [10, 11]}],
@@ -622,6 +635,8 @@ def test_copy_markdown_keeps_annotation_and_future_location_details_safe():
 
     assert "**Suppressions:** block: lines 10, 11" in annotation
     assert "**Total Lines Suppressed:** 2" in annotation
+    assert "**Protection:** Not applied (logged only)" in annotation
+    assert "**Action Taken:** Logged" in annotation
     assert "**File:** src/future.py" in future
     assert "**Line:** 5" in future
     assert "**Column:** 1" in future
