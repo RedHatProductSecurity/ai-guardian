@@ -469,9 +469,9 @@ class TestHandleAskModeMulti:
         ]
         result = _handle_ask_mode_multi(
             "ask",
-            "secret_detected",
+            "prompt_injection",
             findings,
-            "secret_scanning",
+            "prompt_injection",
             "error",
         )
         assert result.decision == AskDecision.ALLOW_ONCE
@@ -544,7 +544,7 @@ class TestHandleAskModeMulti:
         mock_save.return_value = True
         ignore_result = AskResult(decision=AskDecision.IGNORE_FILE)
         ignore_result.ignore_path = "src/secrets.py"
-        ignore_result.ignore_scanner_types = ["secret_scanning"]
+        ignore_result.ignore_scanner_types = ["prompt_injection"]
         mock_dialog.return_value = ignore_result
         findings = [
             {"matched_text": "s1", "line_number": 1},
@@ -553,9 +553,9 @@ class TestHandleAskModeMulti:
         ]
         result = _handle_ask_mode_multi(
             "ask",
-            "secret_detected",
+            "prompt_injection",
             findings,
-            "secret_scanning",
+            "prompt_injection",
             "error",
             file_path="src/secrets.py",
         )
@@ -576,7 +576,7 @@ class TestHandleAskModeMulti:
         allow_result = AskResult(decision=AskDecision.ALLOW_ONCE)
         ignore_result = AskResult(decision=AskDecision.IGNORE_FILE)
         ignore_result.ignore_path = "src/secrets.py"
-        ignore_result.ignore_scanner_types = ["secret_scanning"]
+        ignore_result.ignore_scanner_types = ["prompt_injection"]
         mock_dialog.side_effect = [allow_result, ignore_result]
         findings = [
             {"matched_text": "s1", "line_number": 1},
@@ -584,9 +584,9 @@ class TestHandleAskModeMulti:
         ]
         result = _handle_ask_mode_multi(
             "ask",
-            "secret_detected",
+            "prompt_injection",
             findings,
-            "secret_scanning",
+            "prompt_injection",
             "error",
             file_path="src/secrets.py",
         )

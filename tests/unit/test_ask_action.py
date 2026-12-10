@@ -731,10 +731,10 @@ class TestHandleAskMode:
             "ask:warn", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
         )
         assert result is not None
-        assert result.decision == AskDecision.ALLOW_ONCE
+        assert result.decision == AskDecision.BLOCK
 
     @patch("ai_guardian.ui.ask_dialog.show_ask_dialog")
-    def test_ask_allow_always_writes_pattern(self, mock_dialog):
+    def test_secret_ask_never_writes_allowlist_pattern(self, mock_dialog):
         from ai_guardian.ask_mode import _handle_ask_mode
         from ai_guardian.ui.ask_dialog import AskResult, AskDecision
 
@@ -746,10 +746,8 @@ class TestHandleAskMode:
             result = _handle_ask_mode(
                 "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
             )
-        assert result.decision == AskDecision.ALLOW_ALWAYS
-        mock_write.assert_called_once_with(
-            "secret_scanning", r"FAKE\w+", config_path=None
-        )
+        assert result.decision == AskDecision.BLOCK
+        mock_write.assert_not_called()
 
 
 class TestAskCacheInvalidation:
@@ -769,7 +767,7 @@ class TestAskCacheInvalidation:
         ):
             mock_write.return_value = True
             _handle_ask_mode(
-                "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
+                "ask", "prompt_injection", "FAKE_TOKEN", "prompt_injection", "error"
             )
         mock_clear.assert_called_once()
         _, kwargs = mock_clear.call_args
@@ -790,9 +788,9 @@ class TestAskCacheInvalidation:
             mock_write.return_value = True
             _handle_ask_mode(
                 "ask",
-                "secret_detected",
+                "prompt_injection",
                 "FAKE_TOKEN",
-                "secret_scanning",
+                "prompt_injection",
                 "error",
                 hook_context={"project_path": "/tmp/my-project"},
             )
@@ -812,9 +810,9 @@ class TestAskCacheInvalidation:
         with patch("ai_guardian.config.loaders._clear_config_cache") as mock_clear:
             _handle_ask_mode(
                 "ask",
-                "secret_detected",
+                "prompt_injection",
                 "FAKE_TOKEN",
-                "secret_scanning",
+                "prompt_injection",
                 "error",
                 hook_context={"project_path": "/tmp/my-project"},
             )
@@ -836,9 +834,9 @@ class TestAskCacheInvalidation:
             mock_save.return_value = True
             _handle_ask_mode(
                 "ask",
-                "secret_detected",
+                "prompt_injection",
                 "FAKE_TOKEN",
-                "secret_scanning",
+                "prompt_injection",
                 "error",
                 hook_context={"project_path": "/tmp/my-project"},
             )
@@ -852,7 +850,7 @@ class TestAskCacheInvalidation:
         mock_dialog.return_value = AskResult(decision=AskDecision.ALLOW_ONCE)
         with patch("ai_guardian.config.loaders._clear_config_cache") as mock_clear:
             _handle_ask_mode(
-                "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
+                "ask", "prompt_injection", "FAKE_TOKEN", "prompt_injection", "error"
             )
         mock_clear.assert_not_called()
 
@@ -1328,7 +1326,7 @@ class TestHandleAskModeMatchedText:
         )
         call_args = mock_dialog.call_args
         violation_info = call_args[0][0]
-        assert violation_info.matched_text == "MY_SECRET=value123"
+        assert violation_info.matched_text == ""
 
 
 class TestPatternEditorAutoUpdate:
@@ -1499,7 +1497,7 @@ class TestPostSaveConfirmation:
         )
         with patch("ai_guardian.config.writer.save_ask_pattern") as mock_write:
             result = _handle_ask_mode(
-                "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
+                "ask", "prompt_injection", "FAKE_TOKEN", "prompt_injection", "error"
             )
         assert result.decision == AskDecision.ALLOW_ALWAYS
         mock_write.assert_not_called()
@@ -1517,11 +1515,11 @@ class TestPostSaveConfirmation:
         with patch("ai_guardian.config.writer.save_ask_pattern") as mock_write:
             mock_write.return_value = True
             result = _handle_ask_mode(
-                "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
+                "ask", "prompt_injection", "FAKE_TOKEN", "prompt_injection", "error"
             )
         assert result.decision == AskDecision.ALLOW_ALWAYS
         mock_write.assert_called_once_with(
-            "secret_scanning", r"FAKE\w+", config_path=None
+            "prompt_injection", r"FAKE\w+", config_path=None
         )
 
     def test_prepare_config_with_pattern_inserts_pattern(self):
@@ -3102,14 +3100,14 @@ class TestConfigScopeSelection:
             mock_write.return_value = True
             result = _handle_ask_mode(
                 "ask",
-                "secret_detected",
+                "prompt_injection",
                 "FAKE_TOKEN",
-                "secret_scanning",
+                "prompt_injection",
                 "error",
             )
         assert result.decision == AskDecision.ALLOW_ALWAYS
         mock_write.assert_called_once_with(
-            "secret_scanning",
+            "prompt_injection",
             r"FAKE\w+",
             config_path=Path("/project/.ai-guardian/ai-guardian.json"),
         )

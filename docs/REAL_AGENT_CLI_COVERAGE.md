@@ -264,8 +264,9 @@ a CI definition or unrelated passing-test totals cannot close these gates.
   through AI Guardian's prompt scanners and replaces blocked or redacted input
   parts before returning. A user-reported native retest after daemon resume
   confirmed a blocked synthetic prompt was replaced with a fixed refusal. Secret
-  scanning always blocks; the separate `secret_redaction: warn` setting applies
-  to output redaction, not this prompt path. The callback replaces message parts
+  scanning blocks by default; configured `ask:block` is available only for
+  pre-exposure host interception. The separate `secret_redaction: warn` setting
+  applies to output redaction, not this prompt path. The callback replaces message parts
   rather than cancelling the model turn.
 - **Post-tool behavior:** AI Guardian scans/transforms the result in its shared
   bridge. The generated plugin assigns a verified sanitized string to Kilo's

@@ -260,9 +260,11 @@ supports a relocated user home. With no variables set, defaults below apply.
 
 Prompt, pre-tool, and post-tool events use the shared scanner and policy pipeline;
 CLI adapters translate its outcome into the host's native callback contract
-rather than choosing a separate policy. Secret findings always block. Native
-hook limitations can still affect whether an outcome can be enforced or shown,
-so qualification is recorded per host and event.
+rather than choosing a separate policy. Secret findings block by default; the
+opt-in `ask:block` action is available only when a host can pause before exposure.
+Post-tool findings retain block/redaction behavior. Native hook limitations can
+still affect whether an outcome can be enforced or shown, so qualification is
+recorded per host and event.
 
 OMP 19.3 loads the generated TypeScript hook from `hooks/pre`; installing a second
 copy under `extensions` registers duplicate callbacks. Its `input` event covers

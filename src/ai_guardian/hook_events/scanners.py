@@ -917,6 +917,14 @@ def run_secret_scan(
     if config and not is_feature_enabled(config.get("enabled"), now, default=True):
         return None
 
+    configured_action = config.get("action", "block") if config else "block"
+    action = (
+        configured_action
+        if isinstance(configured_action, str)
+        and configured_action in {"block", "ask:block"}
+        else "block"
+    )
+
     if ignore_files is None:
         ignore_files = config.get("ignore_files", []) if config else []
     if ignore_tools is None:
@@ -954,6 +962,7 @@ def run_secret_scan(
         ),
         file_path=file_path,
     )
+    result.extra["action"] = action
     return result
 
 

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Secret scanning now supports opt-in `action: "ask:block"` for user-only,
+  operation-scoped Allow Once / Block decisions before exposure. Post-tool results
+  retain block/redaction behavior, and no persistent allowlist is written.
 - **Native Bifrost compatibility ranges (#3011):** Qualify one range
   `>=2.6.0,<=2.9.0`, built from immutable v2.6.0 source with Go 1.27.4 and
   load-tested against Bifrost v2.6.0 through v2.9.0. Publish one artifact per

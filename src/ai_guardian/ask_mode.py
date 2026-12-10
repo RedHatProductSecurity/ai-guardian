@@ -90,8 +90,12 @@ def _handle_ask_mode(
     if primary_action != ActionMode.ASK:
         return None
 
-    private_candidate = violation_type == ViolationType.HEURISTIC_CANDIDATE
-    if private_candidate:
+    private_candidate = violation_type in {
+        ViolationType.HEURISTIC_CANDIDATE,
+        ViolationType.SECRET_DETECTED,
+    }
+    operation_scoped = private_candidate
+    if operation_scoped:
         # This stage never enrolls source exceptions or recovers candidate text.
         fallback_action = ActionMode.BLOCK
 
@@ -107,14 +111,20 @@ def _handle_ask_mode(
         import re as _re
 
         display_text = (
-            "[Candidate values withheld]" if private_candidate else matched_text or ""
+            "[Candidate values withheld]"
+            if violation_type == ViolationType.HEURISTIC_CANDIDATE
+            else (
+                ""
+                if violation_type == ViolationType.SECRET_DETECTED
+                else (matched_text or "")
+            )
         )
         display_line = line_number
 
         if error_msg and not matched_text and not private_candidate:
             display_text = ""
 
-        if not display_text and file_path and error_msg:
+        if not display_text and file_path and error_msg and not private_candidate:
             try:
                 loc_match = _re.search(r"Location:\s*[^:]+:(\d+)", error_msg)
                 if loc_match:
@@ -122,7 +132,7 @@ def _handle_ask_mode(
             except (ValueError, AttributeError):
                 pass  # intentionally silent — best-effort operation
 
-        if not display_text and file_path and display_line:
+        if not display_text and file_path and display_line and not private_candidate:
             try:
                 with open(file_path, "r", encoding="utf-8", errors="replace") as fh:
                     for i, line in enumerate(fh, 1):
@@ -132,7 +142,7 @@ def _handle_ask_mode(
             except (OSError, UnicodeDecodeError):
                 pass  # intentionally silent — best-effort operation
 
-        if not display_text:
+        if not display_text and not private_candidate:
             try:
                 type_match = _re.search(r"Secret Type:\s*(.+)", error_msg or "")
                 if type_match:
@@ -178,7 +188,7 @@ def _handle_ask_mode(
         if latency_timer is not None:
             latency_timer.add_ask_wait(_dialog_elapsed_ms)
 
-        if private_candidate:
+        if operation_scoped:
             # Only explicit, invocation-scoped approval is meaningful here.
             return AskResult(
                 decision=(
@@ -215,8 +225,12 @@ def _handle_ask_mode(
         return result
 
     except Exception as e:
-        if private_candidate:
-            logger.warning("Password-likelihood Ask failed; blocking, details withheld")
+        if operation_scoped:
+            logger.warning(
+                "Password-likelihood Ask failed; blocking, details withheld"
+                if violation_type == ViolationType.HEURISTIC_CANDIDATE
+                else "Secret-scanning Ask failed; blocking, details withheld"
+            )
         else:
             logger.warning(f"Ask dialog error, falling back to {fallback_action}: {e}")
         from ai_guardian.ui.ask_dialog import (
@@ -348,6 +362,7 @@ def _handle_ask_mode_auto(
     """Route to multi or single ask dialog based on findings count."""
     if violation_type in (
         ViolationType.HEURISTIC_CANDIDATE,
+        ViolationType.SECRET_DETECTED,
         ViolationType.COMMAND_CREDENTIAL_DETECTED,
         ViolationType.HTTP_REQUEST_CREDENTIAL_DETECTED,
     ):
@@ -357,9 +372,13 @@ def _handle_ask_mode_auto(
             "password_likelihood"
             if violation_type == ViolationType.HEURISTIC_CANDIDATE
             else (
-                "command_credential_scanning"
-                if violation_type == ViolationType.COMMAND_CREDENTIAL_DETECTED
-                else "http_request_credential_scanning"
+                "secret_scanning"
+                if violation_type == ViolationType.SECRET_DETECTED
+                else (
+                    "command_credential_scanning"
+                    if violation_type == ViolationType.COMMAND_CREDENTIAL_DETECTED
+                    else "http_request_credential_scanning"
+                )
             )
         )
         return _handle_ask_mode(
@@ -479,6 +498,7 @@ def _log_ask_decision(
     if not HAS_VIOLATION_LOGGER:
         return
     private_candidate = violation_type in {
+        ViolationType.SECRET_DETECTED,
         ViolationType.HEURISTIC_CANDIDATE,
         ViolationType.COMMAND_CREDENTIAL_DETECTED,
         ViolationType.HTTP_REQUEST_CREDENTIAL_DETECTED,
@@ -488,6 +508,9 @@ def _log_ask_decision(
 
         matched_text = ""
         error_msg = INCOMPLETE_MESSAGE if error_msg == INCOMPLETE_MESSAGE else MESSAGE
+    elif violation_type == ViolationType.SECRET_DETECTED:
+        # Secret values must never enter the Ask audit path.
+        matched_text = ""
     elif violation_type == ViolationType.COMMAND_CREDENTIAL_DETECTED:
         # Argument values must never enter the Ask audit path.
         matched_text = ""
@@ -561,10 +584,10 @@ def _log_ask_decision(
                 violation_id=generate_violation_id(),
             )
 
-        # Record allowed findings for transcript scanner dedup within this invocation (#1364, #1439).
-        # Uses invocation_allowed_findings (local set) so Allow Once does not persist to next invocation.
+        # Record redacted finding fingerprints for transcript dedup within this
+        # invocation (#1364, #1439). The local set keeps Allow Once non-persistent.
         if (
-            not private_candidate
+            (not private_candidate or violation_type == ViolationType.SECRET_DETECTED)
             and action_taken == "allowed"
             and invocation_allowed_findings is not None
         ):

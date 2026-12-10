@@ -25,6 +25,8 @@
   },
   "secret_scanning": {
     "enabled": true,
+    "_comment_action": "Default block stops secret findings. Set to ask:block only for a user-only, operation-scoped Allow Once / Block prompt before the finding is exposed; post-tool output remains blocked/redacted. No persistent allowlist is written.",
+    "action": "block",
     "ignore_files": [],
     "ignore_tools": [],
     "allowlist_patterns": [],

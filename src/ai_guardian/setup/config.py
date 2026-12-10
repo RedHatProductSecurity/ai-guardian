@@ -150,6 +150,8 @@ def _get_default_config_template(permissive: bool = False) -> Dict:
         },
         "secret_scanning": {
             "enabled": True,
+            "_comment_action": "Default block stops secret findings. Set to ask:block only for a user-only, operation-scoped Allow Once / Block prompt before the finding is exposed; post-tool output remains blocked/redacted. No persistent allowlist is written.",
+            "action": "block",
             "ignore_files": [],
             "ignore_tools": [],
             "allowlist_patterns": [],

@@ -1454,6 +1454,10 @@ jobs:
           # real corpora and actual pre-model host evidence remain manual gates.
           # Do not infer prevention from this job's hook response assertions.
 
+      - name: Qualify opt-in secret-scanning Ask action
+        run: |
+          python -m pytest tests/unit/test_secret_scanning_action.py tests/unit/test_post_scan_filters.py tests/ux/test_secret_ask_contract.py -v
+
       - name: Test project-level + user-level config merge
         run: |
           export XDG_CONFIG_HOME=$(mktemp -d)
@@ -1468,7 +1472,8 @@ jobs:
           {
             "name": "test-project-overlay",
             "secret_scanning": {
-              "enabled": true
+              "enabled": true,
+              "action": "ask:block"
             }
           }
           PROJCFG
@@ -1481,6 +1486,7 @@ jobs:
           import json, sys
           data = json.load(sys.stdin)
           # The project 'name' should override the global config
+          assert data["secret_scanning"]["action"] == "ask:block"
           print('Config merge test: OK (project overlay loaded)')
           "
           rm -rf "$PROJECT_DIR"

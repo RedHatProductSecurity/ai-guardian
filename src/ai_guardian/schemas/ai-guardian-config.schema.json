@@ -236,6 +236,12 @@
       "type": "object",
       "description": "Secret scanning with multi-engine support (v1.4.0+). Object with 'enabled' property that supports boolean (permanent) or time-based (temporary) formats. Multi-engine support added in v1.5.0 - configure multiple engines with automatic fallback.",
       "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["block", "ask:block"],
+          "default": "block",
+          "description": "Secret findings block by default. ask:block enables a user-only, operation-scoped Allow Once / Block prompt only for hooks that can pause before exposure; post-tool output remains blocked/redacted."
+        },
         "immutable": {
           "$ref": "#/definitions/immutable_fields"
         },
