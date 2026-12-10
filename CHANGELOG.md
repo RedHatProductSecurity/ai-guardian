@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **SDK image checking and sanitization:** Add direct and daemon-backed
+  `check_image()` and `sanitize_image()` APIs with strict supported-format,
+  single-frame, size-limit, and privacy-safe OCR handling.
 - **Minimum violation notification severity (#3032):** Add a global
   `violation_notifications.minimum_severity` threshold, defaulting to
   `critical`, with canonical `critical`, `high`, `warning`, and `info` levels.

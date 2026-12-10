@@ -10,7 +10,9 @@ import json
 import struct
 
 HEADER_SIZE = 4
-MAX_MESSAGE_SIZE = 10 * 1024 * 1024  # 10 MB
+# Image SDK requests use base64 JSON, so the protocol bound must exceed the
+# configured 10 MiB image byte limit while remaining finite.
+MAX_MESSAGE_SIZE = 16 * 1024 * 1024
 PROTOCOL_VERSION = 1
 
 

@@ -32,6 +32,7 @@ from ai_guardian.daemon.protocol import (
 )
 from ai_guardian.daemon.state import DaemonState
 from ai_guardian.constants import HookEvent
+from ai_guardian.sdk import ImageProcessingError, SecurityViolation
 from ai_guardian.storage import (
     StorageError,
     check_storage_directory,
@@ -183,6 +184,121 @@ def handle_paused_otel(state, hook_data, cwd=None):
         )
     except Exception:
         logger.debug("Paused OTEL handling failed (non-fatal)", exc_info=True)
+
+
+def handle_sdk_check(state, data, *, middleware_handler=None):
+    """Process an SDK check for both socket and REST daemon transports."""
+    import base64
+
+    state.record_activity()
+    check_type = data.get("check_type", "")
+
+    try:
+        if check_type == "middleware":
+            if middleware_handler is None:
+                return {"error": "middleware checks are unavailable"}
+            return {"data": middleware_handler(data)}
+
+        from ai_guardian.sdk import RunContext, _DirectSession
+        from ai_guardian.scanners.image_scanner import MAX_IMAGE_BYTES
+
+        session = _DirectSession(config=state.get_config())
+
+        if check_type == "content":
+            result = session.check_content(
+                data.get("text", ""),
+                filename=data.get("filename", "input"),
+            )
+        elif check_type == "file":
+            result = session.check_file(
+                data.get("file_path", ""),
+                content=data.get("content"),
+            )
+        elif check_type == "command":
+            result = session.check_command(data.get("command", ""))
+        elif check_type == "image":
+            image_payload = data.get("image_base64")
+            if not isinstance(image_payload, str):
+                raise ImageProcessingError("image payload is missing")
+            try:
+                image_data = base64.b64decode(
+                    image_payload.encode("ascii"), validate=True
+                )
+            except (ValueError, UnicodeEncodeError) as exc:
+                raise ImageProcessingError("image payload is invalid") from exc
+            if len(image_data) > MAX_IMAGE_BYTES:
+                raise ImageProcessingError("image payload exceeds the maximum size")
+            context = RunContext(run_id=data["run_id"]) if data.get("run_id") else None
+            result = session.check_image(image_data, context=context)
+        elif check_type == "sanitize":
+            sanitized = session.sanitize(data.get("text", ""))
+            return {"data": sanitized}
+        elif check_type == "sanitize_image":
+            image_payload = data.get("image_base64")
+            if not isinstance(image_payload, str):
+                raise ImageProcessingError("image payload is missing")
+            try:
+                image_data = base64.b64decode(
+                    image_payload.encode("ascii"), validate=True
+                )
+            except (ValueError, UnicodeEncodeError) as exc:
+                raise ImageProcessingError("image payload is invalid") from exc
+            if len(image_data) > MAX_IMAGE_BYTES:
+                raise ImageProcessingError("image payload exceeds the maximum size")
+            sanitized = session.sanitize_image(
+                image_data,
+                redact_strategy=data.get("redact_strategy", "blackout"),
+                context=(
+                    RunContext(run_id=data["run_id"]) if data.get("run_id") else None
+                ),
+            )
+            sanitized = dict(sanitized)
+            sanitized["sanitized_image"] = base64.b64encode(
+                sanitized["sanitized_image"]
+            ).decode("ascii")
+            return {"data": sanitized}
+        elif check_type == "violations":
+            violations = session.get_violations(
+                tool_use_id=data.get("tool_use_id"),
+                session_id=data.get("session_id"),
+                violation_type=data.get("violation_type"),
+                limit=data.get("limit", 50),
+            )
+            return {"data": {"violations": violations}}
+        else:
+            return {"error": f"Unknown check_type: {check_type}"}
+
+        return {
+            "data": {
+                "blocked": result.blocked,
+                "detected": result.detected,
+                "violation_type": result.violation_type,
+                "violation_id": result.violation_id,
+                "message": result.message,
+                "details": result.details,
+            }
+        }
+    except SecurityViolation as exc:
+        result = exc.result
+        return {
+            "data": {
+                "blocked": result.blocked,
+                "detected": result.detected,
+                "violation_type": result.violation_type,
+                "violation_id": result.violation_id,
+                "message": result.message,
+                "details": result.details,
+            }
+        }
+    except ImageProcessingError as exc:
+        logger.error("SDK image operation failed")
+        return {"error": str(exc)}
+    except Exception as exc:
+        if check_type in {"image", "sanitize_image"}:
+            logger.error("SDK image operation failed")
+            return {"error": "image processing failed"}
+        logger.error("SDK check failed", exc_info=True)
+        return {"error": str(exc)}
 
 
 class DaemonServer:
@@ -812,55 +928,11 @@ class DaemonServer:
         Returns:
             dict: Result with blocked, detected, violation_type, message, details
         """
-        self.state.record_activity()
-        check_type = data.get("check_type", "")
-
-        try:
-            if check_type == "middleware":
-                return {"data": self._handle_middleware_check(data)}
-
-            from ai_guardian.sdk import _DirectSession
-
-            session = _DirectSession(config=self.state.get_config())
-
-            if check_type == "content":
-                result = session.check_content(
-                    data.get("text", ""),
-                    filename=data.get("filename", "input"),
-                )
-            elif check_type == "file":
-                result = session.check_file(
-                    data.get("file_path", ""),
-                    content=data.get("content"),
-                )
-            elif check_type == "command":
-                result = session.check_command(data.get("command", ""))
-            elif check_type == "sanitize":
-                sanitized = session.sanitize(data.get("text", ""))
-                return {"data": sanitized}
-            elif check_type == "violations":
-                violations = session.get_violations(
-                    tool_use_id=data.get("tool_use_id"),
-                    session_id=data.get("session_id"),
-                    violation_type=data.get("violation_type"),
-                    limit=data.get("limit", 50),
-                )
-                return {"data": {"violations": violations}}
-            else:
-                return {"error": f"Unknown check_type: {check_type}"}
-
-            return {
-                "data": {
-                    "blocked": result.blocked,
-                    "detected": result.detected,
-                    "violation_type": result.violation_type,
-                    "message": result.message,
-                    "details": result.details,
-                }
-            }
-        except Exception as e:
-            logger.error(f"SDK check failed: {e}")
-            return {"error": str(e)}
+        return handle_sdk_check(
+            self.state,
+            data,
+            middleware_handler=self._handle_middleware_check,
+        )
 
     def _handle_middleware_check(self, data):
         """Run selected provider-content scanners for Rust middleware IPC."""

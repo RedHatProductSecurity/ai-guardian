@@ -1652,6 +1652,25 @@ Checks a file path against directory access rules. If `content` is provided, als
 
 Returns `CheckResult`.
 
+### `session.check_image(image_data)`
+
+Checks OCR-extracted text from an image through the same configured secret,
+PII, prompt-injection, context-poisoning, and other content scanners used by
+`check_content()`. `image_data` is bytes-like input; direct mode processes it
+in-process and REST mode sends a bounded base64 payload to the daemon.
+
+The SDK accepts PNG, JPEG, GIF, BMP, TIFF, WebP, and ICO images. Corrupt,
+unsupported, animated, or multi-page images are rejected. Only a validated
+single frame/page is processed, so a successful result never implies that an
+unprocessed frame was checked. OCR/dependency failures, scanner failures, and
+size or processing-time limits raise `ImageProcessingError`; they are never
+reported as a clean result. `CheckResult.details` contains only safe image
+metadata and finding categories, never OCR text or matched values.
+
+When `image_scanning.enabled` is false, `check_image()` returns a clean result
+with `details["image"]["skipped"] == True`. Explicit SDK configuration is used
+in direct mode; REST mode uses the daemon's effective configuration.
+
 ### `session.check_command(command)`
 
 Checks a bash command for:
@@ -1671,6 +1690,34 @@ Returns a dict:
     "stats": {"secrets": 0, "pii": 0, "total": 0}
 }
 ```
+
+### `session.sanitize_image(image_data, *, redact_strategy="blackout")`
+
+Independently OCRs and sanitizes sensitive image regions. It does not require a
+previous successful `check_image()` call. `redact_strategy` accepts `blur`,
+`blackout`, or `pixelate`; the explicit argument takes precedence over the
+image-scanning `redaction_method` setting and defaults to `blackout`.
+
+The returned dictionary contains the sanitized image bytes, its media type,
+safe region/category counts, aggregate statistics, and non-sensitive image
+metadata:
+
+```python
+{
+    "sanitized_image": b"...",
+    "media_type": "image/png",
+    "redactions": [{"bbox": [4, 4, 8, 8], "categories": {"secrets": 1}}],
+    "redaction_count": 1,
+    "stats": {"secrets": 1, "total": 1},
+}
+```
+
+If OCR finds sensitive text but cannot provide a valid corresponding region,
+or if image/OCR/redaction dependencies fail, `ImageProcessingError` is raised
+instead of returning the original image as if it had been sanitized. The same
+supported-format, single-frame, size-limit, and REST timeout rules apply as for
+`check_image()`. QR decoding and face detection are separate scanner
+capabilities and are not implied by these SDK methods.
 
 ### `session.get_violations(*, tool_use_id=None, session_id=None, violation_type=None, limit=50)`
 
@@ -1830,6 +1877,16 @@ from ai_guardian.sdk import monitor
 with monitor() as guard:
     sanitized = guard.sanitize(potentially_sensitive_text)
     print(sanitized["sanitized_text"])  # secrets and PII redacted
+```
+
+### Check and Sanitize Images
+
+```python
+from ai_guardian.sdk import monitor
+
+with monitor() as guard:
+    result = guard.check_image(image_bytes)
+    safe_image = guard.sanitize_image(image_bytes, redact_strategy="blackout")
 ```
 
 ### Batch Content Screening
@@ -2081,6 +2138,13 @@ curl -X POST http://localhost:19200/api/check \
 | `findings` | array | List of detected threats |
 | `redacted` | string or null | Auto-redacted text (only when findings exist) |
 | `elapsed_ms` | float | Processing time in milliseconds |
+
+The Python SDK's REST mode uses the daemon SDK transport on this endpoint with
+`check_type: "image"` and an `image_base64` field. The corresponding
+`check_type: "sanitize_image"` request also carries `redact_strategy`; its
+response returns `sanitized_image` as base64 plus the same safe metadata as the
+Python method. Image payloads are bounded to 10 MiB before encoding and image
+operations use a 30-second connection/response timeout.
 
 ### POST /api/redact
 

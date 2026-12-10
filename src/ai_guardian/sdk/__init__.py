@@ -33,12 +33,17 @@ Usage:
 """
 
 import logging
+import base64
 import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from ai_guardian.sdk.run_context import RunContext  # noqa: F401
+from ai_guardian.scanners.image_scanner import (
+    ImageProcessingError,
+    MAX_IMAGE_BYTES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +135,15 @@ class GuardSession:
         """Check file path access and optionally scan file content."""
         raise NotImplementedError
 
+    def check_image(
+        self,
+        image_data: bytes,
+        *,
+        context: Optional[RunContext] = None,
+    ) -> CheckResult:
+        """Check image OCR content through the configured security scanners."""
+        raise NotImplementedError
+
     def check_command(
         self,
         command: str,
@@ -146,6 +160,16 @@ class GuardSession:
         context: Optional[RunContext] = None,
     ) -> Dict[str, Any]:
         """Sanitize text, redacting secrets and PII."""
+        raise NotImplementedError
+
+    def sanitize_image(
+        self,
+        image_data: bytes,
+        *,
+        redact_strategy: str = "blackout",
+        context: Optional[RunContext] = None,
+    ) -> Dict[str, Any]:
+        """Sanitize sensitive OCR regions in an image."""
         raise NotImplementedError
 
     def sanitize_batch(self, texts: List[str]) -> List[str]:
@@ -348,6 +372,70 @@ class GuardSession:
         )
 
 
+def _coerce_image_bytes(image_data: bytes) -> bytes:
+    """Normalize SDK image input without retaining caller-owned buffers."""
+    if not isinstance(image_data, (bytes, bytearray, memoryview)):
+        raise ImageProcessingError("image data must be bytes")
+    image_bytes = bytes(image_data)
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        raise ImageProcessingError("image payload exceeds the maximum size")
+    return image_bytes
+
+
+def _encode_image_payload(image_data: bytes) -> str:
+    return base64.b64encode(_coerce_image_bytes(image_data)).decode("ascii")
+
+
+def _decode_image_payload(encoded: Any) -> bytes:
+    if not isinstance(encoded, str):
+        raise ImageProcessingError("daemon returned an invalid image payload")
+    try:
+        image_data = base64.b64decode(encoded.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError) as exc:
+        raise ImageProcessingError("daemon returned an invalid image payload") from exc
+    return _coerce_image_bytes(image_data)
+
+
+def _image_check_result(metadata, image_result, scan_results) -> CheckResult:
+    """Build a privacy-safe CheckResult from OCR scanner results."""
+    from ai_guardian.scanners.image_pipeline import safe_image_scan_result
+
+    detected_results = [result for result in scan_results if result.detected]
+    safe_results = [safe_image_scan_result(result) for result in detected_results]
+    types = [str(result.violation_type) for result in safe_results]
+    blocked = any(result.should_block for result in safe_results)
+    details = {
+        "image": {
+            "format": metadata.format.lower(),
+            "media_type": metadata.media_type,
+            "width": metadata.width,
+            "height": metadata.height,
+            "frame_count": metadata.frame_count,
+            "text_regions": len(image_result.text_regions),
+            "ocr_confidence": round(float(image_result.ocr_confidence), 4),
+            "skipped": bool(getattr(image_result, "skipped", False)),
+        },
+        "findings": [
+            {
+                "violation_type": str(result.violation_type),
+                "blocked": bool(result.should_block),
+                "severity": str(result.severity),
+            }
+            for result in safe_results
+        ],
+    }
+    return CheckResult(
+        blocked=blocked,
+        detected=bool(detected_results),
+        violation_type=(types[0] if len(types) == 1 else ",".join(types) or None),
+        violation_id=(safe_results[0].id if len(safe_results) == 1 else None),
+        message=(
+            "Image content security finding detected" if detected_results else None
+        ),
+        details=details,
+    )
+
+
 class _DirectSession(GuardSession):
     """In-process detection — calls detection functions directly."""
 
@@ -545,6 +633,37 @@ class _DirectSession(GuardSession):
 
         return self._run_with_context(context, _do)
 
+    def check_image(
+        self,
+        image_data: bytes,
+        *,
+        context: Optional[RunContext] = None,
+    ) -> CheckResult:
+        def _do(*, run_id, run_sequence):
+            from ai_guardian.scanners.image_pipeline import (
+                safe_image_scan_result,
+                scan_image_content,
+            )
+
+            metadata, image_result, scan_results = scan_image_content(
+                _coerce_image_bytes(image_data),
+                config=self._config,
+            )
+            self._log_scan_results(
+                [
+                    safe_image_scan_result(result)
+                    for result in scan_results
+                    if result.detected
+                ],
+                run_id=run_id,
+                run_sequence=run_sequence,
+            )
+            return self._handle_result(
+                _image_check_result(metadata, image_result, scan_results)
+            )
+
+        return self._run_with_context(context, _do)
+
     def check_command(
         self,
         command: str,
@@ -599,6 +718,25 @@ class _DirectSession(GuardSession):
             pi_config=pi_config,
             password_config=config.get("password_likelihood") or {"enabled": False},
         )
+
+    def sanitize_image(
+        self,
+        image_data: bytes,
+        *,
+        redact_strategy: str = "blackout",
+        context: Optional[RunContext] = None,
+    ) -> Dict[str, Any]:
+        def _do(*, run_id, run_sequence):
+            del run_id, run_sequence
+            from ai_guardian.scanners.image_pipeline import sanitize_image_content
+
+            return sanitize_image_content(
+                _coerce_image_bytes(image_data),
+                config=self._config,
+                redact_strategy=redact_strategy,
+            )
+
+        return self._run_with_context(context, _do)
 
     def sanitize_batch(self, texts: List[str]) -> List[str]:
         from ai_guardian.scanners.sanitizer import sanitize_text_batch
@@ -714,6 +852,20 @@ class _RestSession(GuardSession):
             if context is not None and "run_sequence" in data:
                 context.end_sequence(data["run_sequence"])
 
+    def check_image(
+        self,
+        image_data: bytes,
+        *,
+        context: Optional[RunContext] = None,
+    ) -> CheckResult:
+        data: Dict[str, Any] = {"image_base64": _encode_image_payload(image_data)}
+        self._add_run_context(data, context)
+        try:
+            return self._send_image_check(data)
+        finally:
+            if context is not None and "run_sequence" in data:
+                context.end_sequence(data["run_sequence"])
+
     def check_command(
         self,
         command: str,
@@ -743,6 +895,39 @@ class _RestSession(GuardSession):
             if response is None:
                 return {"sanitized_text": text, "redactions": [], "stats": {}}
             return response.get("data", response)
+        finally:
+            if context is not None and "run_sequence" in data:
+                context.end_sequence(data["run_sequence"])
+
+    def sanitize_image(
+        self,
+        image_data: bytes,
+        *,
+        redact_strategy: str = "blackout",
+        context: Optional[RunContext] = None,
+    ) -> Dict[str, Any]:
+        from ai_guardian.daemon.client import send_sdk_check
+
+        data: Dict[str, Any] = {
+            "image_base64": _encode_image_payload(image_data),
+            "redact_strategy": redact_strategy,
+        }
+        self._add_run_context(data, context)
+        try:
+            response = send_sdk_check("sanitize_image", data, timeout=30.0)
+            if response is None:
+                raise ImageProcessingError("image sanitization daemon is unreachable")
+            if not isinstance(response, dict):
+                raise ImageProcessingError(
+                    "image sanitization returned an invalid response"
+                )
+            if response.get("error"):
+                raise ImageProcessingError("image sanitization failed in daemon")
+            result = dict(response.get("data", response))
+            result["sanitized_image"] = _decode_image_payload(
+                result.get("sanitized_image")
+            )
+            return result
         finally:
             if context is not None and "run_sequence" in data:
                 context.end_sequence(data["run_sequence"])
@@ -794,6 +979,32 @@ class _RestSession(GuardSession):
                 blocked=resp_data.get("blocked", False),
                 detected=resp_data.get("detected", False),
                 violation_type=resp_data.get("violation_type"),
+                message=resp_data.get("message"),
+                details=resp_data.get("details"),
+            )
+        )
+
+    def _send_image_check(self, data: Dict[str, Any]) -> CheckResult:
+        from ai_guardian.daemon.client import send_sdk_check
+
+        response = send_sdk_check("image", data, timeout=30.0)
+        if response is None:
+            raise ImageProcessingError("image check daemon is unreachable")
+        if not isinstance(response, dict):
+            raise ImageProcessingError("image check returned an invalid response")
+        if response.get("error"):
+            raise ImageProcessingError("image check failed in daemon")
+        resp_data = response.get("data", response)
+        if not isinstance(resp_data, dict):
+            raise ImageProcessingError("image check returned an invalid response")
+        if not {"blocked", "detected"}.issubset(resp_data):
+            raise ImageProcessingError("image check returned an invalid response")
+        return self._handle_result(
+            CheckResult(
+                blocked=bool(resp_data.get("blocked", False)),
+                detected=bool(resp_data.get("detected", False)),
+                violation_type=resp_data.get("violation_type"),
+                violation_id=resp_data.get("violation_id"),
                 message=resp_data.get("message"),
                 details=resp_data.get("details"),
             )

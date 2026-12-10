@@ -370,7 +370,7 @@ class _RestHandler(BaseHTTPRequestHandler):
                 return
             self._handle_prompt(body)
         elif self.path == "/api/check":
-            body = self._read_body(max_size=self._MAX_CONTENT_SIZE)
+            body = self._read_body(max_size=self._MAX_SDK_CHECK_SIZE)
             if body is None:
                 return
             self._handle_check(body)
@@ -946,6 +946,7 @@ class _RestHandler(BaseHTTPRequestHandler):
 
     _MAX_BODY_SIZE = 64 * 1024
     _MAX_CONTENT_SIZE = 1024 * 1024
+    _MAX_SDK_CHECK_SIZE = 16 * 1024 * 1024
 
     def _handle_hook(self, body):
         """Handle POST /api/hook — process hook request via REST API.
@@ -1036,6 +1037,12 @@ class _RestHandler(BaseHTTPRequestHandler):
     def _handle_check(self, body):
         """Handle POST /api/check — content security scanning."""
         import time as _time
+
+        if body.get("check_type"):
+            from ai_guardian.daemon.server import handle_sdk_check
+
+            self._send_json(handle_sdk_check(self.server.daemon_state, dict(body)))
+            return
 
         content = body.get("content", "")
         if not content:
