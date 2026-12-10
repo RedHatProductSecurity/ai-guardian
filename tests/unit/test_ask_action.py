@@ -871,7 +871,7 @@ class TestAskCacheInvalidation:
             patch("ai_guardian.config.loaders._clear_config_cache"),
         ):
             _handle_ask_mode(
-                "ask", "secret_detected", "FAKE_TOKEN", "secret_scanning", "error"
+                "ask", "prompt_injection", "FAKE_TOKEN", "prompt_injection", "error"
             )
 
         daemon_state.force_reload_config.assert_called_once_with()
@@ -925,15 +925,15 @@ class TestAskCacheInvalidation:
         ):
             _handle_ask_mode(
                 "ask",
-                "secret_detected",
+                "prompt_injection",
                 "FAKE_TOKEN",
-                "secret_scanning",
+                "prompt_injection",
                 "error",
                 hook_context={"project_path": str(project_path)},
             )
 
         mock_write.assert_called_once_with(
-            "secret_scanning", r"FAKE\w+", config_path=project_config
+            "prompt_injection", r"FAKE\w+", config_path=project_config
         )
         mock_clear.assert_called_once_with(project_key=str(project_config))
 
