@@ -159,6 +159,73 @@ def _save_secret_scanning_action(value):
     return save_web_config(config)
 
 
+def _render_secret_scanning_controls(config, refresh):
+    """Render the primary secret-scanning controls before secondary scanners."""
+    section = config.get("secret_scanning", {})
+    if not isinstance(section, dict):
+        section = {}
+
+    is_temp, until_dt, reason, is_enabled = _parse_enabled(section.get("enabled", True))
+
+    def save_scanning(value):
+        cfg = load_web_config()
+        saved_section = cfg.get("secret_scanning", {})
+        if not isinstance(saved_section, dict):
+            saved_section = {}
+        saved_section["enabled"] = value
+        cfg["secret_scanning"] = saved_section
+        save_web_config(cfg)
+
+    with ui.card().classes("w-full"):
+        ui.label("Secret Scanning").classes("text-lg font-bold")
+        ui.label(
+            "This switch controls AI Guardian's built-in credential scanner only. "
+            "It does not disable Secret Redaction or other security scanners."
+        ).classes("text-xs text-grey-6")
+        _render_toggle(
+            "Enable built-in secret scanning",
+            "Detect API keys, tokens, and credentials before they reach the model.",
+            is_temp,
+            until_dt,
+            reason,
+            is_enabled,
+            save_scanning,
+            refresh,
+        )
+
+        with ui.row().classes("items-center gap-3 mt-3"):
+            ui.label("Finding action").classes("text-sm font-medium")
+            selected_action = section.get("action", "block")
+            action = ui.select(
+                options={
+                    "block": "Block (default)",
+                    "ask:block": "Ask: Allow Once / Block",
+                },
+                value=(
+                    selected_action
+                    if selected_action in ("block", "ask:block")
+                    else "block"
+                ),
+                label="Action",
+            ).classes("w-72")
+            field_help_icon("secret_scanning.action")
+
+            async def save_action(event):
+                success = await run.io_bound(_save_secret_scanning_action, event.value)
+                ui.notify(
+                    (
+                        "Secret scanning action saved"
+                        if success
+                        else "Could not save secret scanning action"
+                    ),
+                    type="positive" if success else "negative",
+                )
+
+            action.on_value_change(save_action)
+            if is_web_config_read_only():
+                action.disable()
+
+
 def _save_password_likelihood_setting(key, value):
     """Save a human-changed field globally without overwriting its sibling."""
     if is_web_config_read_only() or not (
@@ -423,74 +490,13 @@ def create_secrets_page(service, daemon_name: str):
             global_config = await run.io_bound(load_web_config_global)
 
             with content:
+                _render_secret_scanning_controls(config, refresh)
                 _render_password_likelihood(config)
                 _render_command_credential_scanning(global_config)
                 _render_http_request_credential_scanning(global_config)
                 ss = config.get("secret_scanning", {})
                 if not isinstance(ss, dict):
                     ss = {}
-
-                # --- Secret scanning toggle ---
-                is_temp, until_dt, reason, is_enabled = _parse_enabled(
-                    ss.get("enabled", True)
-                )
-
-                def save_scanning(value):
-                    cfg = load_web_config()
-                    sect = cfg.get("secret_scanning", {})
-                    if not isinstance(sect, dict):
-                        sect = {}
-                    sect["enabled"] = value
-                    cfg["secret_scanning"] = sect
-                    save_web_config(cfg)
-
-                _render_toggle(
-                    "Secret Scanning",
-                    "Scan for API keys, tokens, and credentials in tool inputs/outputs.",
-                    is_temp,
-                    until_dt,
-                    reason,
-                    is_enabled,
-                    save_scanning,
-                    refresh,
-                )
-
-                with ui.card().classes("w-full"):
-                    ui.label("Secret Finding Action").classes("text-lg font-bold")
-                    ui.label(
-                        "Block is the default. ask:block offers only a user-only, "
-                        "operation-scoped Allow Once / Block decision when the host "
-                        "can pause before exposure. Post-tool output remains blocked "
-                        "or redacted, and no persistent allowlist is written."
-                    ).classes("text-xs text-grey-6")
-                    selected_action = ss.get("action", "block")
-                    action = ui.select(
-                        ["block", "ask:block"],
-                        value=(
-                            selected_action
-                            if selected_action in ("block", "ask:block")
-                            else "block"
-                        ),
-                        label="Secret finding action",
-                    )
-                    field_help_icon("secret_scanning.action")
-
-                    async def save_action(event):
-                        success = await run.io_bound(
-                            _save_secret_scanning_action, event.value
-                        )
-                        ui.notify(
-                            (
-                                "Secret scanning action saved"
-                                if success
-                                else "Could not save secret scanning action"
-                            ),
-                            type="positive" if success else "negative",
-                        )
-
-                    action.on_value_change(save_action)
-                    if is_web_config_read_only():
-                        action.disable()
 
                 # --- Allowlist patterns ---
                 with ui.card().classes("w-full"):
