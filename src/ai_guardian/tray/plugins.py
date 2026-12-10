@@ -2190,8 +2190,8 @@ def get_python_executable():
 def resolve_cli_cmd(*args):
     """Build command list for running ai-guardian with given arguments.
 
-    Use the interpreter running the tray so subprocesses load the same
-    ai-guardian installation even when PATH points to another install.
+    Use the active installation selected by the shared resolver even when PATH
+    points to another install.
     """
     from ai_guardian.daemon import get_executable_command
 
@@ -2199,7 +2199,7 @@ def resolve_cli_cmd(*args):
 
 
 def resolve_plugin_ai_guardian(command_str, run_on_target, target):
-    """Replace bare ``ai-guardian`` with absolute python path.
+    """Replace bare ``ai-guardian`` with the active installation command.
 
     Skipped for remote targets (container / kubernetes) where the
     command must resolve via PATH on the remote host.
@@ -2214,7 +2214,9 @@ def resolve_plugin_ai_guardian(command_str, run_on_target, target):
 
     stripped = command_str.lstrip()
     if stripped == "ai-guardian" or stripped.startswith("ai-guardian "):
-        resolved = " ".join(shlex.quote(arg) for arg in resolve_cli_cmd())
+        from ai_guardian.daemon import _format_executable_command
+
+        resolved = _format_executable_command(resolve_cli_cmd(), platform.system())
         return resolved + stripped[len("ai-guardian") :]
     return command_str
 

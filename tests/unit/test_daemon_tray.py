@@ -3952,8 +3952,8 @@ class TestPluginMenuItems:
                     args = mock_run.call_args[0][0]
                     assert args[0] == "/bin/zsh"
                     assert args[1] == "-lc"
-                    assert "python" in args[2]  # May be absolute path
-                    assert "-m ai_guardian --version" in args[2]
+                    assert "ai-guardian" in args[2]
+                    assert args[2].endswith(" --version")
                     mock_dialog.assert_called_once_with("Version", "ai-guardian 1.8.0")
 
     def test_execute_plugin_command_modal_no_output(self):
@@ -4084,30 +4084,26 @@ class TestPluginMenuItems:
                 assert "exec" in args
 
     def test_resolve_plugin_ai_guardian_replaces_bare_command(self):
-        """ai-guardian in plugin commands resolves to python -m ai_guardian."""
-        result = resolve_plugin_ai_guardian(
-            "ai-guardian sanitize img.png --summary",
-            False,
-            None,
-        )
-        assert "python" in result  # May be absolute path
-        assert "-m ai_guardian sanitize img.png --summary" in result
+        """ai-guardian plugin commands use the canonical active launcher."""
+        with mock.patch(
+            "ai_guardian.daemon.get_executable_command",
+            return_value=["/venv/bin/ai-guardian"],
+        ):
+            result = resolve_plugin_ai_guardian(
+                "ai-guardian sanitize img.png --summary",
+                False,
+                None,
+            )
+        assert result == "/venv/bin/ai-guardian sanitize img.png --summary"
 
     def test_resolve_plugin_ai_guardian_bare_no_args(self):
         """ai-guardian alone (no arguments) resolves correctly."""
-        result = resolve_plugin_ai_guardian(
-            "ai-guardian",
-            False,
-            None,
-        )
-        assert "python" in result.lower()
-        assert "-m ai_guardian" in result
-        before_m = result.split("-m")[0].strip().lower()
-        assert (
-            before_m.endswith("python")
-            or before_m.endswith("python.exe")
-            or "python" in before_m
-        )
+        with mock.patch(
+            "ai_guardian.daemon.get_executable_command",
+            return_value=["/venv/bin/ai-guardian"],
+        ):
+            result = resolve_plugin_ai_guardian("ai-guardian", False, None)
+        assert result == "/venv/bin/ai-guardian"
 
     def test_resolve_plugin_ai_guardian_non_matching_command(self):
         """Commands not starting with ai-guardian are left unchanged."""
@@ -4141,35 +4137,45 @@ class TestPluginMenuItems:
         assert result == "ai-guardian doctor"
 
     def test_resolve_plugin_ai_guardian_local_target_resolves(self):
-        """Local targets still resolve ai-guardian to tray's Python."""
+        """Local targets still resolve ai-guardian to the tray's launcher."""
         target = mock.MagicMock()
         target.runtime = "local"
-        with mock.patch("sys.executable", "/venv/bin/python"):
+        with mock.patch(
+            "ai_guardian.daemon.get_executable_command",
+            return_value=["/venv/bin/ai-guardian"],
+        ):
             result = resolve_plugin_ai_guardian(
                 "ai-guardian doctor",
                 True,
                 target,
             )
-            assert "-m ai_guardian doctor" in result
+        assert result == "/venv/bin/ai-guardian doctor"
 
     def test_execute_plugin_command_resolves_ai_guardian_terminal(self):
-        """Terminal plugin commands with ai-guardian use tray's Python."""
-        with mock.patch(
-            "ai_guardian.daemon.multi_client._launch_in_terminal"
-        ) as mock_launch:
-            execute_plugin_command(
-                "ai-guardian doctor",
-                "terminal",
-            )
+        """Terminal plugin commands use the canonical active launcher."""
+        with (
+            mock.patch(
+                "ai_guardian.daemon.get_executable_command",
+                return_value=["/venv/bin/ai-guardian"],
+            ),
+            mock.patch(
+                "ai_guardian.daemon.multi_client._launch_in_terminal"
+            ) as mock_launch,
+        ):
+            execute_plugin_command("ai-guardian doctor", "terminal")
             mock_launch.assert_called_once()
             args = mock_launch.call_args[0][0]
-            assert "python" in args[0]  # May be absolute path
-            assert args[1:3] == ["-m", "ai_guardian"]
-            assert "doctor" in args
+        assert args == ["/venv/bin/ai-guardian", "doctor"]
 
     def test_execute_plugin_command_resolves_ai_guardian_notification(self):
-        """Notification plugin commands with ai-guardian use python -m."""
-        with mock.patch("subprocess.run") as mock_run:
+        """Notification plugin commands use the canonical active launcher."""
+        with (
+            mock.patch(
+                "ai_guardian.daemon.get_executable_command",
+                return_value=["/venv/bin/ai-guardian"],
+            ),
+            mock.patch("subprocess.run") as mock_run,
+        ):
             mock_run.return_value = mock.MagicMock(stdout="ok\n")
             with mock.patch("ai_guardian.tray.plugins.send_notification"):
                 execute_plugin_command(
@@ -4177,9 +4183,8 @@ class TestPluginMenuItems:
                     "notification",
                 )
                 args = mock_run.call_args[0][0]
-                cmd_line = " ".join(args)
-                assert "python" in cmd_line
-                assert "-m ai_guardian" in cmd_line
+        assert args[0].endswith("/zsh")
+        assert args[1:] == ["-lc", "/venv/bin/ai-guardian version"]
 
     def test_execute_plugin_command_with_params(self):
         """Uses subprocess.Popen when tkinter is available (can't share NSApplication)."""
@@ -4389,8 +4394,7 @@ class TestPluginMenuItems:
                     args = mock_run.call_args[0][0]
                     assert args[0] == "/bin/zsh"
                     assert args[1] == "-lc"
-                    assert "python" in args[2]  # May be absolute path
-                    assert "-m ai_guardian doctor > /tmp/report.txt" in args[2]
+                    assert "ai-guardian doctor > /tmp/report.txt" in args[2]
 
     def test_execute_plugin_command_shell_terminal(self):
         with mock.patch(

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Canonical daemon launcher resolution:** Local daemon, tray, restart, hook,
+  and MCP setup paths now prefer the active environment's hyphenated
+  `ai-guardian` console script, retain Windows `pythonw` behavior, and reject
+  unrelated earlier `PATH` installations. Legacy module-form daemon processes
+  remain discoverable during migration.
 - Secret scanning now supports opt-in `action: "ask:block"` for user-only,
   operation-scoped Allow Once / Block decisions before exposure. Post-tool results
   retain block/redaction behavior, and no persistent allowlist is written.

@@ -38,6 +38,7 @@ from ai_guardian.setup.utils import (
     _load_cli_config,
     _resolve_binary_path,
     _resolve_opencode_config,
+    _split_resolved_binary,
     _strip_jsonc_comments,
     _substitute_command,
     _upgrade_ide_flag,
@@ -256,11 +257,11 @@ def _load_typescript_template(filename: str) -> str:
 
 
 def _split_guardian_command(binary_path: str) -> Tuple[str, List[str]]:
-    """Split the Windows ``pythonw.exe -m ai_guardian`` command form."""
-    module_suffix = " -m ai_guardian"
-    if binary_path.endswith(module_suffix):
-        return binary_path[: -len(module_suffix)], ["-m", "ai_guardian"]
-    return binary_path, []
+    """Split a serialized shared launcher command for TypeScript ``spawn``."""
+    tokens = _split_resolved_binary(binary_path)
+    if len(tokens) > 1:
+        return tokens[0], tokens[1:]
+    return tokens[0] if tokens else binary_path, []
 
 
 def _render_guardian_command(source: str, binary_path: str) -> str:

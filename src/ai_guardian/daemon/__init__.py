@@ -6,8 +6,15 @@ Windows), eliminating per-invocation Python startup overhead and enabling
 cross-hook state sharing between PreToolUse and PostToolUse events.
 """
 
+import ntpath
 import os
+import platform
+import shlex
+import shutil
+import subprocess
 import sys
+import sysconfig
+from typing import Callable, List, Optional
 
 from ai_guardian.config.utils import get_config_dir, get_state_dir
 
@@ -72,8 +79,6 @@ def is_pid_active(pid):
     except (FileNotFoundError, PermissionError, OSError):
         pass
     try:
-        import subprocess
-
         result = subprocess.run(
             ["ps", "-o", "state=", "-p", str(pid)],
             capture_output=True,
@@ -88,14 +93,191 @@ def is_pid_active(pid):
     return is_pid_alive(pid)
 
 
-def get_executable_command():
-    """Build a command to run this package with its current interpreter.
+def get_runtime_executable() -> str:
+    """Return the interpreter running this installation."""
+    return sys.executable
+
+
+def _normalise_path(path: str, platform_name: str) -> str:
+    """Normalize a path for comparisons without changing the launch path."""
+    path_module = ntpath if platform_name == "Windows" else os.path
+    value = str(path)
+    if platform_name != "Windows":
+        value = os.path.realpath(value)
+    return path_module.normcase(path_module.normpath(path_module.abspath(value)))
+
+
+def _environment_script_dirs(
+    executable: str, platform_name: str, scripts_dir: Optional[str] = None
+) -> List[str]:
+    """Return script directories belonging to the active interpreter."""
+    directories = [os.path.dirname(str(executable))]
+    if scripts_dir is None:
+        try:
+            scripts_dir = sysconfig.get_path("scripts")
+        except (AttributeError, OSError, TypeError, ValueError):
+            scripts_dir = None
+    if scripts_dir:
+        directories.append(str(scripts_dir))
+
+    result: List[str] = []
+    seen = set()
+    for directory in directories:
+        if not directory:
+            continue
+        normalized = _normalise_path(directory, platform_name)
+        if normalized not in seen:
+            seen.add(normalized)
+            result.append(directory)
+    return result
+
+
+def _path_is_in_environment(
+    path: str, directories: List[str], platform_name: str
+) -> bool:
+    """Return whether *path* is in an active-interpreter script directory."""
+    path_module = ntpath if platform_name == "Windows" else os.path
+    parent = path_module.dirname(str(path))
+    if not parent:
+        return False
+    if platform_name != "Windows":
+        parent = os.path.dirname(os.path.realpath(path))
+    normalized = _normalise_path(parent, platform_name)
+    return any(
+        normalized == _normalise_path(directory, platform_name)
+        for directory in directories
+    )
+
+
+def _is_launchable_file(path: str, platform_name: str) -> bool:
+    """Check a directly discovered launcher before using it."""
+    try:
+        if not os.path.isfile(path):
+            return False
+        return platform_name == "Windows" or os.access(path, os.X_OK)
+    except OSError:
+        return False
+
+
+def _find_console_script(
+    *,
+    executable: str,
+    platform_name: str,
+    which: Callable[[str], Optional[str]],
+    scripts_dir: Optional[str] = None,
+) -> Optional[str]:
+    """Find the console script from the active environment only.
+
+    ``shutil.which`` is useful for locating a launcher, but its result is not
+    trusted by itself: an earlier PATH entry can point at another installation.
+    Restrict both PATH results and direct candidates to the interpreter's own
+    script directories.
+    """
+    directories = _environment_script_dirs(executable, platform_name, scripts_dir)
+    names = (
+        ("ai-guardian.exe", "ai-guardian")
+        if platform_name == "Windows"
+        else ("ai-guardian",)
+    )
+
+    try:
+        located = which("ai-guardian")
+    except (OSError, TypeError, ValueError):
+        located = None
+    if located and _path_is_in_environment(located, directories, platform_name):
+        return str(located)
+
+    for directory in directories:
+        for name in names:
+            candidate = os.path.join(directory, name)
+            if _path_is_in_environment(
+                candidate, directories, platform_name
+            ) and _is_launchable_file(candidate, platform_name):
+                return candidate
+    return None
+
+
+def _find_pythonw(
+    *,
+    executable: str,
+    platform_name: str,
+    which: Callable[[str], Optional[str]],
+    scripts_dir: Optional[str] = None,
+) -> Optional[str]:
+    """Find ``pythonw`` next to the active Windows interpreter."""
+    if platform_name != "Windows":
+        return None
+    directories = _environment_script_dirs(executable, platform_name, scripts_dir)
+    for directory in directories:
+        for name in ("pythonw.exe", "pythonw"):
+            candidate = os.path.join(directory, name)
+            if _path_is_in_environment(
+                candidate, directories, platform_name
+            ) and _is_launchable_file(candidate, platform_name):
+                return candidate
+    try:
+        located = which("pythonw")
+    except (OSError, TypeError, ValueError):
+        located = None
+    if located and _path_is_in_environment(located, directories, platform_name):
+        return str(located)
+    return None
+
+
+def _resolve_executable_command(
+    *,
+    platform_name: Optional[str] = None,
+    which: Optional[Callable[[str], Optional[str]]] = None,
+    executable: Optional[str] = None,
+    scripts_dir: Optional[str] = None,
+) -> List[str]:
+    """Resolve a same-environment command for CLI, daemon, and MCP launches."""
+    platform_name = platform_name or platform.system()
+    which = which or shutil.which
+    executable = executable or sys.executable
+    script = _find_console_script(
+        executable=executable,
+        platform_name=platform_name,
+        which=which,
+        scripts_dir=scripts_dir,
+    )
+    if platform_name == "Windows":
+        # Keep the no-console-window behavior for hooks and background starts.
+        pythonw = _find_pythonw(
+            executable=executable,
+            platform_name=platform_name,
+            which=which,
+            scripts_dir=scripts_dir,
+        )
+        if pythonw:
+            return [pythonw, "-m", "ai_guardian"]
+        if script:
+            return [script]
+    elif script:
+        return [script]
+    return [executable, "-m", "ai_guardian"]
+
+
+def _format_executable_command(
+    command: List[str], platform_name: Optional[str] = None
+) -> str:
+    """Serialize an argv command for legacy hook/config string fields."""
+    platform_name = platform_name or platform.system()
+    if platform_name == "Windows":
+        return subprocess.list2cmdline(command)
+    return shlex.join(command)
+
+
+def get_executable_command() -> List[str]:
+    """Build a command to run this package from its active installation.
 
     Returns:
-        list: Command to invoke ai-guardian from the environment already
-            running this process.
+        list: Prefer the active environment's ``ai-guardian`` console script on
+            POSIX. Windows retains a same-environment ``pythonw -m`` fallback to
+            avoid a console window. If no launcher is safely resolvable, use the
+            current interpreter directly.
     """
-    return [sys.executable, "-m", "ai_guardian"]
+    return _resolve_executable_command()
 
 
 def get_socket_path():

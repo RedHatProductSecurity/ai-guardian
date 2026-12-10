@@ -41,24 +41,24 @@ class TestCliSubprocessResolution:
                 which.assert_not_called()
 
     def test_resolve_cli_cmd_uses_tray_interpreter_not_path(self):
-        with mock.patch("sys.executable", "/tray/venv/bin/python"):
-            with mock.patch(
-                "shutil.which", return_value="/old/bin/ai-guardian"
-            ) as which:
-                assert resolve_cli_cmd("console", "--web") == [
-                    "/tray/venv/bin/python",
-                    "-m",
-                    "ai_guardian",
-                    "console",
-                    "--web",
-                ]
-                which.assert_not_called()
+        with mock.patch(
+            "ai_guardian.daemon.get_executable_command",
+            return_value=["/tray/venv/bin/ai-guardian"],
+        ) as resolver:
+            assert resolve_cli_cmd("console", "--web") == [
+                "/tray/venv/bin/ai-guardian",
+                "console",
+                "--web",
+            ]
+        resolver.assert_called_once_with()
 
     def test_plugin_ai_guardian_uses_tray_interpreter(self):
-        with mock.patch("sys.executable", "/tray/venv/bin/python"):
-            with mock.patch("shutil.which", return_value="/old/bin/ai-guardian"):
-                result = resolve_plugin_ai_guardian("ai-guardian doctor", False, None)
-        assert result == "/tray/venv/bin/python -m ai_guardian doctor"
+        with mock.patch(
+            "ai_guardian.daemon.get_executable_command",
+            return_value=["/tray/venv/bin/ai-guardian"],
+        ):
+            result = resolve_plugin_ai_guardian("ai-guardian doctor", False, None)
+        assert result == "/tray/venv/bin/ai-guardian doctor"
 
 
 class TestLoadPlugins:

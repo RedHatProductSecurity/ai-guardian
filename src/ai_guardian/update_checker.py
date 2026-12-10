@@ -441,15 +441,16 @@ def _get_active_session_count() -> int:
 def _restart_daemon() -> bool:
     """Stop and restart the daemon. Returns True on success."""
     try:
-        from ai_guardian.daemon import is_pid_alive
+        from ai_guardian.daemon import get_executable_command
         from ai_guardian.daemon.client import is_daemon_running
 
         if not is_daemon_running():
             return True
 
+        command = get_executable_command()
         logger.info("Stopping daemon for upgrade...")
         subprocess.run(
-            [sys.executable, "-m", "ai_guardian", "daemon", "stop"],
+            command + ["daemon", "stop"],
             capture_output=True,
             text=True,
             timeout=15,
@@ -457,7 +458,7 @@ def _restart_daemon() -> bool:
 
         logger.info("Starting daemon...")
         subprocess.run(
-            [sys.executable, "-m", "ai_guardian", "daemon", "start"],
+            command + ["daemon", "start"],
             capture_output=True,
             text=True,
             timeout=15,

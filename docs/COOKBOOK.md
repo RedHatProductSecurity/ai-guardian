@@ -1136,13 +1136,10 @@ This happens when zombie daemon processes are stuck from previous failed starts.
 
 ```bash
 # Check for zombie processes
-ps aux | grep "ai-guardian daemon" | grep -v grep
+ps -eo pid=,stat=,args= | grep -E 'Z.*(ai-guardian[[:space:]]+daemon|python([wW]|[0-9.]+)?[[:space:]]+-m[[:space:]]+ai_guardian[[:space:]]+daemon)' | grep -v grep
 
-# Kill them
+# Kill only the verified zombie parent/daemon PIDs
 kill <pid1> <pid2> ...
-
-# Or kill all at once
-pkill -f "ai-guardian daemon start"
 
 # Then start fresh
 ai-guardian daemon stop        # clear any stale PID file

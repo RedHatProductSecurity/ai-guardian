@@ -278,8 +278,8 @@ def test_pid_metadata_preserves_actual_virtualenv_without_credentials(tmp_path):
     with (
         mock.patch("ai_guardian.daemon.server.get_pid_path", return_value=pid),
         mock.patch(
-            "ai_guardian.daemon.get_executable_command",
-            return_value=["/vm/actual venv/bin/python", "-m", "ai_guardian"],
+            "ai_guardian.daemon.get_runtime_executable",
+            return_value="/vm/actual venv/bin/python",
         ),
         mock.patch(
             "ai_guardian.config.utils.get_config_dir", return_value=tmp_path / "config"

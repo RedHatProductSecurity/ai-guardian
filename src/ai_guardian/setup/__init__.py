@@ -86,6 +86,7 @@ def _normalize_project_setup_target(
 from ai_guardian.setup.utils import (
     _notify_daemon_reload,
     _resolve_binary_path,
+    _split_resolved_binary,
     _strip_deprecated_config_keys,
 )
 from ai_guardian.setup.config import (
@@ -1044,7 +1045,9 @@ def _setup_hooks_json_output(
                     mcp_entry = _codex_mcp_entry(abs_path)
                 else:
                     mcp_entry = dict(_MCP_SERVER_ENTRY)
-                    mcp_entry["command"] = abs_path
+                    resolved_command = [*_split_resolved_binary(abs_path), "mcp-server"]
+                    mcp_entry["command"] = resolved_command[0]
+                    mcp_entry["args"] = resolved_command[1:]
                     if ide_type == "cursor":
                         mcp_entry["type"] = "stdio"
                 result["mcp_servers"] = {"ai-guardian": mcp_entry}
