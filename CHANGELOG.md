@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **View** button on macOS (`terminal-notifier` 3.x), Linux (action-capable
   `notify-send` and notification server), and Windows 10/11 (native toasts).
   Replace the earlier macOS shell callback with a detached interactive worker;
-  retain Linux body activation and resolve the Console port at click time.
+  require the explicit View action on every provider and resolve the Console port
+  at activation time. Body activation is inert and does not open a detail route.
   Put a truthful hover/expand cue first, keep actions live for five minutes after
   the producer exits, and retain plain fallbacks without advertising View.
   Dismissal, expiration, headless mode, and uncertain delivery never trigger
@@ -111,6 +112,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow definition or unrelated test count cannot certify an integration.
 
 ### Changed
+- **View-only violation notification activation (#3013):** Body/default
+  activation is no longer treated as View on Linux, macOS, or Windows. Linux no
+  longer registers a default action; macOS accepts only terminal-notifier's
+  explicit `View` result; Windows accepts only the registered `view` argument.
+  Providers without a distinguishable explicit action use the plain fallback,
+  while dismissal, expiration, unrelated results, and uncertain delivery remain
+  inert and do not duplicate alerts.
 - **LiteLLM 1.113.0 compatibility qualification (#3007):** Promote the optional
   exact default pin and accept the separately installed exact 1.112.2 runtime
   through the qualified support set so separate installations can select either
