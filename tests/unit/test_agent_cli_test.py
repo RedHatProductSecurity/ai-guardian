@@ -2423,6 +2423,7 @@ def test_smoke_config_derives_from_strict_with_explicit_output_sanitization(tmp_
     # all per-type notifications; normal profiles no longer expose a master key.
     assert profile["violation_notifications"]["enabled"] is False
     assert strict["violation_notifications"] == {
+        "minimum_severity": "critical",
         "by_type": {},
         "email": {"recipient": ""},
     }

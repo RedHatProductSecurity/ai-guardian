@@ -497,8 +497,9 @@ def _get_default_config_template(permissive: bool = False) -> Dict:
                 "topic_blocked",
             ],
         },
-        "_comment_violation_notifications": "Privacy-safe per-violation-type alerts, independent of logging/detection. Missing types default to desktop enabled/email disabled. Legacy disabled settings remain disabled and legacy channel defaults migrate on Console save. Alerts contain only a fixed category, severity, and daemon name.",
+        "_comment_violation_notifications": "Privacy-safe per-violation-type alerts, independent of logging/detection. The minimum severity defaults to critical; lower levels include all higher severities. Missing types default to desktop enabled/email disabled. Legacy disabled settings remain disabled and legacy channel defaults migrate on Console save. Alerts contain only a fixed category, severity, and daemon name.",
         "violation_notifications": {
+            "minimum_severity": "critical",
             "by_type": {},
             "email": {"recipient": ""},
         },

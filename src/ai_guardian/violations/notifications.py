@@ -24,7 +24,12 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
-from ai_guardian.constants import ViolationSeverity, normalize_violation_severity
+from ai_guardian.constants import (
+    VIOLATION_SEVERITY_VALUES,
+    normalize_notification_minimum_severity,
+    normalize_violation_severity,
+    violation_severity_at_or_above,
+)
 from ai_guardian.storage import check_storage_file, make_private_directory
 from ai_guardian.violations.decision import violation_protection_outcome
 
@@ -47,11 +52,7 @@ DELIVERY_STATUSES = frozenset(
 )
 _SAFE_EVENT_ID_RE = re.compile(r"^viol_[0-9a-fA-F]{8,64}$", re.ASCII)
 _SAFE_SOURCE_KEY_RE = re.compile(r"^[0-9a-fA-F]{64}$", re.ASCII)
-_SAFE_SEVERITIES = frozenset(
-    severity.value
-    for severity in ViolationSeverity
-    if severity is not ViolationSeverity.NONE
-)
+_SAFE_SEVERITIES = frozenset(VIOLATION_SEVERITY_VALUES)
 _SENSITIVE_NOTIFICATION_TYPES = frozenset(
     {
         "secret_detected",
@@ -229,6 +230,12 @@ def get_notification_preferences(
             values = {channel: False for channel in CHANNELS}
         preferences[violation_type] = values
     return preferences
+
+
+def get_minimum_notification_severity(notification_config: Any) -> str:
+    """Return the configured global notification threshold or its safe default."""
+    config = notification_config if isinstance(notification_config, dict) else {}
+    return normalize_notification_minimum_severity(config.get("minimum_severity"))
 
 
 def _severity_label(severity: Any) -> str:
@@ -448,7 +455,11 @@ class NotificationStore:
                         "remote_pending" if remote == "pending" else "remote_uncertain",
                     )
                     continue
-                if local_statuses.get(channel) != "pending":
+                local_status = local_statuses.get(channel)
+                if local_status == "local_disabled":
+                    self._set_status(connection, key, channel, "local_disabled")
+                    continue
+                if local_status != "pending":
                     self._set_status(connection, key, channel, "not_configured")
                     continue
 
@@ -782,6 +793,7 @@ class ViolationNotificationService:
     ):
         config = notification_config if isinstance(notification_config, dict) else {}
         self.preferences = get_notification_preferences(config)
+        self.minimum_severity = get_minimum_notification_severity(config)
         email = config.get("email", {})
         self.alert_email = email if isinstance(email, dict) else {}
         self.smtp_config = smtp_config if isinstance(smtp_config, dict) else {}
@@ -823,7 +835,9 @@ class ViolationNotificationService:
             is True
         )
 
-    def _channel_statuses(self, violation_type: Any) -> dict[str, str]:
+    def _channel_statuses(self, violation_type: Any, severity: Any) -> dict[str, str]:
+        if not violation_severity_at_or_above(severity, self.minimum_severity):
+            return {channel: "local_disabled" for channel in CHANNELS}
         type_key = _safe_violation_type(violation_type)
         preferences = self.preferences.get(type_key, DEFAULT_NOTIFICATION_PREFERENCES)
         desktop_selected = preferences.get("desktop") is True
@@ -949,7 +963,9 @@ class ViolationNotificationService:
             action_taken=action_taken,
             redaction_status=redaction_status,
         )
-        statuses = self._channel_statuses(event.get("violation_type"))
+        statuses = self._channel_statuses(
+            event.get("violation_type"), event.get("severity")
+        )
         event_key, created = self.store.register_local_event(event, statuses)
         return event, event_key, created, statuses
 
@@ -982,7 +998,7 @@ class ViolationNotificationService:
         }
         local_type = event.get("violation_type")
         local_statuses = (
-            self._channel_statuses(local_type)
+            self._channel_statuses(local_type, event.get("severity"))
             if local_type
             else {channel: "not_configured" for channel in CHANNELS}
         )
@@ -1034,6 +1050,11 @@ class ViolationNotificationService:
 
     def _deliver(self, event_key: str, channel: str, event: dict[str, str]) -> None:
         try:
+            if not violation_severity_at_or_above(
+                event.get("severity"), self.minimum_severity
+            ):
+                self._update_safely(event_key, channel, "local_disabled")
+                return
             if channel == "desktop":
                 title = f"AI Guardian violation: {event['category']}"
                 protection = violation_protection_outcome(

@@ -41,6 +41,16 @@ class ViolationSeverity(str, Enum):
 
 
 VIOLATION_SEVERITY_VALUES = frozenset(item.value for item in ViolationSeverity)
+NOTIFICATION_SEVERITY_LEVELS = tuple(
+    severity.value
+    for severity in ViolationSeverity
+    if severity is not ViolationSeverity.NONE
+)
+DEFAULT_NOTIFICATION_MINIMUM_SEVERITY = ViolationSeverity.CRITICAL.value
+_VIOLATION_SEVERITY_RANK = {
+    severity.value: len(ViolationSeverity) - index - 1
+    for index, severity in enumerate(ViolationSeverity)
+}
 
 _VIOLATION_SEVERITY_ALIASES = {
     "critical": ViolationSeverity.CRITICAL.value,
@@ -76,6 +86,29 @@ def normalize_violation_severity(
     if not isinstance(raw_value, str):
         return default_value
     return _VIOLATION_SEVERITY_ALIASES.get(raw_value.strip().lower(), default_value)
+
+
+def normalize_notification_minimum_severity(value: object) -> str:
+    """Return a valid notification threshold, defaulting to critical.
+
+    Notification thresholds use only the canonical alert levels.  ``none`` is
+    a clean-record severity and cannot be selected as a threshold.
+    """
+    raw_value = getattr(value, "value", value)
+    if isinstance(raw_value, str):
+        normalized = raw_value.strip().lower()
+        if normalized in NOTIFICATION_SEVERITY_LEVELS:
+            return normalized
+    return DEFAULT_NOTIFICATION_MINIMUM_SEVERITY
+
+
+def violation_severity_at_or_above(value: object, minimum: object) -> bool:
+    """Return whether a canonical violation severity meets a threshold."""
+    severity = normalize_violation_severity(value, default=ViolationSeverity.NONE)
+    threshold = normalize_notification_minimum_severity(minimum)
+    return (
+        _VIOLATION_SEVERITY_RANK.get(severity, 0) >= _VIOLATION_SEVERITY_RANK[threshold]
+    )
 
 
 def parse_ask_action(action_str: str):

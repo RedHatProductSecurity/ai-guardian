@@ -376,6 +376,7 @@ Configure them in the Web Console's **Violation Notifications** card or under
 ```json
 {
   "violation_notifications": {
+    "minimum_severity": "critical",
     "by_type": {
       "secret_detected": {"desktop": true, "email": false},
       "prompt_injection": {"desktop": false, "email": false}
@@ -384,6 +385,16 @@ Configure them in the Web Console's **Violation Notifications** card or under
   }
 }
 ```
+
+`minimum_severity` is global and defaults to `critical`. A notification is
+delivered only when its canonical severity is at or above this level and its
+per-type channel preference is enabled. The levels are ordered
+`critical > high > warning > info`; selecting `high`, `warning`, or `info`
+includes every higher level. `warning` is the persisted severity label, while
+`warn` is an action name. `none` records are clean outcomes and are never
+notification alerts. Changing this setting affects future delivery only; it
+does not change detection, history, or per-type preferences. An omitted setting
+in an older configuration uses the same `critical` default.
 
 The Web Console migrates existing global settings when preferences are saved:
 legacy `enabled: false` keeps every type disabled, while legacy `channels` values
@@ -565,6 +576,7 @@ Notification options are separate from that history configuration:
 
 | Option | Description | Default |
 |--------|-------------|---------|
+| `violation_notifications.minimum_severity` | Global minimum canonical severity for both desktop and email alerts | `critical` |
 | `violation_notifications.by_type.<type>.desktop` | Deliver OS desktop notifications for one supported violation type | `true` |
 | `violation_notifications.by_type.<type>.email` | Deliver email for one type when recipient and TLS SMTP settings are usable | `false` |
 | `violation_notifications.email.recipient` | Alert recipient; SMTP transport/auth uses `support.email` | Empty |

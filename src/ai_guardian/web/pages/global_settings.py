@@ -16,7 +16,12 @@ from ai_guardian.web.config_helpers import (
     get_web_config_scope_label,
 )
 from ai_guardian.agent_config_protection import is_agent_config_protection_enabled
+from ai_guardian.constants import (
+    NOTIFICATION_SEVERITY_LEVELS,
+    normalize_notification_minimum_severity,
+)
 from ai_guardian.self_protection import is_host_agent_cli_protection_enabled
+from ai_guardian.violations.notifications import get_minimum_notification_severity
 
 DEVELOPER_SESSION_NON_BLOCKING_HELP = (
     "In a trusted developer session, allow eligible successful findings "
@@ -285,6 +290,17 @@ ACTION_DEFAULTS = {
 
 DURATION_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?$", re.IGNORECASE)
 
+_NOTIFICATION_SEVERITY_LABELS = {
+    "critical": "Critical — critical events only",
+    "high": "High — high and critical events",
+    "warning": "Warning — warning, high, and critical events",
+    "info": "Info — all notification severities",
+}
+NOTIFICATION_SEVERITY_OPTIONS = {
+    severity: _NOTIFICATION_SEVERITY_LABELS[severity]
+    for severity in NOTIFICATION_SEVERITY_LEVELS
+}
+
 
 def _parse_duration(text):
     text = text.strip()
@@ -400,6 +416,24 @@ def _set_host_agent_cli_protection_enabled(config, value):
     section["block_host_agent_cli"] = bool(value)
     config["self_protection"] = section
     return config
+
+
+def _get_minimum_notification_severity(config):
+    """Read the global notification threshold using the canonical taxonomy."""
+    if not isinstance(config, dict):
+        return normalize_notification_minimum_severity(None)
+    notifications = config.get("violation_notifications", {})
+    return get_minimum_notification_severity(notifications)
+
+
+def _save_minimum_notification_severity(value):
+    """Save only the global notification threshold without replacing config."""
+    return save_web_config_value(
+        "violation_notifications",
+        "minimum_severity",
+        normalize_notification_minimum_severity(value),
+        scope="global",
+    )
 
 
 def _format_remaining(dt):
@@ -581,6 +615,49 @@ def _create_rest_tls_settings(global_config, *, editable):
             ui.label("HTTPS settings are global-only; select Global scope to edit.")
 
 
+def _create_notification_severity_settings(global_config, *, editable):
+    """Render the global minimum severity control for notification delivery."""
+    with ui.card().classes("w-full"):
+        with ui.row().classes("items-center gap-1"):
+            ui.label("Minimum Notification Severity").classes("text-lg font-bold")
+            field_help_icon("violation_notifications.minimum_severity")
+        ui.label(
+            "Filter both desktop and email violation alerts globally. This changes "
+            "future delivery only; violation history and per-type channel preferences "
+            "are unchanged."
+        ).classes("text-xs text-grey-6")
+        ui.markdown(
+            "- **Critical**: critical events only.\n"
+            "- **High**: high and critical events.\n"
+            "- **Warning**: warning, high, and critical events.\n"
+            "- **Info**: all notification severities.\n\n"
+            "`warning` is the severity label; `warn` is an action. `none` records "
+            "are not notification alerts."
+        ).classes("text-xs text-grey-6")
+        minimum_select = ui.select(
+            options=NOTIFICATION_SEVERITY_OPTIONS,
+            value=_get_minimum_notification_severity(global_config),
+            label="Minimum notification severity",
+        ).classes("w-80")
+        if not editable:
+            minimum_select.disable()
+            ui.badge("Global only", color="blue").props("dense")
+
+        async def save_minimum(e):
+            if not editable:
+                return
+            saved = await run.io_bound(_save_minimum_notification_severity, e.value)
+            if not saved:
+                ui.notify(
+                    "Save failed: configuration is read-only or unavailable",
+                    type="negative",
+                )
+                return
+            ui.notify("Minimum notification severity saved", type="positive")
+
+        minimum_select.on_value_change(save_minimum)
+
+
 def create_global_settings_page(service, daemon_name: str):
     sidebar = create_sidebar(daemon_name, current=f"/{daemon_name}/settings")
     create_header(daemon_name, drawer=sidebar)
@@ -621,6 +698,9 @@ def create_global_settings_page(service, daemon_name: str):
                     ).classes("text-xs")
 
                 _create_rest_tls_settings(
+                    global_config, editable=scope_label == "Global"
+                )
+                _create_notification_severity_settings(
                     global_config, editable=scope_label == "Global"
                 )
 
