@@ -2,13 +2,16 @@
 
 Manual verification:
 1. Open the Web Console's Secrets → Secret Detection Settings page.
-2. Confirm Custom Secret Detection Rules explains that rules augment bundled
+2. Confirm Secret Scanning is the first settings card, its toggle explains that
+   it controls only the built-in credential scanner, and its action selector
+   offers Block (default) and Ask: Allow Once / Block.
+3. Confirm Custom Secret Detection Rules explains that rules augment bundled
    patterns, require the built-in TOML engine, and differ from output redaction.
-3. Save a synthetic regex rule and verify it persists under
+4. Save a synthetic regex rule and verify it persists under
    ``secret_scanning.additional_patterns`` without changing unrelated settings.
-4. Submit malformed JSON and an invalid rule; confirm each is rejected with an
+5. Submit malformed JSON and an invalid rule; confirm each is rejected with an
    actionable message and the saved configuration remains unchanged.
-5. With ``toml-patterns`` selected, verify a synthetic match is detected and a
+6. With ``toml-patterns`` selected, verify a synthetic match is detected and a
    safe near-match is not. Select only an external engine and verify the docs'
    stated scope: custom rules are not applied by that engine.
 """
@@ -28,6 +31,7 @@ from ai_guardian.web.pages import secrets
 class FakeWidget:
     def __init__(self, **kwargs):
         self.value = kwargs.get("value")
+        self.options = kwargs.get("options")
         self.text = kwargs.get("text", "")
         self.on_change = None
         self.on_click = kwargs.get("on_click")
@@ -202,6 +206,15 @@ async def test_console_saves_operation_scoped_secret_action(monkeypatch):
     action = ui.selects[0]
     await action.on_change(SimpleNamespace(value="ask:block"))
 
+    assert action.options == {
+        "block": "Block (default)",
+        "ask:block": "Ask: Allow Once / Block",
+    }
+    assert any(
+        "built-in credential scanner only" in label.text
+        and "does not disable Secret Redaction" in label.text
+        for label in ui.labels
+    )
     assert config["secret_scanning"]["action"] == "ask:block"
     assert saved_configs[-1]["secret_scanning"]["action"] == "ask:block"
     assert any(
