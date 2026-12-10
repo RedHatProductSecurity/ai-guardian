@@ -31,15 +31,13 @@ class TestLocalRouting:
 
     @mock.patch("ai_guardian.daemon.multi_client._launch_in_terminal")
     def test_console_uses_current_interpreter(self, mock_launch):
-        with mock.patch("sys.executable", "/tray/venv/bin/python"):
+        with mock.patch(
+            "ai_guardian.daemon.get_executable_command",
+            return_value=["/tray/venv/bin/ai-guardian"],
+        ):
             MultiDaemonClient._local_console(["ai-guardian", "console"])
 
-        assert mock_launch.call_args[0][0] == [
-            "/tray/venv/bin/python",
-            "-m",
-            "ai_guardian",
-            "console",
-        ]
+        assert mock_launch.call_args[0][0] == ["/tray/venv/bin/ai-guardian", "console"]
 
     @mock.patch("subprocess.run")
     def test_pip_check_uses_current_interpreter(self, mock_run):

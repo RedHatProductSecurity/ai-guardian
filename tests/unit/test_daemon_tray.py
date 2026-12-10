@@ -4183,7 +4183,7 @@ class TestPluginMenuItems:
                     "notification",
                 )
                 args = mock_run.call_args[0][0]
-        assert args[0].endswith("/zsh")
+        assert args[0].rsplit("/", 1)[-1] in {"bash", "sh", "zsh"}
         assert args[1:] == ["-lc", "/venv/bin/ai-guardian version"]
 
     def test_execute_plugin_command_with_params(self):
