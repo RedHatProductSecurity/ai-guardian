@@ -33,7 +33,7 @@ def test_direct_hook_persists_notification_before_short_lived_process_exits(
                 "tool_permission",
                 blocked={},
                 context={},
-                severity="high",
+                severity="critical",
                 violation_id=event_id,
             )
             return {"output": "{}", "exit_code": 0}
