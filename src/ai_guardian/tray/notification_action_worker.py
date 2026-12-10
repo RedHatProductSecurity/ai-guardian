@@ -120,20 +120,23 @@ def _show_action_notification(
             "-group",
             f"ai-guardian-{group}",
         ]
-        accepted = {"View", "@ACTIONCLICKED"}
+        # terminal-notifier prints the button title for an explicit action and
+        # @ACTIONCLICKED for a notification-body click. Only the former routes.
+        accepted = {"View"}
     else:
         if not _linux_actions_available():
             return None
         command = [
             "notify-send",
-            "--action=default=View",
             "--action=view=View",
             "--wait",
             f"--expire-time={ACTION_TIMEOUT * 1000}",
             title,
             "View: expand this notification (5 minutes).\n" + message,
         ]
-        accepted = {"default", "view"}
+        # No default action is registered, so body activation is never a View
+        # result. Servers that cannot expose the explicit action use fallback.
+        accepted = {"view"}
     try:
         result = subprocess.run(
             command,

@@ -47,8 +47,8 @@ Manual verification:
     to the outbox before exit, and the detached worker sends the configured alert.
 9. On macOS (terminal-notifier 3.x), Linux GNOME/KDE (notify-send with actions and
    gdbus), and Windows 10/11 (windows-toasts 1.3.1–1.x), inspect a synthetic alert.
-   Hover/expand it or open Notification Center to see View. Select View and repeat
-   with a body click. Each opens the matching daemon's detail page once.
+   Hover/expand it or open Notification Center to see View. Select View and verify
+   that the matching daemon's detail page opens once; a body click must not open it.
 10. Repeat after the producer exits and after the Console changes port. Dismiss,
     expire, or ignore other alerts: no browser opens. Actions live for five minutes;
     Windows popup fading must not disable its Notification Center action early.
@@ -421,16 +421,14 @@ def test_explicit_test_notification_title_is_distinct_without_affecting_producti
     "system,result",
     [
         ("Darwin", "View"),
-        ("Darwin", "@ACTIONCLICKED"),
         ("Linux", "view"),
-        ("Linux", "default"),
         ("Windows", "view"),
     ],
 )
 def test_native_view_contract_opens_one_safe_route(
     monkeypatch, tmp_path, system, result
 ):
-    """USER EXPERIENCE: explicit View/body action opens the originating record once."""
+    """USER EXPERIENCE: explicit View opens the originating record once."""
     from types import SimpleNamespace
     from ai_guardian.tray import notification_action_worker as worker
 
@@ -470,6 +468,52 @@ def test_native_view_contract_opens_one_safe_route(
     if system != "Windows":
         assert "View" in repr(run.call_args.args[0])
         assert "-execute" not in run.call_args.args[0]
+
+
+@pytest.mark.parametrize(
+    "system,result",
+    [
+        ("Darwin", "@ACTIONCLICKED"),
+        ("Linux", "default"),
+        ("Linux", ""),
+        ("Windows", False),
+    ],
+)
+def test_native_body_activation_is_inert(monkeypatch, system, result):
+    """USER EXPERIENCE: notification-body activation never opens a detail route."""
+    from types import SimpleNamespace
+    from ai_guardian.tray import notification_action_worker as worker
+
+    monkeypatch.setenv("AI_GUARDIAN_PREFERRED_UI", "auto")
+    monkeypatch.setattr(worker.platform, "system", lambda: system)
+    monkeypatch.setattr(
+        worker, "_macos_provider", lambda: "/provider/terminal-notifier"
+    )
+    monkeypatch.setattr(worker, "_linux_actions_available", lambda: True)
+    monkeypatch.setattr(
+        worker.subprocess,
+        "run",
+        Mock(return_value=SimpleNamespace(returncode=0, stdout=result)),
+    )
+    monkeypatch.setattr(
+        "ai_guardian.tray.windows_notification.show_violation_toast",
+        lambda *_args, **_kwargs: result,
+    )
+    opener = Mock()
+    monkeypatch.setattr(worker, "_open_violation_detail", opener)
+
+    assert (
+        worker.main(
+            [
+                "AI Guardian violation: Sensitive finding",
+                "Severity: high",
+                "remote / one",
+                "viol_0123456789abcdef",
+            ]
+        )
+        == 0
+    )
+    opener.assert_not_called()
 
 
 @pytest.mark.parametrize("system", ["Darwin", "Linux", "Windows"])

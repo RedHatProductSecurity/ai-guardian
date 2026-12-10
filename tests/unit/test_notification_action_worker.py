@@ -1,4 +1,4 @@
-"""Detached native actions: only explicit View/body activation opens details."""
+"""Detached native actions: only explicit View activation opens details."""
 
 import logging
 import subprocess
@@ -33,12 +33,10 @@ def desktop(monkeypatch):
     "system,output",
     [
         ("Linux", "view\n"),
-        ("Linux", "default\n"),
         ("Darwin", "View\n"),
-        ("Darwin", "@ACTIONCLICKED\n"),
     ],
 )
-def test_view_and_body_open_matching_detail_once(monkeypatch, system, output):
+def test_explicit_view_opens_matching_detail_once(monkeypatch, system, output):
     monkeypatch.setattr(worker.platform, "system", lambda: system)
     run = Mock(return_value=SimpleNamespace(returncode=0, stdout=output))
     monkeypatch.setattr(worker.subprocess, "run", run)
@@ -49,7 +47,7 @@ def test_view_and_body_open_matching_detail_once(monkeypatch, system, output):
     command = run.call_args.args[0]
     if system == "Linux":
         assert "--action=view=View" in command
-        assert "--action=default=View" in command
+        assert "--action=default=View" not in command
         assert "--wait" in command
         assert "--expire-time=300000" in command
     else:
@@ -67,6 +65,7 @@ def test_view_and_body_open_matching_detail_once(monkeypatch, system, output):
     "system,code,output",
     [
         ("Linux", 0, ""),
+        ("Linux", 0, "default"),
         ("Linux", 0, "dismissed"),
         ("Linux", 0, "unrelated"),
         ("Linux", 0, "view\ndefault\n"),
@@ -74,7 +73,7 @@ def test_view_and_body_open_matching_detail_once(monkeypatch, system, output):
         ("Darwin", 0, "@CLOSED"),
         ("Darwin", 6, "@TIMEOUT"),
         ("Darwin", 0, "unrelated"),
-        ("Darwin", 0, "View\n@ACTIONCLICKED"),
+        ("Darwin", 0, "@ACTIONCLICKED"),
         ("Darwin", 4, ""),
         ("Darwin", 5, "View"),
     ],
