@@ -73,8 +73,9 @@ def show_violation_toast(
             done.set()
 
     def activated(event) -> None:
-        # Empty arguments identify body activation. Missing/foreign data is inert.
-        finish(getattr(event, "arguments", None) in {"", "view"})
+        # Windows reports body activation with an empty argument. Only the
+        # registered action identifier is allowed to open the detail route.
+        finish(getattr(event, "arguments", None) == "view")
 
     def dismissed(event) -> None:
         # TimedOut (2) means the popup faded into Notification Center, not that

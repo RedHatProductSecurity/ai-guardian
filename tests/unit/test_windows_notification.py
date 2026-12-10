@@ -41,11 +41,10 @@ def provider(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "action,expected", [("view", True), ("", True), (None, False), ("unrelated", False)]
+    "action,expected",
+    [("view", True), ("", False), (None, False), ("unrelated", False)],
 )
-def test_native_view_and_body_are_the_only_navigation_results(
-    provider, action, expected
-):
+def test_only_explicit_view_is_a_navigation_result(provider, action, expected):
     provider.toaster.show_toast.side_effect = lambda toast: toast.on_activated(
         SimpleNamespace(arguments=action)
     )
