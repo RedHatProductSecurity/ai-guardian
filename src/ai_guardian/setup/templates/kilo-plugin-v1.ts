@@ -78,23 +78,8 @@ const AiGuardian: Plugin = async (ctx) => {
 
       const firstPart = textParts[0];
       if (result.updatedPrompt !== undefined) {
-        if (
-          typeof result.updatedPrompt === 'string' &&
-          result.updatedPrompt &&
-          firstPart
-        ) {
-          // Rebuild the prompt parts from the verified, redacted text so other
-          // parts cannot retain an unscanned copy of the original message.
-          output.parts.splice(0, output.parts.length, {
-            ...firstPart,
-            text: result.updatedPrompt,
-          });
-          console.warn(
-            '[ai-guardian] Sensitive content was redacted from the Kilo prompt before submission.',
-          );
-          return;
-        }
         result.blocked = true;
+        result.error = 'AI Guardian prompt findings remain blocking';
       }
 
       if (result.blocked) {

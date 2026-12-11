@@ -209,7 +209,7 @@ def test_opencode_v1_blocked_first_prompt_keeps_a_safe_nonempty_session_turn():
     assert "messageID: firstPart.messageID" in prompt_hook
     assert "synthetic: true" in prompt_hook
     assert "output.parts.length = 0" not in prompt_hook
-    assert "message: `${result.error ||" in prompt_hook
+    assert "variant: 'error'" in prompt_hook
     assert "fixed refusal notice was substituted" in prompt_hook
 
 
@@ -267,40 +267,35 @@ def test_opencode_v2_blocked_prompt_is_replaced_before_admission():
     assert "files: []" in prompt_hook
     assert "agents: []" in prompt_hook
     assert "skills: []" in prompt_hook
-    assert "await recordSecurityNotice(" in prompt_hook
-    assert "result.error || 'AI Guardian detected sensitive prompt content.'" in (
-        prompt_hook
-    )
+    assert "await recordSecurityNotice(" not in prompt_hook
+    assert "Sensitive content was redacted before model submission." not in prompt_hook
     assert "throw new Error('Blocked by ai-guardian')" not in prompt_hook
 
 
-def test_opencode_sanitized_prompt_replacement_shows_a_safe_diagnostic():
-    """USER EXPERIENCE: trusted sensitive finding -> redacted prompt + visible notice.
+def test_opencode_prompt_findings_remain_blocking_in_trusted_sessions():
+    """USER EXPERIENCE: trusted prompt findings remain blocked.
 
     Scenario:
     1. Both trusted-session settings are enabled and OpenCode detects a successful
        block-action secret/PII finding in the submitted prompt.
-    2. The hook verifies the matched value is absent from a replacement prompt.
-    3. OpenCode admits only the replacement, while the developer sees the scanner
-       diagnostic and redaction notice.
+    2. The non-blocking setting is scoped away from prompts.
+    3. OpenCode substitutes its fixed refusal path; the original prompt is not
+       admitted to the model.
 
     Expected User Experience:
-    - V1 replaces the submitted text and attachments before model submission, then
-      shows a warning toast with the diagnostic.
-    - V2 replaces the prompt and clears files/agent/skill selections, then records
-      the diagnostic as a safe synthetic notice.
-    - If the replacement is missing or cannot be verified, the existing block path
-      remains in force. Other hosts without verified prompt replacement stay blocked.
+    - V1 replaces the submitted text and attachments with a fixed refusal before
+      model submission, then shows the blocking toast.
+    - V2 replaces the prompt and clears files/agent/skill selections with a fixed
+      refusal and records the block notice.
+    - Prompt findings remain blocking even when trusted-session options are enabled.
 
     Manual verification:
     1. Enable Developer Session CLI Access and Non-blocking Detection Findings.
     2. Run `ai-guardian setup --ide opencode`, then reload OpenCode so it loads the
        generated plugin.
     3. Submit a synthetic prompt that triggers a configured secret finding.
-    4. Confirm only redacted text reaches the model and the scanner diagnostic is
-       visible in the V1 toast or V2 transcript notice.
-    5. Disable the trusted-session option and confirm the prompt follows the block
-       path instead.
+    4. Confirm the fixed refusal path is used and the original prompt does not
+       reach the model.
     """
     v1_prompt_hook = _OPENCODE_PLUGIN_TS.split("async 'chat.message'", maxsplit=1)[
         1
@@ -309,16 +304,20 @@ def test_opencode_sanitized_prompt_replacement_shows_a_safe_diagnostic():
         "await ctx.session.hook('prompt'", maxsplit=1
     )[1].split("await ctx.tool.hook('execute.before'", maxsplit=1)[0]
 
-    assert "result.updatedPrompt" in v1_prompt_hook
-    assert "variant: 'warning'" in v1_prompt_hook
-    assert "Sensitive content was redacted before model submission." in v1_prompt_hook
-    assert "result.updatedPrompt" in v2_prompt_hook
-    assert "text: result.updatedPrompt" in v2_prompt_hook
+    assert "result.updatedPrompt !== undefined" in v1_prompt_hook
+    assert "result.blocked = true" in v1_prompt_hook
+    assert "AI Guardian prompt findings remain blocking" in v1_prompt_hook
+    assert "result.updatedPrompt !== undefined" in v2_prompt_hook
+    assert "result.blocked = true" in v2_prompt_hook
+    assert "AI Guardian prompt findings remain blocking" in v2_prompt_hook
+    assert "text: result.updatedPrompt" not in v2_prompt_hook
     assert "files: []" in v2_prompt_hook
     assert "agents: []" in v2_prompt_hook
     assert "skills: []" in v2_prompt_hook
-    assert "await recordSecurityNotice(" in v2_prompt_hook
-    assert "Sensitive content was redacted before model submission." in v2_prompt_hook
+    assert "await recordSecurityNotice(" not in v2_prompt_hook
+    assert (
+        "Sensitive content was redacted before model submission." not in v2_prompt_hook
+    )
 
 
 def test_opencode_v2_pre_and_post_tool_blocks_reach_transcript_and_model():

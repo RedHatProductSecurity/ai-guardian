@@ -24,10 +24,12 @@ from ai_guardian.self_protection import is_host_agent_cli_protection_enabled
 from ai_guardian.violations.notifications import get_minimum_notification_severity
 
 DEVELOPER_SESSION_NON_BLOCKING_HELP = (
-    "In a trusted developer session, allow eligible successful findings "
-    "configured with action=block as advisory diagnostics. This only takes "
-    "effect when Developer Session CLI Access is also enabled; it does not "
-    "enable that setting. Scanning and violation logging continue. Sensitive "
+    "WARNING: This dangerous option reduces AI Guardian protection for "
+    "successful block-action findings in files inside the current project. It "
+    "never relaxes user prompts, tool inputs without an in-project file, or "
+    "scanner errors; prompt protection remains blocking. This only takes effect "
+    "when Developer Session CLI Access is also enabled; it does not enable that "
+    "setting. Scanning and violation logging continue. Sensitive project-file "
     "content is relaxed only when the host safely replaces it with verified "
     "sanitized content; otherwise it remains blocked. Scanner errors follow "
     "on_scan_error, including fail-closed behavior when set to block. These "
@@ -831,7 +833,7 @@ def create_global_settings_page(service, daemon_name: str):
                             findings_switch.disable()
                             ui.badge("Global only", color="blue").props("dense")
                     ui.label(DEVELOPER_SESSION_NON_BLOCKING_HELP).classes(
-                        "text-xs text-grey-6 ml-8"
+                        "text-xs text-warning font-semibold ml-8"
                     )
 
                     async def save_non_blocking_findings(event):

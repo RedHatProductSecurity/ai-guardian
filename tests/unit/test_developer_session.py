@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from ai_guardian.developer_session import (
+    is_non_blocking_findings_allowed,
     is_non_blocking_findings_enabled,
     is_trusted_developer_session,
     should_downgrade_blocking_finding,
@@ -138,6 +139,53 @@ def test_only_successful_block_findings_are_eligible_for_downgrade(
             scan_error=scan_error,
         )
         is expected
+    )
+
+
+@pytest.mark.parametrize(
+    "hook_event,file_path,expected",
+    [
+        ("PreToolUse", "src/example.py", True),
+        ("PostToolUse", "src/example.py", True),
+        ("UserPromptSubmit", "src/example.py", False),
+        ("prompt", "src/example.py", False),
+        ("message.submit", "src/example.py", False),
+        ("unknown", "src/example.py", False),
+        (None, "src/example.py", False),
+        ("PostToolUse", None, False),
+    ],
+)
+def test_non_blocking_findings_require_current_project_content(
+    tmp_path, monkeypatch, hook_event, file_path, expected
+):
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    monkeypatch.setattr(
+        "ai_guardian.developer_session.get_project_dir", lambda: str(project_dir)
+    )
+
+    assert (
+        is_non_blocking_findings_allowed(
+            enabled=True,
+            hook_event=hook_event,
+            file_path=file_path,
+        )
+        is expected
+    )
+
+
+def test_non_blocking_findings_reject_out_of_project_path(tmp_path, monkeypatch):
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    outside_path = tmp_path / "outside.py"
+    monkeypatch.setattr(
+        "ai_guardian.developer_session.get_project_dir", lambda: str(project_dir)
+    )
+
+    assert not is_non_blocking_findings_allowed(
+        enabled=True,
+        hook_event="PostToolUse",
+        file_path=str(outside_path),
     )
 
 

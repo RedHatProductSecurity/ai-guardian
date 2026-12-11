@@ -173,24 +173,8 @@ export default {
         message_id: event.messageID,
       }));
       if (result.updatedPrompt !== undefined) {
-        if (typeof result.updatedPrompt === 'string' && result.updatedPrompt) {
-          event.prompt = {
-            text: result.updatedPrompt,
-            files: [],
-            agents: [],
-            skills: [],
-          };
-          await recordSecurityNotice(
-            event.sessionID,
-            event.messageID,
-            `${result.error || 'AI Guardian detected sensitive prompt content.'}\n\nSensitive content was redacted before model submission.`,
-            'prompt-sanitized',
-          );
-          await notify(result.error || 'AI Guardian sanitized sensitive prompt content.', 'warning');
-          return;
-        }
         result.blocked = true;
-        result.error = 'AI Guardian could not safely replace the prompt';
+        result.error = 'AI Guardian prompt findings remain blocking';
       }
       if (result.blocked) {
         // V2 prompt hooks transform admission and expose no typed denial result.

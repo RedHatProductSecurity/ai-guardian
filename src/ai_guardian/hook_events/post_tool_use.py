@@ -8,6 +8,7 @@ import ai_guardian.config.loaders as _loaders
 from ai_guardian.config.utils import get_project_dir, is_feature_enabled
 from ai_guardian.constants import ActionMode, ViolationType, HookEvent
 from ai_guardian.developer_session import (
+    is_non_blocking_findings_allowed,
     non_blocking_finding_advisory_message,
     should_downgrade_blocking_finding,
 )
@@ -608,6 +609,12 @@ def handle_post_tool_use(ctx=None, **kwargs):
         file_path_for_ctx = pretool_ctx.get("file_path")
     if is_url_output:
         file_path_for_ctx = None
+
+    non_blocking_findings_enabled = is_non_blocking_findings_allowed(
+        enabled=non_blocking_findings_enabled,
+        hook_event=hook_event,
+        file_path=file_path_for_ctx,
+    )
 
     logger.info(f"Scanning {tool_identifier} output for secrets...")
 

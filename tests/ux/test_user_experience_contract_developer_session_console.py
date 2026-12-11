@@ -26,6 +26,9 @@ def test_console_explains_non_blocking_scope_and_remaining_protections():
 
     assert "verified sanitized content" in help_text
     assert "otherwise it remains blocked" in help_text
+    assert "dangerous option reduces AI Guardian protection" in help_text
+    assert "never relaxes user prompts" in help_text
+    assert "current project" in help_text
     assert "other hooks may still block an operation" in help_text
     assert "review the violation" in help_text
     assert "organization's approved exception process" in help_text

@@ -164,7 +164,7 @@ def test_setup_and_health_check_include_shared_bridge(tmp_path, ide_type):
         )
 
 
-def test_kilo_plugin_uses_v1_callbacks_and_rewrites_post_tool_results():
+def test_kilo_plugin_uses_v1_callbacks_and_keeps_prompt_findings_blocking():
     assert "import type { Plugin } from '@kilocode/plugin';" in _KILO_PLUGIN_TS
     assert "async 'chat.message'(input, output)" in _KILO_PLUGIN_TS
     assert "async 'tool.execute.before'" in _KILO_PLUGIN_TS
@@ -176,7 +176,10 @@ def test_kilo_plugin_uses_v1_callbacks_and_rewrites_post_tool_results():
     )[0]
     assert "hook_event_name: 'UserPromptSubmit'" in prompt_hook
     assert "prompt," in prompt_hook
-    assert "result.updatedPrompt" in prompt_hook
+    assert "result.updatedPrompt !== undefined" in prompt_hook
+    assert "result.blocked = true" in prompt_hook
+    assert "AI Guardian prompt findings remain blocking" in prompt_hook
+    assert "text: result.updatedPrompt" not in prompt_hook
     assert "output.parts.splice(0, output.parts.length" in prompt_hook
     assert "PROMPT_REFUSAL_NOTICE" in prompt_hook
     assert "if (result.blocked) throw new Error(PRE_TOOL_REFUSAL_NOTICE);" in (
@@ -703,8 +706,8 @@ console.log(JSON.stringify({ calls: globalThis.guardianCalls.length, toasts: toa
     not _node_supports_type_stripping(),
     reason="Node.js with TypeScript type stripping is required",
 )
-def test_opencode_v1_replaces_sensitive_prompt_and_shows_diagnostic(tmp_path):
-    """Execute V1 sanitized prompt substitution and its developer-visible toast."""
+def test_opencode_v1_keeps_updated_prompt_response_blocking(tmp_path):
+    """Execute V1's fail-safe block when a prompt replacement is returned."""
     _write_opencode_v1_plugin_runtime(tmp_path)
     runner = tmp_path / "run-v1-sanitized-prompt.mjs"
     runner.write_text(
@@ -731,14 +734,14 @@ const message = {
 await plugin['chat.message']({ sessionID: 'session', messageID: 'message' }, message);
 assert.deepEqual(message.parts, [{
   id: 'prompt', sessionID: 'session', messageID: 'message', type: 'text',
-  text: 'Inspect [REDACTED]', synthetic: true,
+  text: 'AI Guardian refused the previous prompt. The original prompt was not sent to the model. Do not answer or continue that request. Ask the user to provide a new prompt without the sensitive or blocked content.',
+  synthetic: true,
 }]);
 assert.equal(JSON.stringify(message.parts).includes(original), false);
 assert.equal(JSON.stringify(message.parts).includes('unscanned.png'), false);
 assert.equal(toasts.length, 1);
-assert.equal(toasts[0].variant, 'warning');
-assert.ok(toasts[0].message.includes('Synthetic scanner diagnostic'));
-assert.ok(toasts[0].message.includes('redacted before model submission'));
+assert.equal(toasts[0].variant, 'error');
+assert.ok(toasts[0].message.includes('blocked your message'));
 assert.deepEqual(globalThis.guardianCalls.map(call => call.prompt), [original]);
 console.log(JSON.stringify({ calls: globalThis.guardianCalls.length, toasts: toasts.length }));
 """,
@@ -851,8 +854,8 @@ console.log(JSON.stringify({ calls: globalThis.guardianCalls.length, syntheticMe
     not _node_supports_type_stripping(),
     reason="Node.js with TypeScript type stripping is required",
 )
-def test_opencode_v2_replaces_sensitive_prompt_and_records_diagnostic(tmp_path):
-    """Execute V2 prompt substitution and its visible synthetic diagnostic."""
+def test_opencode_v2_keeps_updated_prompt_response_blocking(tmp_path):
+    """Execute V2's fail-safe block when a prompt replacement is returned."""
     _write_opencode_plugin_runtime(tmp_path)
     runner = tmp_path / "run-v2-sanitized-prompt.mjs"
     runner.write_text(
@@ -891,16 +894,14 @@ const event = {
 };
 await hooks.prompt(event);
 assert.deepEqual(event.prompt, {
-  text: 'Inspect [REDACTED]', files: [], agents: [], skills: [],
+  text: 'AI Guardian refused the previous prompt. The original prompt was not sent to the model. Do not answer or continue that request. Ask the user to provide a new prompt without the sensitive or blocked content.',
+  files: [], agents: [], skills: [],
 });
 assert.equal(JSON.stringify(event.prompt).includes(original), false);
 assert.equal(JSON.stringify(event.prompt).includes('unscanned.png'), false);
 assert.equal(JSON.stringify(event.prompt).includes('unscanned-agent'), false);
 assert.equal(JSON.stringify(event.prompt).includes('unscanned-skill'), false);
-assert.equal(syntheticMessages.length, 1);
-assert.ok(syntheticMessages[0].text.includes('Synthetic scanner diagnostic'));
-assert.ok(syntheticMessages[0].text.includes('redacted before model submission'));
-assert.equal(JSON.stringify(syntheticMessages).includes(original), false);
+assert.equal(syntheticMessages.length, 0);
 assert.deepEqual(globalThis.guardianCalls.map(call => call.prompt), [original]);
 cleanup();
 console.log(JSON.stringify({ calls: globalThis.guardianCalls.length, syntheticMessages: syntheticMessages.length }));
@@ -916,7 +917,7 @@ console.log(JSON.stringify({ calls: globalThis.guardianCalls.length, syntheticMe
         timeout=10,
     )
     assert completed.returncode == 0, completed.stderr
-    assert json.loads(completed.stdout) == {"calls": 1, "syntheticMessages": 1}
+    assert json.loads(completed.stdout) == {"calls": 1, "syntheticMessages": 0}
 
 
 @pytest.mark.skipif(

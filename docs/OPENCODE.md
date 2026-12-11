@@ -26,12 +26,12 @@ restarting only the daemon does not update or reload the host plugin.
 The V1 plugin replaces every blocked prompt part with one fixed synthetic
 refusal notice, retaining only the required part/session/message identifiers.
 This avoids an empty turn, removes original text and attachments before model
-submission, and lets a safe follow-up remain in the same session. When trusted-
-session non-blocking findings are enabled and verified redaction succeeds, it
-instead submits only the sanitized prompt and shows the scanner diagnostic in a
-warning toast. Both paths discard attachments and other original parts before
-model submission. V1 cannot skip the assistant turn, so OpenCode may process the
-fixed notice on the blocking path and produce a brief response.
+submission, and lets a safe follow-up remain in the same session. The
+trusted-session non-blocking findings option never applies to prompts, so sensitive or
+otherwise blocked prompts always use this blocking path. Attachments and other
+original parts are discarded before model submission. V1 cannot skip the
+assistant turn, so OpenCode may process the fixed notice and produce a brief
+response.
 
 The issue reporter confirmed the affected generation is V2 (2.x); the exact patch
 version and OS are still unknown. In the previous V2 handler, a block added a
@@ -39,11 +39,11 @@ synthetic notice and threw from prompt admission. V2's admission hook has no typ
 denial result, so this failed-admission path is consistent with the reported
 first-prompt session switch, but still needs live-host confirmation. The generated
 V2 plugin now replaces the mutable prompt draft with the fixed refusal notice on
-a block. When trusted-session non-blocking findings are enabled and verified
-redaction succeeds, it admits only the sanitized prompt and records a visible,
-safe diagnostic notice. Both paths clear file attachments, agent mentions, and
-skills. The original sensitive prompt data is not sent to the model. V2 may run
-the model on the fixed notice on the blocking path; it no longer rejects admission.
+a block. The trusted-session non-blocking findings option never applies to
+prompts, so prompt findings always use the blocking path. The plugin clears file
+attachments, agent mentions, and skills. The original sensitive prompt data is
+not sent to the model. V2 may run the model on the fixed notice; it no longer
+rejects admission.
 
 The V2 plugin deliberately omits the documented `@opencode/plugin` import.
 OpenCode V2 server builds have been reported to fail resolving that scoped

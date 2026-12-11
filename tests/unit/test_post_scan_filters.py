@@ -243,8 +243,12 @@ class TestApplyPostScanPipeline:
         entry = _make_entry()
         result = _detected_result(error_message="Canary token detected")
 
-        with patch("ai_guardian.config.utils.get_project_dir", return_value="/proj"):
-            decision = apply_post_scan_pipeline(entry, result, ctx)
+        with patch(
+            "ai_guardian.developer_session.get_project_dir", return_value="/proj"
+        ):
+            decision = apply_post_scan_pipeline(
+                entry, result, ctx, file_path="/proj/test.py"
+            )
 
         assert not decision.should_block
         assert "Canary token detected" in decision.warnings[0]
@@ -260,16 +264,37 @@ class TestApplyPostScanPipeline:
         assert logged["action_taken"] == "allow"
         assert logged["redaction_status"] == "not_applicable"
 
+    def test_prompt_finding_remains_blocking_with_project_path(self):
+        ctx = _make_ctx(
+            non_blocking_findings_enabled=True,
+            hook_event="UserPromptSubmit",
+        )
+        entry = _make_entry()
+        result = _detected_result(error_message="Prompt injection detected")
+
+        with patch(
+            "ai_guardian.developer_session.get_project_dir", return_value="/proj"
+        ):
+            decision = apply_post_scan_pipeline(
+                entry, result, ctx, file_path="/proj/prompt.txt"
+            )
+
+        assert decision.should_block
+        assert decision.warnings == []
+
     def test_verified_sensitive_replacement_logs_redacted_allow_outcome(self):
         ctx = _make_ctx(non_blocking_findings_enabled=True)
         entry = _make_entry(violation_type="secret_detected")
         result = _detected_result(violation_type="secret_detected")
 
-        with patch("ai_guardian.config.utils.get_project_dir", return_value="/proj"):
+        with patch(
+            "ai_guardian.developer_session.get_project_dir", return_value="/proj"
+        ):
             decision = apply_post_scan_pipeline(
                 entry,
                 result,
                 ctx,
+                file_path="/proj/test.py",
                 sensitive_replacement_verified=True,
             )
 
@@ -354,11 +379,14 @@ class TestApplyPostScanPipeline:
             error_message="Synthetic scanner diagnostic",
         )
 
-        with patch("ai_guardian.config.utils.get_project_dir", return_value="/proj"):
+        with patch(
+            "ai_guardian.developer_session.get_project_dir", return_value="/proj"
+        ):
             decision = apply_post_scan_pipeline(
                 entry,
                 result,
                 ctx,
+                file_path="/proj/test.py",
                 sensitive_replacement_verified=True,
             )
 
