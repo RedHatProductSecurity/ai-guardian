@@ -163,6 +163,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Foreground Console browser navigation (#3046):** Tray Console and
+  Violations actions, plus notification View actions, now complete the shared
+  browser restore/focus handoff instead of leaving an already-open browser
+  minimized. Linux activation helpers restore the matched window before
+  focusing it, report failed activation so the next helper can run, and remain
+  bounded when a notification action is handled by a detached worker.
 - **Annotation suppression audit outcomes (#3031):** Record annotation
   suppressions explicitly as non-blocking `log` outcomes with no redaction, and
   keep their desktop and email notifications quiet by default. Explicit
