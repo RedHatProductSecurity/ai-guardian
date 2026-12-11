@@ -207,6 +207,20 @@ class TestSendHookRequest:
             server.close()
             sock_path.unlink(missing_ok=True)
 
+    def test_timeout_after_send_marks_request_accepted(self, monkeypatch):
+        sock = mock.Mock()
+        monkeypatch.setattr("ai_guardian.daemon.client._connect", lambda _timeout: sock)
+        monkeypatch.setattr(
+            "ai_guardian.daemon.client.decode_message",
+            mock.Mock(side_effect=TimeoutError()),
+        )
+
+        with pytest.raises(TimeoutError) as caught:
+            send_hook_request({}, timeout=1, raise_errors=True)
+
+        assert getattr(caught.value, "request_accepted", False) is True
+        sock.close.assert_called_once()
+
     def test_successful_request(self, short_state_dir):
         from pathlib import Path
 

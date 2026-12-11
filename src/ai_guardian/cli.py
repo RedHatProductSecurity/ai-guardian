@@ -14,7 +14,10 @@ from pathlib import Path
 from ai_guardian_hook_runtime import (
     attempt_daemon_hook_request,
     build_failure_response,
+    config_uses_ask_action,
     ensure_hook_response,
+    get_ask_fallback_action,
+    get_hook_client_timeout,
     get_on_scan_error_action,
 )
 from ai_guardian import __version__
@@ -35,7 +38,6 @@ from ai_guardian.hook_processing import (
 from ai_guardian.hook_adapters import CodexAdapter, detect_adapter
 from ai_guardian.cli_handlers import (
     _handle_violations_command,
-    _get_client_timeout,
     _handle_daemon_command,
     _handle_ide_setup_command,
     _handle_tray_command,
@@ -3170,30 +3172,9 @@ def main():
     except Exception:
         pass  # intentionally silent — best-effort operation
 
-    def _has_ask_action(config):
-        """Check if any feature uses the ask action mode."""
-        for section in (
-            "secret_scanning",
-            "prompt_injection",
-            "scan_pii",
-            "context_poisoning",
-        ):
-            sect = config.get(section, {})
-            if isinstance(sect, dict):
-                action = sect.get("action", "")
-                if isinstance(action, str) and action.startswith("ask"):
-                    return True
-        rules = config.get("permissions", {}).get("rules", [])
-        if isinstance(rules, list):
-            for rule in rules:
-                if isinstance(rule, dict):
-                    action = rule.get("action", "")
-                    if isinstance(action, str) and action.startswith("ask"):
-                        return True
-        return False
-
     hook_data = None
     response = None
+    attempt = None
     stdin_consumed = False
 
     try:
@@ -3227,9 +3208,8 @@ def main():
         if _cli_run_id:
             hook_data["_ai_guardian_run_id"] = _cli_run_id
 
-        timeout = _get_client_timeout(config=_hook_config)
-        if _hook_config and _has_ask_action(_hook_config):
-            timeout = max(timeout, 310.0)
+        timeout = get_hook_client_timeout(_hook_config)
+        ask_configured = config_uses_ask_action(_hook_config)
         remote_configured = _remote_url_configured()
         attempt = attempt_daemon_hook_request(
             hook_data,
@@ -3246,6 +3226,8 @@ def main():
                 action=get_on_scan_error_action(_hook_config),
             ),
             timeout=timeout,
+            ask_configured=ask_configured,
+            ask_fallback_action=get_ask_fallback_action(_hook_config),
         )
         response = attempt.response
         if response is not None:
@@ -3272,11 +3254,20 @@ def main():
             )
         )
 
-    response = ensure_hook_response(
-        hook_data if isinstance(hook_data, dict) else None,
-        response,
-        action=get_on_scan_error_action(_hook_config),
-    )
+    # ``attempt_daemon_hook_request`` may have already resolved an accepted
+    # Ask transport failure without replaying the request.  Preserve that
+    # protocol-safe result instead of applying on_scan_error a second time.
+    if not (
+        attempt is not None
+        and attempt.request_accepted
+        and isinstance(response, dict)
+        and response.get("_hook_failure")
+    ):
+        response = ensure_hook_response(
+            hook_data if isinstance(hook_data, dict) else None,
+            response,
+            action=get_on_scan_error_action(_hook_config),
+        )
 
     # Output JSON to stdout if needed (for Cursor). Codex requires a JSON
     # object for PostToolUse even when processing fails open; normalize at

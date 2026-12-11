@@ -44,9 +44,16 @@ DAEMON_START_RACE_WAIT_SECONDS = 2.0
 class HookDaemonConnectionError(RuntimeError):
     """A safe transport error with no endpoint, credential, or body details."""
 
-    def __init__(self, message: str, *, retryable_start: bool = False):
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable_start: bool = False,
+        request_accepted: bool = False,
+    ):
         super().__init__(message)
         self.retryable_start = retryable_start
+        self.request_accepted = request_accepted
 
 
 def _state_dir() -> Path:
@@ -367,9 +374,13 @@ def _open_remote_request(request: Request, *, timeout: float, tls: _TLSOptions):
     except URLError as exc:
         if isinstance(exc.reason, ssl.SSLCertVerificationError):
             raise HookDaemonConnectionError("daemon TLS verification failed") from None
-        raise HookDaemonConnectionError("daemon REST connection failed") from None
-    except (OSError, http.client.HTTPException, ValueError, TypeError):
-        raise HookDaemonConnectionError("daemon REST connection failed") from None
+        error = HookDaemonConnectionError("daemon REST connection failed")
+        error.request_accepted = isinstance(exc.reason, (TimeoutError, socket.timeout))
+        raise error from None
+    except (OSError, http.client.HTTPException, ValueError, TypeError) as exc:
+        error = HookDaemonConnectionError("daemon REST connection failed")
+        error.request_accepted = isinstance(exc, (TimeoutError, socket.timeout))
+        raise error from None
 
 
 def _send_remote(path: str, data, timeout: float = 5.0, *, method: str = "POST"):
@@ -392,15 +403,28 @@ def _send_remote(path: str, data, timeout: float = 5.0, *, method: str = "POST")
         request.add_header("Content-Type", "application/json")
     if token:
         request.add_header("Authorization", f"Bearer {token}")
-    with _open_remote_request(
-        request, timeout=timeout, tls=_TLSOptions.from_environment()
-    ) as response:
-        body = response.read(MAX_MESSAGE_SIZE + 1)
-        if len(body) > MAX_MESSAGE_SIZE:
-            raise HookDaemonConnectionError(
-                "daemon response exceeds the protocol limit"
-            )
-        return json.loads(body.decode("utf-8"))
+    response_opened = False
+    try:
+        with _open_remote_request(
+            request, timeout=timeout, tls=_TLSOptions.from_environment()
+        ) as response:
+            response_opened = True
+            body = response.read(MAX_MESSAGE_SIZE + 1)
+            if len(body) > MAX_MESSAGE_SIZE:
+                raise HookDaemonConnectionError(
+                    "daemon response exceeds the protocol limit"
+                )
+            return json.loads(body.decode("utf-8"))
+    except HTTPError as exc:
+        setattr(exc, "request_accepted", True)
+        raise
+    except Exception as exc:
+        setattr(
+            exc,
+            "request_accepted",
+            bool(getattr(exc, "request_accepted", False) or response_opened),
+        )
+        raise
 
 
 def _hook_payload(hook_data):
@@ -414,6 +438,7 @@ def _hook_payload(hook_data):
 
 def send_hook_request(hook_data, timeout: float = 2.0, *, raise_errors: bool = False):
     """Send a hook request over the configured local or remote transport."""
+    request_accepted = False
     try:
         data = _hook_payload(hook_data)
         if _remote_url_configured():
@@ -425,6 +450,9 @@ def send_hook_request(hook_data, timeout: float = 2.0, *, raise_errors: bool = F
                 "local daemon IPC is unavailable", retryable_start=True
             )
         try:
+            # Once the connection is established, a failed send is ambiguous:
+            # the daemon may have accepted a partial request already.
+            request_accepted = True
             sock.sendall(
                 _encode_message(
                     {"version": PROTOCOL_VERSION, "type": "hook", "data": data}
@@ -434,12 +462,18 @@ def send_hook_request(hook_data, timeout: float = 2.0, *, raise_errors: bool = F
         finally:
             sock.close()
         if not isinstance(response, dict) or response.get("type") != "response":
-            raise HookDaemonConnectionError("invalid daemon response envelope")
+            raise HookDaemonConnectionError(
+                "invalid daemon response envelope", request_accepted=True
+            )
         data = response.get("data")
         if not isinstance(data, dict):
-            raise HookDaemonConnectionError("invalid daemon response payload")
+            raise HookDaemonConnectionError(
+                "invalid daemon response payload", request_accepted=True
+            )
         return data
-    except Exception:
+    except Exception as exc:
+        if not hasattr(exc, "request_accepted"):
+            setattr(exc, "request_accepted", request_accepted)
         if raise_errors:
             raise
         return None

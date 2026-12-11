@@ -5,6 +5,8 @@ import logging
 from io import StringIO
 from unittest.mock import Mock, patch
 
+import pytest
+
 from ai_guardian_hook_runtime import main as runtime_main
 
 
@@ -66,6 +68,7 @@ def test_startup_failure_fail_closed_is_a_cursor_deny(capsys):
     hook_data = {
         "cursor_version": "0.50.0",
         "hook_event_name": "beforeShellExecution",
+        "command": "echo sensitive-content",
     }
     real_import = __import__
 
@@ -100,6 +103,98 @@ def test_startup_failure_fail_closed_is_a_cursor_deny(capsys):
     assert exit_code == 0
     assert response["permission"] == "deny"
     assert "temporary source error" not in captured.out
+
+
+def test_accepted_ask_timeout_blocks_without_direct_replay(monkeypatch, capsys):
+    """
+    USER EXPERIENCE: An accepted daemon Ask request times out -> deny once.
+
+    Expected User Experience:
+    - Cursor receives a valid deny response rather than an early allow.
+    - The short-lived hook does not import or invoke direct processing.
+    - The response contains no request content or approval details.
+    """
+    import builtins
+
+    hook_data = {
+        "cursor_version": "0.50.0",
+        "hook_event_name": "beforeShellExecution",
+    }
+    real_import = builtins.__import__
+
+    def fail_cli_import(name, *args, **kwargs):
+        if name == "ai_guardian.cli":
+            raise AssertionError("accepted Ask requests must not replay directly")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr("sys.argv", ["ai-guardian"])
+    monkeypatch.setattr("sys.stdin", StringIO(json.dumps(hook_data)))
+    monkeypatch.setenv(
+        "AI_GUARDIAN_CONFIG_INLINE",
+        '{"on_scan_error":"allow","prompt_injection":{"action":"ask"}}',
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_send_hook_request",
+        Mock(side_effect=TimeoutError()),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_is_daemon_running",
+        lambda: (_ for _ in ()).throw(AssertionError("no liveness retry")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+        lambda: (_ for _ in ()).throw(AssertionError("no daemon restart")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_stop_requested", lambda: False
+    )
+    monkeypatch.setattr("builtins.__import__", fail_cli_import)
+
+    assert runtime_main() == 0
+    response = json.loads(capsys.readouterr().out)
+    assert response["permission"] == "deny"
+    assert "sensitive-content" not in json.dumps(response)
+
+
+def test_cli_preserves_accepted_ask_failure_when_global_policy_allows(
+    monkeypatch, capsys
+):
+    """
+    USER EXPERIENCE: Qwen Ask transport failure -> preserve fail-closed result.
+
+    The package CLI must not reapply ``on_scan_error=allow`` to the bootstrap
+    response after the daemon request has already been resolved.
+    """
+    from ai_guardian import cli
+
+    hook_data = {"_ide_type": "qwen", "hook_event_name": "PreToolUse"}
+    monkeypatch.setattr("sys.argv", ["ai-guardian"])
+    monkeypatch.setattr("sys.stdin", StringIO(json.dumps(hook_data)))
+    monkeypatch.setattr(
+        "ai_guardian.cli._load_config_file",
+        lambda: (
+            {"on_scan_error": "allow", "prompt_injection": {"action": "ask"}},
+            None,
+        ),
+    )
+    monkeypatch.setattr(
+        "ai_guardian.daemon.client.send_hook_request",
+        Mock(side_effect=TimeoutError()),
+    )
+    monkeypatch.setattr(
+        "ai_guardian.daemon.client._remote_url_configured", lambda: False
+    )
+    monkeypatch.setattr("ai_guardian.cli._is_stop_requested", lambda: False)
+    monkeypatch.setattr(
+        "ai_guardian.cli.run_hook_direct",
+        Mock(side_effect=AssertionError("accepted Ask requests must not replay")),
+    )
+
+    with pytest.raises(SystemExit) as caught:
+        cli.main()
+
+    assert caught.value.code == 1
+    assert capsys.readouterr().out == ""
 
 
 def test_remote_daemon_failure_uses_direct_hook_without_local_start(capsys, caplog):
