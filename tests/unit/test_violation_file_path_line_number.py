@@ -245,6 +245,58 @@ class TestSensitiveViolationHistory:
                 is None
             )
 
+    def test_path_validation_rejects_known_directories_but_keeps_files_and_remote_paths(
+        self, monkeypatch, tmp_path
+    ):
+        self._allow_synthetic_paths(monkeypatch)
+        from ai_guardian.violations.command_context import sanitize_sensitive_file_path
+
+        source_file = tmp_path / "source.txt"
+        source_file.write_text("safe", encoding="utf-8")
+        source_directory = tmp_path / "project"
+        source_directory.mkdir()
+
+        assert sanitize_sensitive_file_path(str(source_file)) == str(source_file)
+        assert sanitize_sensitive_file_path(str(source_directory)) is None
+        assert (
+            sanitize_sensitive_file_path("/remote/runtime/project/source.txt")
+            == "/remote/runtime/project/source.txt"
+        )
+
+    def test_sensitive_history_uses_tool_output_for_directory_coordinates(
+        self, monkeypatch, tmp_path
+    ):
+        self._allow_synthetic_paths(monkeypatch)
+        from ai_guardian.violations.logger import ViolationLogger
+
+        source_directory = tmp_path / "project"
+        source_directory.mkdir()
+        with mock.patch.dict(os.environ, {"AI_GUARDIAN_CONFIG_DIR": str(tmp_path)}):
+            vl = ViolationLogger()
+            vl.log_violation(
+                violation_type="pii_detected",
+                blocked={
+                    "tool": "Read",
+                    "hook": "PostToolUse",
+                    "file_path": str(source_directory),
+                    "line_number": 857,
+                    "start_column": 24,
+                    "end_column": 66,
+                    "pii_count": 1,
+                    "pii_types": ["email"],
+                },
+                context={"action": "allow", "hook_event": "posttooluse"},
+            )
+            violations = vl.get_recent_violations(limit=10)
+
+        assert len(violations) == 1
+        assert violations[0]["blocked"] == {
+            "source_context": "tool_output",
+            "line_number": 857,
+            "start_column": 24,
+            "end_column": 66,
+        }
+
     def test_pretooluse_pii_retains_safe_path(self, monkeypatch):
         self._allow_synthetic_paths(monkeypatch)
         from ai_guardian.violations.logger import ViolationLogger

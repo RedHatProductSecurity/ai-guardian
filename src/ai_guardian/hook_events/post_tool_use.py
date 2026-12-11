@@ -584,7 +584,10 @@ def handle_post_tool_use(ctx=None, **kwargs):
                     logger.info(f"PostToolUse: inherited file_path={pretool_file}")
 
     # Resolve remote locators separately from local files and scan labels.
-    from ai_guardian.violations.command_context import sanitize_source_url
+    from ai_guardian.violations.command_context import (
+        has_usable_source_file,
+        sanitize_source_url,
+    )
 
     current_tool = str(normalized.tool_name or tool_name).casefold()
     is_url_output = current_tool == "webfetch"
@@ -607,6 +610,8 @@ def handle_post_tool_use(ctx=None, **kwargs):
     file_path_for_ctx = tool_input.get("file_path") or tool_input.get("path")
     if not file_path_for_ctx and pretool_ctx:
         file_path_for_ctx = pretool_ctx.get("file_path")
+    if file_path_for_ctx is not None and not has_usable_source_file(file_path_for_ctx):
+        file_path_for_ctx = None
     if is_url_output:
         file_path_for_ctx = None
 
@@ -627,7 +632,7 @@ def handle_post_tool_use(ctx=None, **kwargs):
         HAS_ANNOTATIONS
         and not is_url_output
         and pretool_ctx
-        and pretool_ctx.get("file_path")
+        and file_path_for_ctx
         and tool_output
     ):
         post_annotations_config, _ = _loaders._load_annotations_config()
@@ -645,9 +650,9 @@ def handle_post_tool_use(ctx=None, **kwargs):
                     "offensive_language",
                     "topic_blocking",
                 ),
-                file_path=pretool_ctx.get("file_path"),
+                file_path=file_path_for_ctx,
                 config=post_annotations_config,
-                source_content=read_annotation_source(pretool_ctx.get("file_path")),
+                source_content=read_annotation_source(file_path_for_ctx),
             )
             if post_ann_info:
                 original_lines = original_tool_output.splitlines()
@@ -998,11 +1003,12 @@ def handle_post_tool_use(ctx=None, **kwargs):
                 first_line = coordinates.get("line_number")
                 blocked_info = {
                     "tool": tool_identifier,
-                    "file_path": file_path_for_ctx,
                     **coordinates,
                     "redaction_count": len(redactions),
                     "redacted_types": [r["type"] for r in redactions],
                 }
+                if file_path_for_ctx:
+                    blocked_info["file_path"] = file_path_for_ctx
                 if is_url_output:
                     blocked_info["source_context"] = "tool_output"
                     if source_url:
@@ -1220,11 +1226,7 @@ def handle_post_tool_use(ctx=None, **kwargs):
 
     # PII scanning in PostToolUse (Issue #262)
     decoded_pii_error_message = None
-    pii_file_path = tool_input.get("file_path") or tool_input.get("path")
-    if not pii_file_path and pretool_ctx:
-        pii_file_path = pretool_ctx.get("file_path")
-    if is_url_output:
-        pii_file_path = None
+    pii_file_path = file_path_for_ctx
 
     # Cross-hook optimization: skip PII scan if PreToolUse skipped via ignore_files (#366)
     pii_skip_from_pretool = (

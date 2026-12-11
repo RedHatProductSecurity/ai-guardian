@@ -4,6 +4,7 @@ import logging
 import re
 from functools import lru_cache
 from ipaddress import IPv6Address
+from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import unquote, urlsplit, urlunsplit
 
@@ -149,7 +150,19 @@ def has_usable_source_file(file_path: object) -> bool:
         "<unknown>",
     }:
         return False
-    return not normalized.casefold().startswith("tool_result:")
+    if normalized.casefold().startswith("tool_result:"):
+        return False
+    try:
+        # A tool may return directory listings with the directory as its input
+        # path.  Keep unresolved paths for remote runtimes, but never treat a
+        # locally known directory as the source file for response coordinates.
+        if Path(normalized).is_dir():
+            return False
+    except (OSError, ValueError):
+        # Invalid, inaccessible, or runtime-specific paths remain unresolved;
+        # the persistence sanitizer still applies its independent checks.
+        pass
+    return True
 
 
 def sanitize_sensitive_file_path(file_path: object) -> Optional[str]:

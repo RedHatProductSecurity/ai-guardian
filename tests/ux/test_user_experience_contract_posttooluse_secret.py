@@ -186,6 +186,130 @@ def test_fetched_response_history_has_private_safe_source(
     assert "webfetch_output" not in serialized
 
 
+def test_directory_posttooluse_history_uses_tool_output_coordinates(
+    tmp_path, monkeypatch
+):
+    """USER EXPERIENCE: directory output is never presented as a source file.
+
+    A Read/listing response can carry the directory used by the tool as its
+    input path.  Its finding coordinates belong to the returned response, not
+    to a line in that directory, so history must retain only Tool output
+    context.
+    """
+    from ai_guardian.hook_processing import _ensure_hook_events_imported
+    from ai_guardian.violations.logger import ViolationLogger
+    from ai_guardian.violations import command_context
+
+    _ensure_hook_events_imported()
+    source_directory = tmp_path / "project"
+    source_directory.mkdir()
+    private_value = "DIRECTORY_LOCATOR_A1B2C3D4E5F6G7H8"
+    history = ViolationLogger(
+        log_path=tmp_path / "history.jsonl", config={"enabled": True}
+    )
+    monkeypatch.setattr(
+        command_context, "_source_path_is_verified_safe", lambda _: True
+    )
+    for target in (
+        "ai_guardian.hook_processing.ViolationLogger",
+        "ai_guardian.hook_events.post_tool_use.ViolationLogger",
+        "ai_guardian.violations.logger.ViolationLogger",
+    ):
+        monkeypatch.setattr(target, lambda **_kwargs: history)
+    monkeypatch.setattr(
+        "ai_guardian.hook_processing._handle_bootstrap_scan", lambda *_a, **_k: None
+    )
+    monkeypatch.setattr(
+        "ai_guardian.config.loaders._load_secret_scanning_config",
+        lambda: ({"enabled": True, "engines": ["gitleaks"]}, None),
+    )
+    monkeypatch.setattr(
+        "ai_guardian.config.loaders._load_secret_redaction_config",
+        lambda: ({"enabled": True, "action": "warn"}, None),
+    )
+    monkeypatch.setattr(
+        "ai_guardian.config.loaders._load_pii_config", lambda: (None, None)
+    )
+    monkeypatch.setattr(
+        "ai_guardian.hook_processing._load_pattern_server_config", lambda: None
+    )
+    monkeypatch.setattr(
+        "ai_guardian.scanners.password_likelihood.run_password_likelihood_scan",
+        lambda _content: None,
+    )
+    monkeypatch.setattr(
+        "ai_guardian.tools.policy.ToolPolicyChecker.check_tool_allowed",
+        lambda *_a, **_k: (True, None, "Read"),
+    )
+    observed_paths = []
+
+    def fake_check_secrets(_content, _filename, **kwargs):
+        observed_paths.append(kwargs.get("file_path"))
+        return True, "synthetic secret finding"
+
+    monkeypatch.setattr(
+        "ai_guardian.scanners.secret_scanning.check_secrets", fake_check_secrets
+    )
+    monkeypatch.setattr(
+        "ai_guardian.scanners.secret_scanning._last_secret_line_number", 2
+    )
+    monkeypatch.setattr(
+        "ai_guardian.scanners.secret_scanning._last_secret_start_column", 0
+    )
+    monkeypatch.setattr(
+        "ai_guardian.scanners.secret_scanning._last_secret_findings",
+        [{"end_line": 2, "end_column": len(private_value)}],
+    )
+    redactor = type(
+        "FakeRedactor",
+        (),
+        {
+            "redact": lambda self, _content: {
+                "redacted_text": "entries\n[REDACTED]",
+                "redactions": [
+                    {
+                        "type": "synthetic-secret",
+                        "position": len("entries\n"),
+                        "original_length": len(private_value),
+                        "line_number": 2,
+                        "strategy": "mask",
+                    }
+                ],
+            }
+        },
+    )()
+    monkeypatch.setattr(
+        "ai_guardian.scanners.secret_redactor.SecretRedactor",
+        lambda *_a, **_k: redactor,
+    )
+
+    hook_data = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Read",
+        "tool_use_id": "directory-read",
+        "tool_input": {"file_path": str(source_directory)},
+        "tool_response": {"output": f"entries\n{private_value}"},
+    }
+    with patch("sys.stdin", StringIO(json.dumps(hook_data))):
+        result = ai_guardian.process_hook_input()
+
+    assert result["exit_code"] == 0
+    assert private_value not in result["output"]
+    assert observed_paths and all(path is None for path in observed_paths)
+
+    records = history.get_recent_violations(limit=10)
+    sensitive = next(r for r in records if r["violation_type"] == "sensitive_finding")
+    assert sensitive["blocked"] == {
+        "source_context": "tool_output",
+        "line_number": 2,
+        "end_line": 2,
+        "start_column": 0,
+        "end_column": len(private_value),
+    }
+    redaction = next(r for r in records if r["violation_type"] == "secret_redaction")
+    assert "file_path" not in redaction["blocked"]
+
+
 class PostToolUseSecretBlockingTests(TestCase):
     """
     Tests verifying PostToolUse correctly blocks secrets when redaction is disabled.
