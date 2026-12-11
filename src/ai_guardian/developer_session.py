@@ -94,12 +94,20 @@ def is_current_project_path(
 
     try:
         project_root = (
-            Path(project_dir or get_project_dir()).expanduser().resolve(strict=False)
+            Path(  # lgtm[py/path-injection] - containment comparison only; never opened
+                project_dir or get_project_dir()
+            )
+            .expanduser()
+            .resolve(strict=False)
         )
-        candidate = Path(file_path).expanduser()
+        candidate = Path(file_path).expanduser()  # lgtm[py/path-injection]
         if not candidate.is_absolute():
             candidate = project_root / candidate
-        return candidate.resolve(strict=False).is_relative_to(project_root)
+        return candidate.resolve(
+            strict=False
+        ).is_relative_to(  # lgtm[py/path-injection]
+            project_root
+        )
     except (OSError, RuntimeError, TypeError, ValueError):
         return False
 
