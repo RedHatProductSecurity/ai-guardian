@@ -13,7 +13,7 @@ import socket
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterator, Optional, Tuple
 
 try:
     from ai_guardian_hook_client import (
@@ -44,6 +44,7 @@ HOOK_FAILURE_MESSAGE = (
     "AI Guardian hook process failed; operation blocked by " "on_scan_error=block."
 )
 HOOK_FAILURE_REASON = "Operation blocked by ai-guardian: hook process failure"
+ASK_APPROVAL_TIMEOUT_SECONDS = 310.0
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ class HookDaemonAttempt:
     response: Optional[Dict[str, Any]]
     diagnostic: HookDaemonDiagnostic
     retryable_start: bool = False
+    request_accepted: bool = False
 
 
 def attempt_daemon_hook_request(
@@ -76,6 +78,8 @@ def attempt_daemon_hook_request(
     request,
     normalize,
     timeout: float,
+    ask_configured: bool = False,
+    ask_fallback_action: Optional[str] = None,
 ) -> HookDaemonAttempt:
     """Try the daemon once, returning a safe reason when direct mode is needed.
 
@@ -83,12 +87,36 @@ def attempt_daemon_hook_request(
     package and make startup races and response failures directly testable.
     """
 
+    def _uncertain_request(
+        diagnostic: HookDaemonDiagnostic,
+        *,
+        request_accepted: bool,
+        retryable_start: bool = False,
+    ) -> HookDaemonAttempt:
+        if not request_accepted or not ask_configured:
+            return HookDaemonAttempt(
+                None,
+                diagnostic,
+                retryable_start=retryable_start,
+                request_accepted=request_accepted,
+            )
+
+        # A request which may already be running in the daemon must never be
+        # replayed in-process.  Resolve it once at this boundary instead.
+        failure_action = (
+            "block" if ask_fallback_action not in {"warn", "log-only"} else "allow"
+        )
+        return HookDaemonAttempt(
+            build_failure_response(hook_data, failure_action),
+            diagnostic,
+            request_accepted=True,
+        )
+
     def request_once() -> HookDaemonAttempt:
         try:
             response = request(hook_data, timeout=timeout)
-        except (TimeoutError, socket.timeout):
-            return HookDaemonAttempt(
-                None,
+        except (TimeoutError, socket.timeout) as exc:
+            return _uncertain_request(
                 HookDaemonDiagnostic(
                     (
                         "remote_request_timeout"
@@ -97,10 +125,11 @@ def attempt_daemon_hook_request(
                     ),
                     remote=remote_configured,
                 ),
+                request_accepted=bool(getattr(exc, "request_accepted", True)),
             )
         except Exception as exc:
-            return HookDaemonAttempt(
-                None,
+            retryable_start = bool(getattr(exc, "retryable_start", False))
+            return _uncertain_request(
                 HookDaemonDiagnostic(
                     (
                         "remote_request_failure"
@@ -109,7 +138,10 @@ def attempt_daemon_hook_request(
                     ),
                     remote=remote_configured,
                 ),
-                retryable_start=bool(getattr(exc, "retryable_start", False)),
+                request_accepted=bool(
+                    getattr(exc, "request_accepted", not retryable_start)
+                ),
+                retryable_start=retryable_start,
             )
 
         if response is None:
@@ -127,8 +159,7 @@ def attempt_daemon_hook_request(
         except Exception:
             normalized = None
         if not isinstance(normalized, dict) or normalized.get("_hook_failure"):
-            return HookDaemonAttempt(
-                None,
+            return _uncertain_request(
                 HookDaemonDiagnostic(
                     (
                         "remote_malformed_response"
@@ -137,10 +168,12 @@ def attempt_daemon_hook_request(
                     ),
                     remote=remote_configured,
                 ),
+                request_accepted=True,
             )
         return HookDaemonAttempt(
             normalized,
             HookDaemonDiagnostic("daemon_success", remote=remote_configured),
+            request_accepted=True,
         )
 
     if stop_requested:
@@ -370,35 +403,66 @@ def get_hook_client_timeout(config: Optional[Dict[str, Any]] = None) -> float:
     config = config if isinstance(config, dict) else _load_bootstrap_config()
     daemon_config = config.get("daemon", {})
     if not isinstance(daemon_config, dict):
-        return 2.0
-    try:
-        timeout = float(daemon_config.get("client_timeout_seconds", 2.0))
-    except (TypeError, ValueError):
-        return 2.0
-    return max(0.5, min(10.0, timeout))
+        timeout = 2.0
+    else:
+        try:
+            timeout = float(daemon_config.get("client_timeout_seconds", 2.0))
+        except (TypeError, ValueError):
+            timeout = 2.0
+    timeout = max(0.5, min(10.0, timeout))
+    if config_uses_ask_action(config):
+        return max(timeout, ASK_APPROVAL_TIMEOUT_SECONDS)
+    return timeout
+
+
+def _is_ask_action(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().lower().startswith("ask")
+
+
+def _iter_ask_actions(value: Any) -> Iterator[str]:
+    if isinstance(value, dict):
+        if value.get("enabled") is False:
+            return
+        action = value.get("action")
+        if _is_ask_action(action):
+            yield str(action).strip().lower()
+        for key, child in value.items():
+            if key != "action" and isinstance(key, str) and not key.startswith("_"):
+                yield from _iter_ask_actions(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _iter_ask_actions(child)
+
+
+def config_uses_ask_action(config: Optional[Dict[str, Any]]) -> bool:
+    """Return whether any configured policy can open the Ask UI.
+
+    The bootstrap path intentionally walks nested policy and registry-shaped
+    configuration rather than maintaining a second list of scanner sections.
+    This covers permissions, directory rules, current scanners, and future
+    registry entries without importing the application package.
+    """
+    return isinstance(config, dict) and any(_iter_ask_actions(config))
+
+
+def get_ask_fallback_action(config: Optional[Dict[str, Any]]) -> Optional[str]:
+    """Return the safe result for an unresolved Ask request.
+
+    Plain ``ask`` and unknown Ask suffixes enforce a block.  The two explicit
+    advisory modes continue without replaying the request.
+    """
+    actions = list(_iter_ask_actions(config)) if isinstance(config, dict) else []
+    if not actions:
+        return None
+    if any(action == "ask:warn" or action == "ask:log-only" for action in actions):
+        if all(action in {"ask:warn", "ask:log-only"} for action in actions):
+            return "warn" if "ask:warn" in actions else "log-only"
+    return "block"
 
 
 def _config_uses_ask_action(config: Dict[str, Any]) -> bool:
-    for section in (
-        "secret_scanning",
-        "prompt_injection",
-        "scan_pii",
-        "context_poisoning",
-    ):
-        values = config.get(section, {})
-        if isinstance(values, dict):
-            action = values.get("action", "")
-            if isinstance(action, str) and action.startswith("ask"):
-                return True
-    permissions = config.get("permissions", {})
-    rules = permissions.get("rules", []) if isinstance(permissions, dict) else []
-    if isinstance(rules, list):
-        for rule in rules:
-            if isinstance(rule, dict):
-                action = rule.get("action", "")
-                if isinstance(action, str) and action.startswith("ask"):
-                    return True
-    return False
+    """Compatibility wrapper for callers that used the old private helper."""
+    return config_uses_ask_action(config)
 
 
 def _prepare_hook_data(hook_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -897,8 +961,7 @@ def main():
     if isinstance(hook_data, dict):
         hook_data = _prepare_hook_data(hook_data)
         timeout = get_hook_client_timeout(config)
-        if _config_uses_ask_action(config):
-            timeout = max(timeout, 310.0)
+        ask_configured = config_uses_ask_action(config)
         attempt = attempt_daemon_hook_request(
             hook_data,
             remote_configured=bool(os.environ.get("AI_GUARDIAN_DAEMON_URL")),
@@ -912,6 +975,8 @@ def main():
                 data, daemon_response, action=action
             ),
             timeout=timeout,
+            ask_configured=ask_configured,
+            ask_fallback_action=get_ask_fallback_action(config),
         )
         if attempt.response is not None:
             return _emit_result(attempt.response)
@@ -931,12 +996,15 @@ def main():
 
 
 __all__ = [
+    "ASK_APPROVAL_TIMEOUT_SECONDS",
     "HOOK_FAILURE_MESSAGE",
     "HookDaemonAttempt",
     "HookDaemonDiagnostic",
     "attempt_daemon_hook_request",
     "build_failure_response",
+    "config_uses_ask_action",
     "ensure_hook_response",
+    "get_ask_fallback_action",
     "get_hook_client_timeout",
     "get_on_scan_error_action",
     "main",

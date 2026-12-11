@@ -16,6 +16,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import socket
 import ssl
 import stat
 from urllib.error import HTTPError, URLError
@@ -331,9 +332,21 @@ def open_daemon_request(
                 else TLS_IDENTITY_ERROR if code in {62, 64} else TLS_VERIFY_ERROR
             )
             raise DaemonConnectionError(message) from None
-        raise DaemonConnectionError(REST_CONNECTION_ERROR) from None
-    except (OSError, http.client.HTTPException):
-        raise DaemonConnectionError(REST_CONNECTION_ERROR) from None
+        error = DaemonConnectionError(REST_CONNECTION_ERROR)
+        setattr(
+            error,
+            "request_accepted",
+            isinstance(exc.reason, (TimeoutError, socket.timeout)),
+        )
+        raise error from None
+    except (OSError, http.client.HTTPException) as exc:
+        error = DaemonConnectionError(REST_CONNECTION_ERROR)
+        setattr(
+            error,
+            "request_accepted",
+            isinstance(exc, (TimeoutError, socket.timeout)),
+        )
+        raise error from None
     except (ValueError, TypeError):
         raise DaemonConnectionError(
             "Invalid daemon REST URL or request; check the configured endpoint."

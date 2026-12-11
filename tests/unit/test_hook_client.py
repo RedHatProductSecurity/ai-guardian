@@ -101,6 +101,29 @@ def test_local_tcp_daemon_is_supported_on_windows(tmp_path, monkeypatch):
     assert response["request"]["data"]["_daemon_cwd"]
 
 
+def test_local_timeout_marks_sent_request_as_accepted(monkeypatch):
+    class FakeSocket:
+        def sendall(self, _payload):
+            return None
+
+        def close(self):
+            return None
+
+    monkeypatch.delenv("AI_GUARDIAN_DAEMON_URL", raising=False)
+    monkeypatch.setattr(
+        "ai_guardian_hook_client._connect", lambda _timeout: FakeSocket()
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_client._decode_message",
+        lambda _sock, timeout: (_ for _ in ()).throw(TimeoutError()),
+    )
+
+    with pytest.raises(TimeoutError) as caught:
+        send_hook_request({}, timeout=1, raise_errors=True)
+
+    assert getattr(caught.value, "request_accepted", False) is True
+
+
 def test_local_tcp_rejects_stale_windows_pid_before_connect(tmp_path, monkeypatch):
     state_dir = tmp_path / "state"
     state_dir.mkdir()

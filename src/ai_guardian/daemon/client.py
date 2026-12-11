@@ -118,6 +118,7 @@ def _send_remote(path, data, timeout=5.0, *, raise_errors=False):
     address = f"[{host}]" if ":" in host else host
     url = f"{scheme}://{address}:{port}{path}"
 
+    response_opened = False
     try:
         from urllib.request import Request
 
@@ -130,13 +131,20 @@ def _send_remote(path, data, timeout=5.0, *, raise_errors=False):
         with open_daemon_request(
             req, timeout=timeout, tls=_remote_tls_options()
         ) as resp:
+            response_opened = True
             return json.loads(resp.read().decode("utf-8"))
     except DaemonConnectionError as exc:
+        setattr(
+            exc,
+            "request_accepted",
+            bool(getattr(exc, "request_accepted", False) or response_opened),
+        )
         if raise_errors:
             raise
         logger.warning("%s", exc)
         return None
-    except Exception:
+    except Exception as exc:
+        setattr(exc, "request_accepted", response_opened or hasattr(exc, "code"))
         if raise_errors:
             raise
         logger.debug("Remote daemon request failed")
@@ -248,6 +256,7 @@ def send_hook_request(hook_data, timeout=2.0, *, raise_errors=False):
             return _send_remote("/api/hook", data, timeout=timeout, raise_errors=True)
         return _send_remote("/api/hook", data, timeout=timeout)
 
+    request_accepted = False
     try:
         sock = _connect(timeout)
         if sock is None:
@@ -255,20 +264,32 @@ def send_hook_request(hook_data, timeout=2.0, *, raise_errors=False):
 
         try:
             request = make_hook_request(data)
+            # A failed send is ambiguous after the socket is connected; the
+            # daemon may have accepted a partial request already.
+            request_accepted = True
             sock.sendall(encode_message(request))
             response = decode_message(sock, timeout=timeout)
 
             if response.get("type") == "response":
-                return response.get("data")
-            return None
+                data = response.get("data")
+                if isinstance(data, dict):
+                    return data
+                error = ValueError("invalid daemon response payload")
+                setattr(error, "request_accepted", True)
+                raise error
+            error = ValueError("invalid daemon response envelope")
+            setattr(error, "request_accepted", True)
+            raise error
         finally:
             sock.close()
 
-    except (socket.error, socket.timeout, ConnectionError, ValueError):
+    except (socket.error, socket.timeout, ConnectionError, ValueError) as exc:
+        setattr(exc, "request_accepted", request_accepted)
         if raise_errors:
             raise
         return None
     except Exception as e:
+        setattr(e, "request_accepted", request_accepted)
         if raise_errors:
             raise
         logger.debug(f"Daemon request failed: {e}")

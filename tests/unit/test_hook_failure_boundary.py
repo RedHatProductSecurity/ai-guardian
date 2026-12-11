@@ -15,11 +15,15 @@ from ai_guardian.constants import HookEvent
 from ai_guardian.hook_adapters import BaseAgentAdapter, CodexAdapter, CursorAdapter
 from ai_guardian.hook_processing import process_hook_data
 from ai_guardian_hook_runtime import (
+    ASK_APPROVAL_TIMEOUT_SECONDS,
     HOOK_FAILURE_MESSAGE,
     HookDaemonDiagnostic,
     attempt_daemon_hook_request,
     build_failure_response,
+    config_uses_ask_action,
     ensure_hook_response,
+    get_ask_fallback_action,
+    get_hook_client_timeout,
     main as runtime_main,
 )
 
@@ -27,6 +31,139 @@ from ai_guardian_hook_runtime import (
 def _json_output(result):
     assert isinstance(result.get("output"), str)
     return json.loads(result["output"])
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"secret_scanning": {"action": "ask"}},
+        {"password_likelihood": {"action": "ask:warn"}},
+        {"command_credential_scanning": {"action": "ask"}},
+        {"http_request_credential_scanning": {"action": "ask"}},
+        {"prompt_injection": {"action": "ask"}},
+        {"context_poisoning": {"action": "ask"}},
+        {"supply_chain": {"action": "ask"}},
+        {"scan_offensive": {"action": "ask"}},
+        {"canary_detection": {"action": "ask"}},
+        {"topic_blocking": {"action": "ask"}},
+        {"config_file_scanning": {"action": "ask"}},
+        {"code_scanning": {"action": "ask"}},
+        {"ssrf_protection": {"action": "ask"}},
+        {"directory_rules": {"action": "ask"}},
+        {"permissions": {"rules": [{"action": "ask"}]}},
+        {"future_registry": {"entries": [{"action": "ask:log-only"}]}},
+    ],
+)
+def test_config_uses_one_authoritative_ask_detector(config):
+    """Every Ask-capable policy shape shares the bootstrap detector."""
+    assert config_uses_ask_action(config) is True
+
+
+def test_ask_detector_ignores_comments_and_timeout_is_bounded():
+    config = {
+        "_comment_action": "ask",
+        "daemon": {"client_timeout_seconds": 1},
+        "secret_scanning": {"action": "block"},
+    }
+
+    assert config_uses_ask_action(config) is False
+    assert (
+        config_uses_ask_action({"secret_scanning": {"enabled": False, "action": "ask"}})
+        is False
+    )
+    assert get_hook_client_timeout(config) == 1.0
+    assert (
+        get_hook_client_timeout(
+            {
+                "daemon": {"client_timeout_seconds": 1},
+                "password_likelihood": {"action": "ask"},
+            }
+        )
+        == ASK_APPROVAL_TIMEOUT_SECONDS
+    )
+
+
+def test_accepted_ask_timeout_resolves_once_as_value_free_block():
+    hook_data = {
+        "cursor_version": "0.50.0",
+        "hook_event_name": "beforeShellExecution",
+        "command": "echo sensitive-content",
+    }
+    request = Mock(side_effect=TimeoutError())
+    start = Mock(side_effect=AssertionError("accepted request must not restart"))
+    is_running = Mock(side_effect=AssertionError("accepted request needs no liveness"))
+
+    attempt = attempt_daemon_hook_request(
+        hook_data,
+        remote_configured=False,
+        stop_requested=False,
+        is_running=is_running,
+        start=start,
+        request=request,
+        normalize=lambda _data, response: response,
+        timeout=ASK_APPROVAL_TIMEOUT_SECONDS,
+        ask_configured=True,
+        ask_fallback_action="block",
+    )
+
+    assert attempt.request_accepted is True
+    assert attempt.response is not None
+    assert attempt.response["_hook_failure"] is True
+    assert _json_output(attempt.response)["permission"] == "deny"
+    assert request.call_count == 1
+    assert start.call_count == 0
+    assert is_running.call_count == 0
+    assert "sensitive-content" not in json.dumps(attempt.response)
+
+
+def test_accepted_advisory_ask_timeout_continues_without_replay():
+    hook_data = {
+        "cursor_version": "0.50.0",
+        "hook_event_name": "beforeShellExecution",
+    }
+
+    attempt = attempt_daemon_hook_request(
+        hook_data,
+        remote_configured=True,
+        stop_requested=False,
+        is_running=Mock(),
+        start=Mock(),
+        request=Mock(side_effect=TimeoutError()),
+        normalize=lambda _data, response: response,
+        timeout=ASK_APPROVAL_TIMEOUT_SECONDS,
+        ask_configured=True,
+        ask_fallback_action=get_ask_fallback_action(
+            {"topic_blocking": {"action": "ask:warn"}}
+        ),
+    )
+
+    assert attempt.request_accepted is True
+    assert _json_output(attempt.response) == {"permission": "allow"}
+
+
+def test_pre_acceptance_failure_remains_eligible_for_direct_fallback():
+    class PreAcceptanceFailure(RuntimeError):
+        retryable_start = True
+        request_accepted = False
+
+    request = Mock(side_effect=PreAcceptanceFailure("daemon unavailable"))
+    attempt = attempt_daemon_hook_request(
+        {"_ide_type": "claude"},
+        remote_configured=False,
+        stop_requested=False,
+        is_running=Mock(return_value=False),
+        start=Mock(return_value=False),
+        request=request,
+        normalize=lambda _data, response: response,
+        timeout=2.0,
+        ask_configured=True,
+        ask_fallback_action="block",
+    )
+
+    assert attempt.response is None
+    assert attempt.request_accepted is False
+    assert attempt.diagnostic.reason == "local_start_failure"
+    assert request.call_count == 1
 
 
 def test_startup_import_failure_uses_cursor_fail_open_response(capsys):
