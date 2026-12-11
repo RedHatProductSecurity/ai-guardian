@@ -163,6 +163,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Directory-safe sensitive violation locations (#3058):** Treat known
+  directories and project roots inside the active workspace as tool-output
+  coordinates rather than source files. Bound metadata classification to that
+  workspace without following links or reparse points; outside, network, and
+  foreign-runtime paths remain unresolved locators rather than authorizing
+  arbitrary filesystem probes.
 - **Foreground Console browser navigation (#3046):** Tray Console and
   Violations actions, plus notification View actions, now complete the shared
   browser restore/focus handoff instead of leaving an already-open browser
