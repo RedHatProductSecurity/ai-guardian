@@ -212,7 +212,20 @@ def test_dependency_light_startup_failure_respects_installed_fail_closed_contrac
 
     monkeypatch.setattr("sys.argv", ["ai-guardian", "--ide", "goose"])
     monkeypatch.setattr("sys.stdin", StringIO(json.dumps(payload())))
-    with patch("builtins.__import__", side_effect=failed_import):
+    with (
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_send_hook_request", return_value=None
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_is_daemon_running", return_value=False
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+            return_value=False,
+        ),
+        patch("ai_guardian_hook_runtime._bootstrap_stop_requested", return_value=False),
+        patch("builtins.__import__", side_effect=failed_import),
+    ):
         assert runtime_main() == 1
     captured = capsys.readouterr()
     assert captured.out == ""

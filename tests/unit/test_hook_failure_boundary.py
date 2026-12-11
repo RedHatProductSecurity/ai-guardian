@@ -3,7 +3,10 @@
 import json
 import builtins
 import os
+import subprocess
+import sys
 from io import StringIO
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
@@ -13,6 +16,7 @@ from ai_guardian.hook_adapters import BaseAgentAdapter, CodexAdapter, CursorAdap
 from ai_guardian.hook_processing import process_hook_data
 from ai_guardian_hook_runtime import (
     HOOK_FAILURE_MESSAGE,
+    HookDaemonDiagnostic,
     attempt_daemon_hook_request,
     build_failure_response,
     ensure_hook_response,
@@ -45,6 +49,17 @@ def test_startup_import_failure_uses_cursor_fail_open_response(capsys):
         ),
         patch("sys.argv", ["ai-guardian"]),
         patch("sys.stdin", StringIO(json.dumps(hook_data))),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_send_hook_request", return_value=None
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_is_daemon_running", return_value=False
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+            return_value=False,
+        ),
+        patch("ai_guardian_hook_runtime._bootstrap_stop_requested", return_value=False),
         patch("builtins.__import__", side_effect=fail_cli_import),
     ):
         exit_code = runtime_main()
@@ -75,6 +90,17 @@ def test_startup_import_failure_uses_codex_posttooluse_json(capsys):
         ),
         patch("sys.argv", ["ai-guardian"]),
         patch("sys.stdin", StringIO(json.dumps(hook_data))),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_send_hook_request", return_value=None
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_is_daemon_running", return_value=False
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+            return_value=False,
+        ),
+        patch("ai_guardian_hook_runtime._bootstrap_stop_requested", return_value=False),
         patch("builtins.__import__", side_effect=fail_cli_import),
     ):
         exit_code = runtime_main()
@@ -105,6 +131,17 @@ def test_startup_import_failure_uses_cursor_fail_closed_response(capsys):
         ),
         patch("sys.argv", ["ai-guardian"]),
         patch("sys.stdin", StringIO(json.dumps(hook_data))),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_send_hook_request", return_value=None
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_is_daemon_running", return_value=False
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+            return_value=False,
+        ),
+        patch("ai_guardian_hook_runtime._bootstrap_stop_requested", return_value=False),
         patch("builtins.__import__", side_effect=fail_cli_import),
     ):
         exit_code = runtime_main()
@@ -217,12 +254,13 @@ def test_malformed_daemon_response_follows_selected_policy():
 def test_daemon_attempt_diagnostics_do_not_start_local_daemon(kwargs, reason):
     """Remote and explicitly stopped hooks never launch a local daemon."""
     start = lambda: pytest.fail("daemon must not start")
+    request = lambda *_args, **_kwargs: None
     result = attempt_daemon_hook_request(
         {},
         **kwargs,
         is_running=lambda: False,
         start=start,
-        request=lambda *_args, **_kwargs: pytest.fail("request must not run"),
+        request=request,
         normalize=lambda *_args: {},
         timeout=2.0,
     )
@@ -236,13 +274,14 @@ def test_daemon_attempt_recovers_when_competing_hook_wins_startup_race():
     """A second liveness check avoids direct fallback after a startup race."""
     running = iter((False, True))
     start = lambda: False
+    requests = iter((None, {"output": "{}", "exit_code": 0}))
     result = attempt_daemon_hook_request(
         {"event": "PreToolUse"},
         remote_configured=False,
         stop_requested=False,
         is_running=lambda: next(running),
         start=start,
-        request=lambda *_args, **_kwargs: {"output": "{}", "exit_code": 0},
+        request=lambda *_args, **_kwargs: next(requests),
         normalize=lambda *_args: {"output": "{}", "exit_code": 0},
         timeout=2.0,
     )
@@ -276,6 +315,236 @@ def test_daemon_attempt_distinguishes_timeout_and_malformed_response():
 
     assert timeout.diagnostic.reason == "request_timeout"
     assert malformed.diagnostic.reason == "malformed_response"
+
+
+def test_daemon_attempt_uses_one_request_on_healthy_local_daemon():
+    """A healthy local daemon does not receive a redundant liveness ping."""
+    request = Mock(return_value={"output": "{}", "exit_code": 0})
+    running = Mock(side_effect=AssertionError("healthy path must not ping"))
+    start = Mock(side_effect=AssertionError("healthy path must not start"))
+
+    result = attempt_daemon_hook_request(
+        {"hook_event_name": "PreToolUse"},
+        remote_configured=False,
+        stop_requested=False,
+        is_running=running,
+        start=start,
+        request=request,
+        normalize=lambda _data, response: response,
+        timeout=2.0,
+    )
+
+    assert result.response == {"output": "{}", "exit_code": 0}
+    request.assert_called_once()
+    running.assert_not_called()
+    start.assert_not_called()
+
+
+def test_local_timeout_does_not_restart_or_duplicate_a_hook_request():
+    """A connected daemon timeout falls back instead of replaying the hook."""
+    request = Mock(side_effect=TimeoutError)
+    running = Mock(return_value=False)
+    start = Mock(side_effect=AssertionError("timed-out daemon must not restart"))
+
+    result = attempt_daemon_hook_request(
+        {"hook_event_name": "PreToolUse"},
+        remote_configured=False,
+        stop_requested=False,
+        is_running=running,
+        start=start,
+        request=request,
+        normalize=lambda _data, response: response,
+        timeout=2.0,
+    )
+
+    assert result.response is None
+    assert result.diagnostic.reason == "request_timeout"
+    request.assert_called_once()
+    running.assert_not_called()
+    start.assert_not_called()
+
+
+def test_remote_daemon_attempt_uses_authenticated_request_without_health_preflight():
+    """A healthy remote daemon receives only its authenticated hook request."""
+    request = Mock(return_value={"output": "{}", "exit_code": 0})
+    running = Mock(side_effect=AssertionError("remote path must not health-check"))
+    start = Mock(side_effect=AssertionError("remote path must not start"))
+
+    result = attempt_daemon_hook_request(
+        {"hook_event_name": "PreToolUse"},
+        remote_configured=True,
+        stop_requested=False,
+        is_running=running,
+        start=start,
+        request=request,
+        normalize=lambda _data, response: response,
+        timeout=2.0,
+    )
+
+    assert result.response == {"output": "{}", "exit_code": 0}
+    request.assert_called_once()
+    running.assert_not_called()
+    start.assert_not_called()
+
+
+def test_explicit_stop_skips_remote_daemon_request():
+    """An operator stop marker keeps remote hooks on direct policy handling."""
+    request = Mock(side_effect=AssertionError("explicit stop must skip remote"))
+
+    result = attempt_daemon_hook_request(
+        {"hook_event_name": "PreToolUse"},
+        remote_configured=True,
+        stop_requested=True,
+        is_running=Mock(side_effect=AssertionError("must not health-check")),
+        start=Mock(side_effect=AssertionError("must not start")),
+        request=request,
+        normalize=lambda _data, response: response,
+        timeout=2.0,
+    )
+
+    assert result.response is None
+    assert result.diagnostic == HookDaemonDiagnostic("explicit_stop", remote=True)
+    request.assert_not_called()
+
+
+def test_runtime_daemon_success_does_not_import_full_cli(monkeypatch, capsys):
+    """A daemon-successful hook stays in the stdlib bootstrap process."""
+    import builtins
+
+    hook_data = {
+        "cursor_version": "0.50.0",
+        "hook_event_name": "beforeSubmitPrompt",
+        "prompt": "safe",
+    }
+    real_import = builtins.__import__
+
+    def fail_cli_import(name, *args, **kwargs):
+        if name == "ai_guardian.cli":
+            raise AssertionError("full CLI imported on daemon success")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr("sys.argv", ["ai-guardian"])
+    monkeypatch.setattr("sys.stdin", StringIO(json.dumps(hook_data)))
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_INLINE", '{"on_scan_error":"allow"}')
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_send_hook_request",
+        lambda _data, **_kwargs: {"output": '{"continue":true}', "exit_code": 0},
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_is_daemon_running",
+        lambda: (_ for _ in ()).throw(AssertionError("healthy path must not ping")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+        lambda: (_ for _ in ()).throw(AssertionError("healthy path must not start")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_stop_requested", lambda: False
+    )
+    monkeypatch.setattr("builtins.__import__", fail_cli_import)
+
+    assert runtime_main() == 0
+    assert json.loads(capsys.readouterr().out) == {"continue": True}
+
+
+def test_project_ask_action_preserves_extended_daemon_timeout(
+    monkeypatch, tmp_path, capsys
+):
+    """Project ask rules still receive the long approval timeout in bootstrap."""
+    project_config = tmp_path / "project.json"
+    project_config.write_text(
+        json.dumps(
+            {
+                "secret_scanning": {"action": "ask:block"},
+                "permissions": [{"action": "ask:command"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    global_dir = tmp_path / "global"
+    global_dir.mkdir()
+    (global_dir / "ai-guardian.json").write_text(
+        json.dumps({"permissions": [{"action": "ask:global"}]}), encoding="utf-8"
+    )
+    observed = {}
+
+    def send(_data, timeout, **_kwargs):
+        observed["timeout"] = timeout
+        return {"output": '{"continue":true}', "exit_code": 0}
+
+    hook_data = {
+        "cursor_version": "0.50.0",
+        "hook_event_name": "beforeSubmitPrompt",
+    }
+    monkeypatch.setattr("sys.argv", ["ai-guardian"])
+    monkeypatch.setattr("sys.stdin", StringIO(json.dumps(hook_data)))
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(tmp_path / "global"))
+    monkeypatch.setenv("AI_GUARDIAN_PROJECT_CONFIG", str(project_config))
+    monkeypatch.delenv("AI_GUARDIAN_CONFIG_INLINE", raising=False)
+    monkeypatch.setattr("ai_guardian_hook_runtime._bootstrap_send_hook_request", send)
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_is_daemon_running",
+        lambda: (_ for _ in ()).throw(AssertionError("healthy path must not ping")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+        lambda: (_ for _ in ()).throw(AssertionError("healthy path must not start")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_stop_requested", lambda: False
+    )
+
+    assert runtime_main() == 0
+    assert observed["timeout"] == 310.0
+    assert json.loads(capsys.readouterr().out) == {"continue": True}
+
+
+def test_subprocess_healthy_hook_imports_no_application_package(tmp_path):
+    """The real bootstrap import boundary remains package-free in a new process."""
+    source_dir = Path(__file__).resolve().parents[2] / "src"
+    code = r"""
+import io
+import json
+import sys
+
+import ai_guardian_hook_runtime as runtime
+
+runtime._bootstrap_send_hook_request = lambda _data, **_kwargs: {
+    "output": '{"continue":true}',
+    "exit_code": 0,
+}
+runtime._bootstrap_is_daemon_running = lambda: False
+runtime._bootstrap_start_daemon_background = lambda: False
+runtime._bootstrap_stop_requested = lambda: False
+sys.argv = ["ai-guardian"]
+sys.stdin = io.StringIO(json.dumps({
+    "cursor_version": "0.50.0",
+    "hook_event_name": "beforeSubmitPrompt",
+}))
+result = runtime.main()
+modules = sorted(
+    name for name in sys.modules
+    if name == "ai_guardian" or name.startswith("ai_guardian.")
+)
+print("MODULES=" + repr(modules), file=sys.stderr)
+raise SystemExit(result)
+"""
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(source_dir)
+    environment["AI_GUARDIAN_CONFIG_DIR"] = str(tmp_path / "config")
+    environment["AI_GUARDIAN_PROJECT_CONFIG"] = str(tmp_path / "missing.json")
+    environment["AI_GUARDIAN_CONFIG_INLINE"] = '{"on_scan_error":"allow"}'
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {"continue": True}
+    assert result.stderr.strip() == "MODULES=[]"
 
 
 @pytest.mark.parametrize(

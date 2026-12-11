@@ -126,6 +126,71 @@ def _normalize_codex_post_tool_use_output(hook_data, output):
     return output
 
 
+def run_hook_direct(
+    hook_data,
+    *,
+    stdin_consumed=True,
+    config=None,
+    daemon_diagnostic=None,
+):
+    """Run direct hook processing after the dependency-light daemon attempt."""
+    if config is None:
+        try:
+            config, _ = _load_config_file()
+        except Exception:
+            config = None
+
+    if daemon_diagnostic is not None:
+        logger.warning(
+            "Daemon hook path fell back to direct processing",
+            extra={"hook_daemon_diagnostic": daemon_diagnostic},
+        )
+
+    try:
+        # Check persisted pause state before direct-mode fallback (#1319)
+        from ai_guardian.daemon.state import DaemonState
+        from ai_guardian.violations.notifications import (
+            direct_hook_notification_handoff,
+        )
+
+        with direct_hook_notification_handoff():
+            if DaemonState.is_paused_on_disk(cwd=os.getcwd()):
+                logger.info(
+                    "Scanning paused (persisted state), skipping direct fallback"
+                )
+                response = process_paused_omp_identity(hook_data)
+                if response is None:
+                    response = {"output": "{}", "exit_code": 0}
+            elif hook_data is not None:
+                response = process_hook_data(hook_data)
+            elif stdin_consumed:
+                response = build_failure_response(
+                    None, get_on_scan_error_action(config)
+                )
+            else:
+                response = process_hook_input()
+    except Exception as exc:
+        logger.error("Hook fallback failed: %s", exc)
+        response = build_failure_response(
+            hook_data if isinstance(hook_data, dict) else None,
+            get_on_scan_error_action(config),
+        )
+
+    response = ensure_hook_response(
+        hook_data if isinstance(hook_data, dict) else None,
+        response,
+        action=get_on_scan_error_action(config),
+    )
+
+    output = _normalize_codex_post_tool_use_output(hook_data, response.get("output"))
+    if response.get("_failure_message"):
+        print(response["_failure_message"], file=sys.stderr)
+    if output:
+        print(output, flush=True)
+        sys.stdout.flush()
+    return int(response["exit_code"])
+
+
 def _ensure_daemon_started():
     """Auto-start daemon if not running. Silent — no output on success or failure."""
     local_daemon = False
@@ -3199,35 +3264,13 @@ def main():
             )
 
     if response is None:
-        try:
-            # Check persisted pause state before direct-mode fallback (#1319)
-            from ai_guardian.daemon.state import DaemonState
-            from ai_guardian.violations.notifications import (
-                direct_hook_notification_handoff,
+        sys.exit(
+            run_hook_direct(
+                hook_data,
+                stdin_consumed=stdin_consumed,
+                config=_hook_config,
             )
-
-            with direct_hook_notification_handoff():
-                if DaemonState.is_paused_on_disk(cwd=os.getcwd()):
-                    logger.info(
-                        "Scanning paused (persisted state), skipping direct fallback"
-                    )
-                    response = process_paused_omp_identity(hook_data)
-                    if response is None:
-                        response = {"output": "{}", "exit_code": 0}
-                elif hook_data is not None:
-                    response = process_hook_data(hook_data)
-                elif stdin_consumed:
-                    response = build_failure_response(
-                        None, get_on_scan_error_action(_hook_config)
-                    )
-                else:
-                    response = process_hook_input()
-        except Exception as e:
-            logger.error("Hook fallback failed: %s", e)
-            response = build_failure_response(
-                hook_data if isinstance(hook_data, dict) else None,
-                get_on_scan_error_action(_hook_config),
-            )
+        )
 
     response = ensure_hook_response(
         hook_data if isinstance(hook_data, dict) else None,
