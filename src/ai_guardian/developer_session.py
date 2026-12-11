@@ -2,7 +2,7 @@
 
 import json
 import logging
-from pathlib import Path
+import os
 from typing import Any, Mapping, Optional
 
 from ai_guardian.config.utils import get_config_dir, get_project_dir
@@ -89,26 +89,19 @@ def is_current_project_path(
     file_path: Any, *, project_dir: Optional[str] = None
 ) -> bool:
     """Return whether *file_path* resolves inside the active project directory."""
-    if not isinstance(file_path, (str, Path)) or not str(file_path).strip():
+    if not isinstance(file_path, (str, os.PathLike)) or not str(file_path).strip():
         return False
 
     try:
-        project_root = (
-            Path(  # lgtm[py/path-injection] - containment comparison only; never opened
-                project_dir or get_project_dir()
-            )
-            .expanduser()
-            .resolve(strict=False)
+        project_root = os.path.realpath(
+            os.path.expanduser(os.fspath(project_dir or get_project_dir()))
         )
-        candidate = Path(file_path).expanduser()  # lgtm[py/path-injection]
-        if not candidate.is_absolute():
-            candidate = project_root / candidate
-        return candidate.resolve(
-            strict=False
-        ).is_relative_to(  # lgtm[py/path-injection]
-            project_root
-        )
-    except (OSError, RuntimeError, TypeError, ValueError):
+        candidate = os.path.expanduser(os.fspath(file_path))
+        if not os.path.isabs(candidate):
+            candidate = os.path.join(project_root, candidate)
+        candidate = os.path.realpath(candidate)
+        return os.path.commonpath((candidate, project_root)) == project_root
+    except (OSError, TypeError, ValueError):
         return False
 
 
