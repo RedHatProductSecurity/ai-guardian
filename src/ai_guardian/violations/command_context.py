@@ -157,8 +157,8 @@ def has_usable_source_file(file_path: object) -> bool:
         # path.  Keep unresolved paths for remote runtimes, but never treat a
         # locally known directory as the source file for response coordinates.
         # This is a metadata-only type probe; no file contents are accessed.
-        candidate = Path(normalized)  # lgtm[py/path-injection]
-        if candidate.is_dir():  # lgtm[py/path-injection]
+        candidate = Path(normalized)  # codeql[py/path-injection]
+        if candidate.is_dir():  # codeql[py/path-injection]
             return False
     except (OSError, ValueError):
         # Invalid, inaccessible, or runtime-specific paths remain unresolved;
