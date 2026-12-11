@@ -426,7 +426,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         safe_post_output_replacement=True,
         cli_capable=True,
         cli_executables=("opencode",),
-        safe_prompt_replacement=True,
+        safe_prompt_replacement=False,
         hook_simulator_support=True,
     ),
     IDEIntegration(
@@ -452,7 +452,7 @@ SUPPORTED_IDE_REGISTRY: Tuple[IDEIntegration, ...] = (
         ),
         cli_capable=True,
         cli_executables=("kilo", "kilocode"),
-        safe_prompt_replacement=True,
+        safe_prompt_replacement=False,
         validated_cli_version="7.8.27",
         required_plugin_callbacks=(
             "chat.message",

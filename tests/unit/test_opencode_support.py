@@ -351,7 +351,7 @@ def test_v2_plugin_template_uses_domain_hooks():
 
 
 def test_v1_blocked_prompt_is_replaced_with_a_safe_nonempty_message():
-    """V1 keeps the new session by replacing, not emptying, the blocked turn."""
+    """V1 keeps the new session and fails closed on prompt replacements."""
     prompt_hook = _OPENCODE_PLUGIN_TS.split("async 'chat.message'", maxsplit=1)[
         1
     ].split("async 'tool.execute.after'", maxsplit=1)[0]
@@ -364,11 +364,14 @@ def test_v1_blocked_prompt_is_replaced_with_a_safe_nonempty_message():
     assert "messageID: firstPart.messageID" in prompt_hook
     assert "synthetic: true" in prompt_hook
     assert "output.parts.length = 0" not in prompt_hook
-    assert "message: `${result.error ||" in prompt_hook
+    assert "result.updatedPrompt !== undefined" in prompt_hook
+    assert "result.blocked = true" in prompt_hook
+    assert "AI Guardian prompt findings remain blocking" in prompt_hook
+    assert "message: `${result.error ||" not in prompt_hook
 
 
 def test_v2_prompt_blocks_replace_all_input_with_a_fixed_safe_notice():
-    """Blocked prompts are replaced before OpenCode admits the user turn."""
+    """Blocked prompts are replaced and stale replacements remain blocked."""
     prompt_hook = _OPENCODE_PLUGIN_V2_TS.split(
         "await ctx.session.hook('prompt'", maxsplit=1
     )[1].split("await ctx.tool.hook('execute.before'", maxsplit=1)[0]
@@ -382,9 +385,9 @@ def test_v2_prompt_blocks_replace_all_input_with_a_fixed_safe_notice():
     assert "files: []" in prompt_hook
     assert "agents: []" in prompt_hook
     assert "skills: []" in prompt_hook
-    assert "await recordSecurityNotice(" in prompt_hook
+    assert "await recordSecurityNotice(" not in prompt_hook
     assert "throw new Error('Blocked by ai-guardian')" not in prompt_hook
-    assert "result.error || 'AI Guardian detected sensitive prompt content.'" in (
+    assert "result.error || 'AI Guardian detected sensitive prompt content.'" not in (
         prompt_hook
     )
 

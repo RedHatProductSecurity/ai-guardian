@@ -5,7 +5,6 @@ hook data as JSON to ai-guardian via stdin, using the same protocol
 as Claude Code. Detection relies on opencode_version field or env var.
 """
 
-import json
 from typing import ClassVar, Dict, List, Optional
 
 from ai_guardian.constants import HookEvent, OPENCODE_TOOL_MAP
@@ -58,7 +57,7 @@ class OpenCodeAdapter(BaseAgentAdapter):
         tool_name: Optional[str] = None,
         modified_prompt: Optional[str] = None,
     ) -> Dict:
-        """Return a host-owned sanitized prompt replacement when verified."""
+        """Keep prompt findings blocking; prompt replacement is not supported."""
         response = super().format_response(
             has_secrets=has_secrets,
             error_message=error_message,
@@ -73,32 +72,12 @@ class OpenCodeAdapter(BaseAgentAdapter):
         if modified_prompt is None:
             return response
 
-        if has_secrets or hook_event != HookEvent.PROMPT or not modified_prompt:
-            return super().format_response(
-                has_secrets=True,
-                error_message=(
-                    "AI Guardian could not safely replace the prompt; submission blocked."
-                ),
-                hook_event=HookEvent.PROMPT,
-                violation_type=violation_type,
-            )
-
-        try:
-            payload = json.loads(response.get("output", ""))
-            if not isinstance(payload, dict):
-                raise ValueError("Unexpected OpenCode response shape")
-            payload["updatedPrompt"] = modified_prompt
-            response["output"] = json.dumps(payload)
-        except (TypeError, ValueError):
-            return super().format_response(
-                has_secrets=True,
-                error_message=(
-                    "AI Guardian could not safely replace the prompt; submission blocked."
-                ),
-                hook_event=HookEvent.PROMPT,
-                violation_type=violation_type,
-            )
-        return response
+        return super().format_response(
+            has_secrets=True,
+            error_message="AI Guardian prompt findings remain blocking.",
+            hook_event=HookEvent.PROMPT,
+            violation_type=violation_type,
+        )
 
     def normalize_input(self, hook_data: Dict) -> NormalizedHookInput:
         result = super().normalize_input(hook_data)

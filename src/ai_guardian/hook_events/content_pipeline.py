@@ -13,6 +13,7 @@ from ai_guardian.config.utils import is_feature_enabled
 from ai_guardian.constants import HookEvent, ViolationType, ActionMode
 from ai_guardian.developer_session import (
     NON_BLOCKING_FINDINGS_NOTICE,
+    is_non_blocking_findings_allowed,
     should_downgrade_blocking_finding,
 )
 from ai_guardian.hook_events.utils import (
@@ -364,7 +365,11 @@ def run_content_pipeline(
         ctx is not None
         and hook_event == HookEvent.PROMPT
         and safe_prompt_replacement
-        and _post_scan_ctx.non_blocking_findings_enabled
+        and is_non_blocking_findings_allowed(
+            enabled=_post_scan_ctx.non_blocking_findings_enabled,
+            hook_event=hook_event,
+            file_path=file_path,
+        )
     ):
         submitted_prompt = hook_data.get("prompt")
         # OCR, system-tag removal, or other prompt transformations mean the
@@ -891,7 +896,11 @@ def _handle_pii_result(
 
     session_override_applied = (
         should_downgrade_blocking_finding(
-            enabled=_post_scan_ctx.non_blocking_findings_enabled,
+            enabled=is_non_blocking_findings_allowed(
+                enabled=_post_scan_ctx.non_blocking_findings_enabled,
+                hook_event=getattr(_post_scan_ctx, "hook_event", None),
+                file_path=pii_file_path2,
+            ),
             action=configured_pii_action,
             detected=pii_result.detected,
             scan_error=pii_result.extra.get("scan_error"),

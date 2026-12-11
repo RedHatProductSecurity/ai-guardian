@@ -248,23 +248,22 @@ daemon captures this value at startup; a missing or malformed value denies
 access.
 
 This CLI-access setting does not change scanner enforcement. The separate,
-default-off `developer_session.non_blocking_findings` option allows successful
-findings whose configured action is `block` to appear as advisory diagnostics
-instead. Scanning and violation logging continue, and the user sees the finding
-diagnostic. Non-sensitive findings also include an explicit note that the
-trusted developer-session option allowed the operation. The option is effective
-only when `developer_session.enabled` is also `true`.
+default-off `developer_session.non_blocking_findings` option is a dangerous
+project-development exception: successful findings whose configured action is
+`block` may appear as advisory diagnostics only when the finding is in content
+under the current project directory. Scanning and violation logging continue,
+and the user sees the finding diagnostic. Non-sensitive findings also include an
+explicit note that the trusted developer-session option allowed the operation.
+The option is effective only when `developer_session.enabled` is also `true`.
 
-Sensitive findings are only relaxed when the host contract can replace the
-model-visible content with a sanitized version. For supported PostToolUse
-secret and PII results, AI Guardian redacts the output and preserves the
-scanner's existing diagnostic message. OpenCode V1/V2 can also replace the
-submitted prompt with verified redacted text and show the scanner diagnostic.
-If redaction or host replacement cannot be verified, the finding remains
-blocking. Replacement is tool-specific: Claude Code Bash output and Cursor
-non-MCP results are not treated as replaceable. Prompt/tool-input findings on
-hosts without verified prompt replacement remain blocking even when this option
-is enabled. See the [agent support matrix](AGENT_SUPPORT.md) for host-specific
+User prompts are never eligible for this override, even when a host reports a
+project directory alongside the prompt. Tool inputs and outputs without a
+verifiable in-project file path remain blocking. Sensitive project-file output
+is relaxed only when the host safely replaces it with verified sanitized content;
+otherwise it remains blocking. For supported PostToolUse secret and PII results,
+AI Guardian redacts the output and preserves the scanner's existing diagnostic
+message. Prompt protection remains blocking on every host, including OpenCode
+V1/V2. See the [agent support matrix](AGENT_SUPPORT.md) for host-specific
 limits.
 
 Configured `warn`, `log-only`, and `ask` actions are unchanged. Scanner and hook

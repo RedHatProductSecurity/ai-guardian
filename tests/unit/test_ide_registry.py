@@ -124,7 +124,7 @@ def test_safe_prompt_replacement_is_limited_to_verified_integrations():
         if integration.safe_prompt_replacement
     }
 
-    assert safe_integrations == {"opencode", "kilo"}
+    assert safe_integrations == set()
 
 
 def test_cli_capable_integrations_have_executable_and_identity_metadata():
@@ -229,7 +229,7 @@ def test_kilo_registry_records_verified_post_output_replacement():
 
     assert integration.post_output_transform is True
     assert integration.safe_post_output_replacement is True
-    assert integration.safe_prompt_replacement is True
+    assert integration.safe_prompt_replacement is False
     assert integration.validated_cli_version == "7.8.27"
     assert integration.required_plugin_callbacks == (
         "chat.message",

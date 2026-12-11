@@ -2,11 +2,17 @@
 
 import json
 import logging
+import os
 from typing import Any, Mapping, Optional
 
-from ai_guardian.config.utils import get_config_dir
+from ai_guardian.config.utils import get_config_dir, get_project_dir
+from ai_guardian.constants import HookEvent
 
 logger = logging.getLogger(__name__)
+
+_NON_BLOCKING_FINDING_EVENTS = frozenset(
+    event.value for event in HookEvent if event is not HookEvent.PROMPT
+)
 
 DEVELOPER_SESSION_SECTION = "developer_session"
 NON_BLOCKING_FINDINGS_OPTION = "non_blocking_findings"
@@ -77,6 +83,50 @@ def should_downgrade_blocking_finding(
 ) -> bool:
     """Only successful detections with an explicit block action are relaxed."""
     return enabled is True and detected is True and action == "block" and not scan_error
+
+
+def is_current_project_path(
+    file_path: Any, *, project_dir: Optional[str] = None
+) -> bool:
+    """Return whether *file_path* resolves inside the active project directory."""
+    if not isinstance(file_path, (str, os.PathLike)) or not str(file_path).strip():
+        return False
+
+    try:
+        project_root = os.path.realpath(
+            os.path.expanduser(os.fspath(project_dir or get_project_dir()))
+        )
+        candidate = os.path.expanduser(os.fspath(file_path))
+        if not os.path.isabs(candidate):
+            candidate = os.path.join(project_root, candidate)
+        candidate = os.path.realpath(candidate)
+        return os.path.commonpath((candidate, project_root)) == project_root
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def is_non_blocking_findings_allowed(
+    *,
+    enabled: bool,
+    hook_event: Any,
+    file_path: Any,
+    project_dir: Optional[str] = None,
+) -> bool:
+    """Limit the trusted-session override to content in the active project.
+
+    User prompts and non-canonical events are always excluded, even when a host
+    reports a project path alongside the prompt. Missing or out-of-project paths
+    fail closed.
+    """
+    if enabled is not True:
+        return False
+
+    event_value = getattr(hook_event, "value", hook_event)
+    event_key = str(event_value or "").casefold().replace("-", "").replace("_", "")
+    if event_key not in _NON_BLOCKING_FINDING_EVENTS:
+        return False
+
+    return is_current_project_path(file_path, project_dir=project_dir)
 
 
 def non_blocking_finding_advisory_message(diagnostic: Optional[str]) -> str:

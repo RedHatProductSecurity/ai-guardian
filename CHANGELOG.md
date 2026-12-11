@@ -127,6 +127,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workflow definition or unrelated test count cannot certify an integration.
 
 ### Changed
+- **Project-scoped non-blocking findings (#3044):** Restrict the trusted-session
+  advisory override to successful findings with a verifiable path inside the
+  current project. User prompts, unscoped tool content, and scanner errors remain
+  blocking, and Global Settings now highlights that enabling this dangerous
+  option reduces AI Guardian protection.
 - **Canonical violation severity taxonomy (#3034):** Persisted violation and
   policy-decision outputs now use `none`, `info`, `warning`, `high`, and
   `critical`. Scanner-specific `low`, `medium`, and `error` labels are

@@ -287,7 +287,7 @@ a CI definition or unrelated passing-test totals cannot close these gates.
   [Release Readiness run 44684917315, Kilo job](https://github.com/RedHatProductSecurity/ai-guardian/actions/runs/44684917315/job/136116840310),
   commit `ea8b8eb5ca09126c0866372a0dd2da487a67db5e`, platform `ubuntu-26.04`,
   exact Kilo CLI **7.8.27**. All 14 applicable cases passed, including secret
-  findings blocked, prompt replacement, native Bash/Write cases, pre-tool denial
+   findings blocked, fixed prompt refusal, native Bash/Write cases, pre-tool denial
   and allow behavior, post-tool secret/PII handling, clean execution, and the
   additional correlated MCP-version check. Smoke image manifest:
   `sha256:c890fa25bbba6d71c53955a245e7233c5524c0db474f471720ccbe302dcfdf86`.

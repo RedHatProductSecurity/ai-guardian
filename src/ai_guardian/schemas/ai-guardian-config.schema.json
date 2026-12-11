@@ -18,7 +18,7 @@
         "non_blocking_findings": {
           "type": "boolean",
           "default": false,
-          "description": "When enabled is also true, allow successful findings configured with action=block as advisory diagnostics when a verified host/tool contract can safely replace sensitive content. Supported PostToolUse secret and PII output is redacted and the scanner diagnostic remains visible. Sensitive prompt findings may be relaxed only where the host safely replaces the submitted prompt with verified redacted text (currently OpenCode V1/V2); prompt/tool-input findings without replacement support remain blocking. If sanitization or replacement cannot be verified, it blocks. Scanning and violation logging continue; warn, log-only, and ask actions are unchanged. Scanner and hook errors continue to follow on_scan_error, including fail-closed blocking. Protected global configuration only. Default: false."
+          "description": "When enabled is also true, allow successful action=block findings as advisory diagnostics only for content with a verifiable path inside the current project. User prompts always remain blocking, as do tool inputs/outputs without an in-project path and scanner or hook errors. Supported sensitive project-file output is relaxed only when a verified host contract replaces it with sanitized content; otherwise it blocks. Scanning and violation logging continue; warn, log-only, and ask actions are unchanged. Protected global configuration only. This dangerous option reduces AI Guardian protection. Default: false."
         }
       },
       "additionalProperties": false

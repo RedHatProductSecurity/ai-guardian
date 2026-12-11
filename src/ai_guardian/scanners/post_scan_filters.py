@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ai_guardian.constants import HookEvent, normalize_violation_severity
 from ai_guardian.developer_session import (
+    is_non_blocking_findings_allowed,
     non_blocking_finding_advisory_message,
     should_downgrade_blocking_finding,
 )
@@ -444,11 +445,16 @@ def apply_post_scan_pipeline(
         "secret_detected",
         "pii_detected",
     }
+    non_blocking_scope_allowed = is_non_blocking_findings_allowed(
+        enabled=ctx.non_blocking_findings_enabled,
+        hook_event=ctx.hook_event,
+        file_path=file_path or result.file_path,
+    )
     block_downgraded = (
         not private_candidate
         and (not sensitive_input_finding or sensitive_replacement_verified)
         and should_downgrade_blocking_finding(
-            enabled=ctx.non_blocking_findings_enabled,
+            enabled=non_blocking_scope_allowed,
             action=(result.extra.get("action", "block") if result.extra else "block"),
             detected=result.detected,
             scan_error=result.extra.get("scan_error") if result.extra else None,

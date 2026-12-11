@@ -231,10 +231,10 @@ def test_prompt_secret_stays_blocked_when_hook_cannot_replace_input(
     assert secret_value not in json.dumps(payload)
 
 
-def test_opencode_prompt_secret_is_redacted_and_diagnostic_remains_visible(
+def test_opencode_prompt_secret_remains_blocked_when_non_blocking_enabled(
     isolated_hook_config, monkeypatch
 ):
-    """USER EXPERIENCE: OpenCode submits only sanitized prompt text and a diagnostic."""
+    """USER EXPERIENCE: the trusted-session option never relaxes prompts."""
     monkeypatch.setattr(
         "ai_guardian.hook_processing.is_non_blocking_findings_enabled",
         lambda: True,
@@ -271,18 +271,18 @@ def test_opencode_prompt_secret_is_redacted_and_diagnostic_remains_visible(
     result = process_hook_data(hook)
     payload = json.loads(result["output"])
 
-    assert result.get("_blocked") is not True
-    assert payload.get("updatedPrompt") == "Please inspect this value: [REDACTED]"
+    assert result.get("_blocked") is True
+    assert payload.get("decision") == "block"
     assert diagnostic in payload.get("systemMessage", "")
-    assert "non-blocking findings option" in payload.get("systemMessage", "")
+    assert "updatedPrompt" not in payload
     assert submitted_prompt not in json.dumps(payload)
     assert secret_value not in json.dumps(payload)
 
 
-def test_kilo_chat_message_secret_is_redacted_before_prompt_submission(
+def test_kilo_chat_message_secret_remains_blocked_before_prompt_submission(
     isolated_hook_config, monkeypatch
 ):
-    """USER EXPERIENCE: Kilo's chat.message submits only sanitized prompt text."""
+    """USER EXPERIENCE: Kilo prompts remain blocked in trusted sessions."""
     monkeypatch.setattr(
         "ai_guardian.hook_processing.is_non_blocking_findings_enabled",
         lambda: True,
@@ -319,12 +319,10 @@ def test_kilo_chat_message_secret_is_redacted_before_prompt_submission(
     result = process_hook_data(hook)
     payload = json.loads(result["output"])
 
-    assert result.get("_blocked") is not True
-    assert payload.get("updatedPrompt") == (
-        "Please inspect this synthetic value: [REDACTED]"
-    )
+    assert result.get("_blocked") is True
+    assert payload.get("decision") == "block"
     assert diagnostic in payload.get("systemMessage", "")
-    assert "non-blocking findings option" in payload.get("systemMessage", "")
+    assert "updatedPrompt" not in payload
     assert submitted_prompt not in json.dumps(payload)
     assert secret_value not in json.dumps(payload)
 
@@ -376,10 +374,10 @@ def test_kilo_chat_message_secret_is_blocked_before_prompt_submission(
     assert secret_value not in json.dumps(payload)
 
 
-def test_opencode_prompt_pii_is_redacted_when_trusted_session_is_enabled(
+def test_opencode_prompt_pii_remains_blocked_when_trusted_session_is_enabled(
     isolated_hook_config, monkeypatch
 ):
-    """USER EXPERIENCE: OpenCode submits only redacted PII prompt text."""
+    """USER EXPERIENCE: OpenCode prompt PII remains blocked."""
     monkeypatch.setattr(
         "ai_guardian.hook_processing.is_non_blocking_findings_enabled",
         lambda: True,
@@ -398,11 +396,10 @@ def test_opencode_prompt_pii_is_redacted_when_trusted_session_is_enabled(
     result = process_hook_data(hook)
     payload = json.loads(result["output"])
 
-    assert result.get("_blocked") is not True
-    assert "[REDACTED]" in payload.get("updatedPrompt", "")
-    assert pii_value not in payload.get("updatedPrompt", "")
+    assert result.get("_blocked") is True
+    assert payload.get("decision") == "block"
+    assert "updatedPrompt" not in payload
     assert "PII" in payload.get("systemMessage", "")
-    assert "non-blocking findings option" in payload.get("systemMessage", "")
     assert pii_value not in json.dumps(payload)
 
 
@@ -603,6 +600,33 @@ def test_post_tool_pii_finding_is_advisory_but_still_logged(
     violation_logger.log_sensitive_finding.assert_called_once()
 
 
+def test_trusted_post_tool_out_of_project_finding_remains_blocked(
+    isolated_hook_config, monkeypatch
+):
+    """USER EXPERIENCE: unscoped tool content is never made advisory."""
+    monkeypatch.setattr(
+        "ai_guardian.hook_processing.is_non_blocking_findings_enabled",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "ai_guardian.config.loaders._load_secret_scanning_config",
+        lambda: ({"enabled": True, "ignore_files": [], "ignore_tools": []}, None),
+    )
+    hook = {
+        "hook_event_name": "PostToolUse",
+        "tool_use": {"name": "Read", "input": {"file_path": "/tmp/outside.txt"}},
+        "tool_response": {"output": "Synthetic SSN: 123-45-6789"},
+    }
+
+    result = process_hook_data(hook)
+    response = json.loads(result["output"])
+
+    assert result.get("_blocked", False) is True
+    assert response.get("decision") == "block"
+    assert "PII" in response.get("systemMessage", "")
+    assert "updatedToolOutput" not in json.dumps(response)
+
+
 def test_post_tool_pii_scan_error_remains_blocked(isolated_hook_config, monkeypatch):
     """USER EXPERIENCE: a PII scan failure is not downgraded as a finding."""
     monkeypatch.setattr(
@@ -716,7 +740,10 @@ def test_post_tool_block_scanner_findings_are_advisory_and_logged(
     )
     hook = {
         "hook_event_name": "PostToolUse",
-        "tool_use": {"name": "Bash", "input": {"command": "printf safe"}},
+        "tool_use": {
+            "name": "Read",
+            "input": {"file_path": "src/example-output.txt"},
+        },
         "tool_response": {"output": "Safe-looking synthetic output"},
     }
 
