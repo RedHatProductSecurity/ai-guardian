@@ -329,7 +329,7 @@ def test_plugin_checksum_verifies_sibling_release_downloads(tmp_path):
         if step.get("name") == "Write plugin checksum"
     )
     assert checksum["working-directory"] == "${{ env.MODULE_DIR }}/dist"
-    filename = "ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so"
+    filename = "ai-guardian-bifrost-range-2.6.0-2.6.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so"
     (tmp_path / filename).write_bytes(b"synthetic plugin asset")
     script = checksum["run"].replace("${{ matrix.artifact }}", filename)
     created = subprocess.run(
@@ -607,12 +607,23 @@ def test_bifrost_runtime_matrix_expands_each_tested_host(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     matrix = json.loads(output.read_text().removeprefix("matrix="))["include"]
-    assert len(matrix) == 4
-    assert {item["host_version"] for item in matrix} == {
-        "2.6.0",
-        "2.7.0",
-        "2.8.0",
-        "2.9.0",
-    }
-    assert {item["range_id"] for item in matrix} == {"bifrost-2.6.0-2.9.0"}
+    assert len(matrix) == 1
+    assert {item["host_version"] for item in matrix} == {"2.6.0"}
+    assert {item["range_id"] for item in matrix} == {"bifrost-2.6.0"}
     assert {item["bifrost_build_version"] for item in matrix} == {"2.6.0"}
+
+
+def test_bifrost_runtime_checks_abi_before_dynamic_plugin_load():
+    workflow = yaml.safe_load(
+        (WORKFLOW_DIR / "bifrost-runtime-contract.yml").read_text()
+    )
+    run = next(
+        step["run"]
+        for step in workflow["jobs"]["runtime-contract"]["steps"]
+        if step.get("name") == "Run contract tests in pinned runtime image"
+    )
+
+    assert "scripts/verify_bifrost_plugin_abi.sh" in run
+    assert run.index("scripts/verify_bifrost_plugin_abi.sh") < run.index(
+        '"$loader_dir/plugin-loader"'
+    )

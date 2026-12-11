@@ -9,10 +9,13 @@ of every Bifrost provider, API, or deployment mode.
 
 Release Readiness invokes the reusable
 `.github/workflows/bifrost-runtime-contract.yml` workflow once per qualified
-compatibility range. For the current range, the same plugin built from Bifrost
-v2.6.0 is loaded and contract-tested against host sources v2.6.0, v2.7.0,
-v2.8.0, and v2.9.0 on the canonical Linux amd64 tuple. The architecture build
-workflow builds one artifact per range for both Linux amd64 and arm64.
+compatibility range. The current contract advertises only the exact Bifrost
+v2.6.0 source revision `172617bb045c6f43d697843c115e64f0155ed143` with Go
+1.27.4, and loads that plugin against the matching v2.6.0 host on the canonical
+Linux amd64 tuple. The architecture build workflow builds one artifact per
+range for both Linux amd64 and arm64. Bifrost v2.7.0 through v2.9.0 are not
+advertised: their host dependency graphs differed from the v2.6.0-built plugin
+and require separately qualified host-aligned artifacts.
 The test lane covers:
 
 - clean allow and explicit daemon denial, including terminal 403 behavior;
@@ -24,6 +27,12 @@ The test lane covers:
 - buffered streaming enforcement and cancellation/failure handling;
 - provider-native credential isolation; and
 - supported MCP request, argument, and result enforcement.
+
+Before the dynamic loader runs, the runtime workflow verifies the selected Go
+toolchain and compares the build and host external module graphs. A mismatch
+fails with the range, build/host versions and immutable revisions, plus a
+sanitized module diff; it never prints service environment values or proceeds
+to `plugin.Open`.
 
 The workflow publishes only a value-free JSON test summary. Detailed synthetic
 payloads remain inside the ephemeral runner. The architecture-specific

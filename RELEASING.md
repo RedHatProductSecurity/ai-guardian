@@ -125,7 +125,7 @@ Each RC contains the same supported downloadable artifact types as a stable rele
 - Four OpenShell middleware archives: Linux x86_64/ARM64 GNU and macOS
   x86_64/ARM64. Every archive contains the executable, README and Apache license.
 - One Linux glibc Bifrost plugin per qualified compatibility range and architecture
-  (currently two assets for `>=2.6.0,<=2.9.0`), with individual `.sha256`
+  (currently two assets for the exact range `>=2.6.0,<=2.6.0`), with individual `.sha256`
   sidecars. Each range is built from a pinned Bifrost revision and Go toolchain,
   then loaded against every listed tested host revision; all artifact names,
   sidecars, and provenance bindings must be complete and unique. Darwin and

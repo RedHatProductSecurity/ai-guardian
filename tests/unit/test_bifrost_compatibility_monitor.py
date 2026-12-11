@@ -182,7 +182,7 @@ def test_resolve_annotated_tag_and_read_candidate_go_requirement(monkeypatch):
 
 
 def _monitor_fixture(monkeypatch, *, latest_bifrost="2.5.0", latest_go="1.27.4"):
-    versions = ["2.6.0", "2.7.0", "2.8.0", "2.9.0"]
+    versions = ["2.6.0"]
     if latest_bifrost not in versions:
         versions.append(latest_bifrost)
     monkeypatch.setattr(

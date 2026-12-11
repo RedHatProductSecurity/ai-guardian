@@ -1430,10 +1430,10 @@ jobs:
           import json
           cfg = json.load(open('$CFG_PATH'))
           assert cfg['violation_logging']['mirror_remote_violations'] is False
-          assert cfg['violation_notifications'] == {
-              'by_type': {},
-              'email': {'recipient': ''},
-          }
+           notifications = cfg['violation_notifications']
+           assert notifications['by_type'] == {}
+           assert notifications['email']['recipient'] == ''
+           assert notifications['minimum_severity'] == 'critical'
           print(f'  Keys: {sorted(cfg.keys())[:5]}...')
           print(f'  Valid JSON: yes')
             "
