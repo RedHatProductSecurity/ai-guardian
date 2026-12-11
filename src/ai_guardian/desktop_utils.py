@@ -15,13 +15,15 @@ logger = logging.getLogger(__name__)
 
 
 def open_url(url: str) -> bool:
-    """Open *url* in the default browser and raise the window on Linux.
+    """Open *url* in the default browser and focus its window on Linux.
 
     On KDE/GNOME the browser may stay minimized after ``xdg-open``
     navigates to the URL.  This function opens the URL normally, then
-    attempts to raise the browser window in a background thread using
+    attempts to restore and focus the browser window using
     (in order): ``kdotool`` (KDE Wayland), ``xdotool`` (X11), or
-    ``wmctrl`` (X11).  Silently continues if none is installed.
+    ``wmctrl`` (X11).  Silently continues if none is installed.  The
+    bounded focus handoff uses a non-daemon thread so detached notification
+    workers do not exit before the browser can be restored.
 
     Resolve Linux desktop handlers through GIO, including Flatpak/desktop IDs
     which are not executable names. Return whether a launcher accepted the URL,
@@ -87,8 +89,8 @@ def open_url_after_startup(
 
 
 def _raise_browser_window(delay: float = 0.5) -> None:
-    """Try to raise the browser window after a short delay."""
-    threading.Thread(target=_activate, args=(delay,), daemon=True).start()
+    """Try to restore and focus the browser window after a short delay."""
+    threading.Thread(target=_activate, args=(delay,), daemon=False).start()
 
 
 def _activate(delay: float) -> None:
@@ -102,12 +104,21 @@ def _activate(delay: float) -> None:
 
 def _try_kdotool() -> bool:
     try:
-        subprocess.run(
-            ["kdotool", "search", "--class", _BROWSER_CLASSES, "windowactivate"],
+        result = subprocess.run(
+            [
+                "kdotool",
+                "search",
+                "--class",
+                _BROWSER_CLASSES,
+                "windowstate",
+                "--remove",
+                "MINIMIZED",
+                "windowactivate",
+            ],
             capture_output=True,
             timeout=3,
         )
-        return True
+        return result.returncode == 0
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
     except Exception:
@@ -116,7 +127,7 @@ def _try_kdotool() -> bool:
 
 def _try_xdotool() -> bool:
     try:
-        subprocess.run(
+        result = subprocess.run(
             [
                 "xdotool",
                 "search",
@@ -124,12 +135,13 @@ def _try_xdotool() -> bool:
                 "1",
                 "--class",
                 _BROWSER_CLASSES,
+                "windowmap",
                 "windowactivate",
             ],
             capture_output=True,
             timeout=3,
         )
-        return True
+        return result.returncode == 0
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
     except Exception:

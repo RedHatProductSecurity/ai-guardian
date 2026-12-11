@@ -9,6 +9,7 @@ paths = [
     ".wolf/buglog.json",
     "tests",
     "CHANGELOG.md",
+    "tests/ux/test_user_experience_contract_developer_session_findings.py",
 ]
 
 [prompt_injection.allowlist]
