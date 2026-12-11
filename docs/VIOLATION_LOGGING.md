@@ -148,6 +148,19 @@ positions are exposed by Console/CLI/MCP/SDK views through bounded field
 projections; malformed legacy locator values are omitted. Command-credential
 findings retain only fixed labels and argument positions.
 
+Directory classification is a bounded, best-effort metadata check within the
+active project, not a filesystem authorization check. Relative paths are checked
+against that project rather than a daemon's process directory. Known directories
+in that scope are omitted as file locators; their positions refer to tool output.
+Links and Windows reparse points are not followed. Outside-project, network-share,
+foreign-runtime, parent-traversal, and inaccessible paths remain unresolved
+locators, subject to the same privacy checks. Consequently, an outside-project
+directory cannot be classified locally and may remain a locator. A filesystem or
+drive root does not grant machine-wide probe scope. Stored locators retain their
+original spelling; no local normalization is persisted.
+The check is advisory classification: filesystem entries can change concurrently,
+so subsequent reads, rescans, and annotations must enforce their own access policy.
+
 For URL-backed `webfetch` / `WebFetch` responses, sensitive findings and redaction
 events can additionally retain `blocked.source_url`. This is a sanitized **request
 URL**, not a file path or a verified redirect destination. HTTP(S) locators are

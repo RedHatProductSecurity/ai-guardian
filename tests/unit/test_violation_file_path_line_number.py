@@ -2,8 +2,12 @@
 
 import json
 import os
+import stat
 import tempfile
+from types import SimpleNamespace
 from unittest import mock
+
+import pytest
 
 
 class TestToolPermissionViolationFilePath:
@@ -255,6 +259,9 @@ class TestSensitiveViolationHistory:
         source_file.write_text("safe", encoding="utf-8")
         source_directory = tmp_path / "project"
         source_directory.mkdir()
+        monkeypatch.setattr(
+            "ai_guardian.config.utils.get_project_dir", lambda: str(tmp_path)
+        )
 
         assert sanitize_sensitive_file_path(str(source_file)) == str(source_file)
         assert sanitize_sensitive_file_path(str(source_directory)) is None
@@ -262,6 +269,167 @@ class TestSensitiveViolationHistory:
             sanitize_sensitive_file_path("/remote/runtime/project/source.txt")
             == "/remote/runtime/project/source.txt"
         )
+
+    def test_directory_probe_uses_active_project_for_relative_paths(
+        self, monkeypatch, tmp_path
+    ):
+        from ai_guardian.violations.command_context import has_usable_source_file
+
+        project = tmp_path / "project"
+        project.mkdir()
+        (project / "directory").mkdir()
+        (project / "file.txt").write_text("safe", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(
+            "ai_guardian.config.utils.get_project_dir", lambda: str(project)
+        )
+
+        assert not has_usable_source_file(str(project))
+        assert not has_usable_source_file("directory")
+        assert has_usable_source_file("file.txt")
+        assert has_usable_source_file("missing.txt")
+
+    def test_outside_paths_are_not_probed(self, monkeypatch, tmp_path):
+        from ai_guardian.violations.command_context import has_usable_source_file
+
+        project = tmp_path / "project"
+        project.mkdir()
+        sibling = tmp_path / "project-sibling"
+        sibling.mkdir()
+        monkeypatch.setattr(
+            "ai_guardian.config.utils.get_project_dir", lambda: str(project)
+        )
+        paths = [
+            str(sibling),
+            "../project-sibling",
+            str(tmp_path / "remote" / "file.txt"),
+            r"\\server\share\directory",
+            "//server/share/directory",
+        ]
+        if os.name != "nt":
+            paths.extend([r"C:\remote\file.txt", r"\remote\file.txt"])
+        with (
+            mock.patch(
+                "os.stat", side_effect=AssertionError("unexpected metadata probe")
+            ),
+            mock.patch(
+                "os.lstat", side_effect=AssertionError("unexpected metadata probe")
+            ),
+        ):
+            for path in paths:
+                assert has_usable_source_file(path)
+
+    def test_directory_probe_preserves_workspace_case(self, monkeypatch, tmp_path):
+        from ai_guardian.violations.command_context import has_usable_source_file
+
+        project = tmp_path / "CaseSensitiveProject"
+        project.mkdir()
+        directory = project / "Directory"
+        directory.mkdir()
+        monkeypatch.setattr(
+            "ai_guardian.config.utils.get_project_dir", lambda: str(project)
+        )
+        with (
+            mock.patch("os.path.normcase", side_effect=lambda value: value.lower()),
+            mock.patch("os.lstat", wraps=os.lstat) as probe,
+        ):
+            assert not has_usable_source_file(str(directory))
+        assert [call.args[0] for call in probe.call_args_list] == [
+            str(project),
+            str(directory),
+        ]
+
+    def test_directory_probe_stops_at_symlink(self, monkeypatch, tmp_path):
+        from ai_guardian.violations.command_context import has_usable_source_file
+
+        project = tmp_path / "project"
+        project.mkdir()
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "directory").mkdir()
+        link = project / "link"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pytest.skip("directory symlinks are unavailable")
+        monkeypatch.setattr(
+            "ai_guardian.config.utils.get_project_dir", lambda: str(project)
+        )
+        with mock.patch("os.lstat", wraps=os.lstat) as probe:
+            assert has_usable_source_file(str(link / "directory"))
+            assert has_usable_source_file(str(link / ".." / "directory"))
+        assert str(link / "directory") not in [
+            str(call.args[0]) for call in probe.call_args_list
+        ]
+
+    def test_directory_probe_stops_at_reparse_point(self, monkeypatch, tmp_path):
+        from ai_guardian.violations.command_context import has_usable_source_file
+
+        project = tmp_path / "project"
+        project.mkdir()
+        junction = project / "junction"
+        junction.mkdir()
+        (junction / "directory").mkdir()
+        monkeypatch.setattr(
+            "ai_guardian.config.utils.get_project_dir", lambda: str(project)
+        )
+        real_lstat = os.lstat
+
+        def fake_lstat(path):
+            if os.path.normcase(str(path)) == os.path.normcase(str(junction)):
+                return SimpleNamespace(
+                    st_mode=stat.S_IFDIR,
+                    st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                )
+            assert os.path.normcase(str(path)) == os.path.normcase(str(project))
+            return real_lstat(path)
+
+        with mock.patch("os.lstat", side_effect=fake_lstat):
+            assert has_usable_source_file(str(junction / "directory"))
+
+    def test_filesystem_root_does_not_grant_unbounded_probe_scope(self, monkeypatch):
+        from ai_guardian.violations.command_context import has_usable_source_file
+
+        root = os.path.abspath(os.sep)
+        monkeypatch.setattr("ai_guardian.config.utils.get_project_dir", lambda: root)
+        with (
+            mock.patch(
+                "os.stat", side_effect=AssertionError("unexpected metadata probe")
+            ),
+            mock.patch(
+                "os.lstat", side_effect=AssertionError("unexpected metadata probe")
+            ),
+        ):
+            assert has_usable_source_file(os.path.join(root, "directory"))
+
+    def test_foreign_project_root_does_not_authorize_local_probes(self, monkeypatch):
+        from ai_guardian.violations.command_context import has_usable_source_file
+
+        roots = [r"\\server\share\project", "//server/share/project"]
+        if os.name != "nt":
+            roots.append(r"C:\remote\project")
+        for root in roots:
+            monkeypatch.setattr(
+                "ai_guardian.config.utils.get_project_dir", lambda: root
+            )
+            with (
+                mock.patch(
+                    "os.stat", side_effect=AssertionError("unexpected metadata probe")
+                ),
+                mock.patch(
+                    "os.lstat", side_effect=AssertionError("unexpected metadata probe")
+                ),
+            ):
+                assert has_usable_source_file("file.txt")
+
+    def test_inaccessible_source_stays_unresolved(self, monkeypatch, tmp_path):
+        from ai_guardian.violations.command_context import has_usable_source_file
+
+        monkeypatch.setattr(
+            "ai_guardian.config.utils.get_project_dir", lambda: str(tmp_path)
+        )
+        with mock.patch("os.lstat", side_effect=PermissionError("unavailable")):
+            assert has_usable_source_file("file.txt")
 
     def test_sensitive_history_uses_tool_output_for_directory_coordinates(
         self, monkeypatch, tmp_path
@@ -271,6 +439,9 @@ class TestSensitiveViolationHistory:
 
         source_directory = tmp_path / "project"
         source_directory.mkdir()
+        monkeypatch.setattr(
+            "ai_guardian.config.utils.get_project_dir", lambda: str(tmp_path)
+        )
         with mock.patch.dict(os.environ, {"AI_GUARDIAN_CONFIG_DIR": str(tmp_path)}):
             vl = ViolationLogger()
             vl.log_violation(

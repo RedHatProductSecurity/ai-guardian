@@ -203,6 +203,9 @@ def test_directory_posttooluse_history_uses_tool_output_coordinates(
     _ensure_hook_events_imported()
     source_directory = tmp_path / "project"
     source_directory.mkdir()
+    monkeypatch.setattr(
+        "ai_guardian.config.utils.get_project_dir", lambda: str(tmp_path)
+    )
     private_value = "DIRECTORY_LOCATOR_A1B2C3D4E5F6G7H8"
     history = ViolationLogger(
         log_path=tmp_path / "history.jsonl", config={"enabled": True}

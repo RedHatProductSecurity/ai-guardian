@@ -1,10 +1,12 @@
 """Privacy-aware source context for violation history."""
 
 import logging
+import ntpath
+import os
 import re
+import stat
 from functools import lru_cache
 from ipaddress import IPv6Address
-from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import unquote, urlsplit, urlunsplit
 
@@ -138,7 +140,7 @@ def sanitize_origin_command(command: object) -> Optional[str]:
 
 
 def has_usable_source_file(file_path: object) -> bool:
-    """Whether a file path can anchor a finding's source location."""
+    """Accept locators, classifying directories only within the active project."""
     if not isinstance(file_path, str):
         return False
     normalized = file_path.strip()
@@ -152,18 +154,59 @@ def has_usable_source_file(file_path: object) -> bool:
         return False
     if normalized.casefold().startswith("tool_result:"):
         return False
+    if len(file_path) > MAX_SENSITIVE_FILE_PATH_LEN or not file_path.isprintable():
+        return False
+    # Foreign-runtime paths and network shares are locators, not permission to
+    # query the local filesystem (or initiate a Windows network connection).
+    if normalized.startswith(("\\\\", "//")) or (
+        os.name != "nt" and (ntpath.splitdrive(normalized)[0] or "\\" in normalized)
+    ):
+        return True
     try:
-        # A tool may return directory listings with the directory as its input
-        # path.  Keep unresolved paths for remote runtimes, but never treat a
-        # locally known directory as the source file for response coordinates.
-        # This is a metadata-only type probe; no file contents are accessed.
-        candidate = Path(normalized)  # codeql[py/path-injection]
-        if candidate.is_dir():  # codeql[py/path-injection]
-            return False
+        from ai_guardian.config.utils import get_project_dir
+
+        project = get_project_dir()
+        if project.startswith(("\\\\", "//")) or (
+            os.name != "nt" and (ntpath.splitdrive(project)[0] or "\\" in project)
+        ):
+            return True
+        root = os.path.abspath(project)
+        # A drive/filesystem root is not a bounded workspace. Parent traversal
+        # stays unresolved so normalization cannot erase a linked component.
+        if (
+            root == os.path.dirname(root)
+            or root.startswith(("\\\\", "//"))
+            or ".." in normalized.replace("\\", "/").split("/")
+        ):
+            return True
+        candidate = os.path.abspath(os.path.join(root, normalized))
+        if candidate != root and not candidate.startswith(root + os.sep):
+            return True
+        components = (
+            [] if candidate == root else os.path.relpath(candidate, root).split(os.sep)
+        )
+        probe = root
+        is_directory = False
+        for component in ["", *components]:
+            probe = os.path.abspath(os.path.join(probe, component))
+            # Check the normalized value consumed by lstat, including the root
+            # itself. The separator check rejects sibling-prefix matches.
+            if not probe.startswith(root):
+                return True
+            if probe != root and not probe.startswith(root + os.sep):
+                return True
+            metadata = os.lstat(probe)
+            if stat.S_ISLNK(metadata.st_mode) or (
+                getattr(metadata, "st_file_attributes", 0)
+                & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            ):
+                return True
+            is_directory = stat.S_ISDIR(metadata.st_mode)
+        return not is_directory
     except (OSError, ValueError):
-        # Invalid, inaccessible, or runtime-specific paths remain unresolved;
-        # the persistence sanitizer still applies its independent checks.
-        pass
+        logger.debug(
+            "Source locator metadata unavailable; retaining unresolved locator"
+        )
     return True
 
 
