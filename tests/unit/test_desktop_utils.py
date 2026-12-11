@@ -58,6 +58,11 @@ class TestTryKdotool(unittest.TestCase):
         mock_run.return_value = MagicMock(returncode=0)
         self.assertTrue(_try_kdotool())
 
+    @patch("subprocess.run")
+    def test_returns_false_when_window_activation_fails(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=1)
+        self.assertFalse(_try_kdotool())
+
     @patch("subprocess.run", side_effect=FileNotFoundError)
     def test_returns_false_when_not_installed(self, mock_run):
         self.assertFalse(_try_kdotool())
@@ -73,6 +78,11 @@ class TestTryXdotool(unittest.TestCase):
     def test_returns_true_on_success(self, mock_run):
         mock_run.return_value = MagicMock(returncode=0)
         self.assertTrue(_try_xdotool())
+
+    @patch("subprocess.run")
+    def test_returns_false_when_window_activation_fails(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=1)
+        self.assertFalse(_try_xdotool())
 
     @patch("subprocess.run", side_effect=FileNotFoundError)
     def test_returns_false_when_not_installed(self, mock_run):
@@ -103,6 +113,15 @@ class TestTryWmctrl(unittest.TestCase):
 
 
 class TestOpenUrl(unittest.TestCase):
+
+    @patch("ai_guardian.desktop_utils.threading.Thread")
+    def test_browser_activation_thread_survives_detached_worker_exit(self, mock_thread):
+        from ai_guardian.desktop_utils import _raise_browser_window
+
+        _raise_browser_window(delay=0.25)
+
+        assert mock_thread.call_args.kwargs["daemon"] is False
+        mock_thread.return_value.start.assert_called_once_with()
 
     @patch("ai_guardian.desktop_utils.webbrowser")
     @patch("ai_guardian.desktop_utils.platform")

@@ -215,9 +215,11 @@ def test_macos_launchd_path_discovers_homebrew_provider(monkeypatch):
 def test_macos_group_includes_daemon_identity(monkeypatch):
     run = Mock(return_value=SimpleNamespace(returncode=0, stdout="@CLOSED"))
     monkeypatch.setattr(worker.subprocess, "run", run)
-    worker._show_action_notification("Darwin", *ARGS[:2], tuple(ARGS[-2:]))
+    worker._show_action_notification("Darwin", ARGS[0], ARGS[1], (ARGS[-2], ARGS[-1]))
     first = run.call_args.args[0][-1]
-    worker._show_action_notification("Darwin", *ARGS[:2], ("another daemon", ARGS[-1]))
+    worker._show_action_notification(
+        "Darwin", ARGS[0], ARGS[1], ("another daemon", ARGS[-1])
+    )
     assert first != run.call_args.args[0][-1]
 
 
@@ -373,3 +375,59 @@ def test_activation_after_real_producer_exit_uses_current_console_port(tmp_path)
         )
     finally:
         release.touch()
+
+
+@pytest.mark.skipif(
+    __import__("sys").platform == "win32",
+    reason="POSIX detached-process lifecycle; Windows spawn options tested separately",
+)
+def test_browser_focus_handoff_survives_detached_view_worker_exit(tmp_path):
+    """The detached View worker must finish browser activation before exiting."""
+    import os
+    from pathlib import Path
+    import sys
+
+    opened = tmp_path / "opened"
+    focused = tmp_path / "focused"
+    (tmp_path / "web-console.port").write_text("35931")
+    stub = tmp_path / "action-python"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\nfrom pathlib import Path\n"
+        "from types import SimpleNamespace\n"
+        "from ai_guardian.tray import notification_action_worker as w, menu\n"
+        "from ai_guardian import desktop_utils\n"
+        f"root = Path({str(tmp_path)!r})\n"
+        "w.platform.system = lambda: 'Linux'\n"
+        "w._show_action_notification = lambda *_args: True\n"
+        "menu._is_web_console_ready = lambda _port: True\n"
+        "desktop_utils.platform.system = lambda: 'Linux'\n"
+        "def action(command, **_kwargs):\n"
+        "    if command[:2] == ['gio', 'open']:\n"
+        f"        (root / 'opened').write_text(command[-1])\n"
+        "        return SimpleNamespace(returncode=0)\n"
+        "    if command and command[0] == 'kdotool':\n"
+        "        (root / 'focused').touch()\n"
+        "        return SimpleNamespace(returncode=0)\n"
+        "    return SimpleNamespace(returncode=1)\n"
+        "desktop_utils.subprocess.run = action\n"
+        "raise SystemExit(w.main(sys.argv[1:]))\n"
+    )
+    stub.chmod(0o700)
+    env = {
+        **os.environ,
+        "AI_GUARDIAN_STATE_DIR": str(tmp_path),
+        "AI_GUARDIAN_PREFERRED_UI": "auto",
+        "DISPLAY": ":synthetic",
+    }
+    result = subprocess.run(
+        [sys.executable, "-E", str(stub), *ARGS],
+        cwd=Path(worker.__file__).resolve().parents[2],
+        env=env,
+        timeout=5,
+        capture_output=True,
+    )
+
+    assert result.returncode == 0
+    assert opened.exists()
+    assert focused.exists()

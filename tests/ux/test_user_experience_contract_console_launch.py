@@ -1,16 +1,17 @@
-"""Console links use the registered desktop handler, including Flatpak browsers.
+"""Console links use the registered desktop handler and foreground the browser.
 
 Manual check: select a desktop-ID browser on KDE/GNOME, start the CLI console,
-then open local and remote daemon Console links. The same local web console
-should open without depending on the desktop ID being a command on PATH.
+then open local and remote daemon Console or Violations links, including with
+the browser minimized. The same local web console should open and be restored
+in the foreground without depending on the desktop ID being a command on PATH.
 """
 
 import subprocess
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
-from ai_guardian.tray.menu import open_web_console
+from ai_guardian.tray.menu import open_violation_detail, open_web_console
 
 
 @pytest.mark.parametrize(
@@ -61,6 +62,27 @@ def test_missing_console_port_does_not_launch_an_unrelated_browser(tmp_path, con
     ):
         assert open_web_console() is False
     launch.assert_not_called()
+
+
+def test_console_and_violation_links_share_the_foreground_browser_launcher(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "web-console.port").write_text("35931", encoding="utf-8")
+    browser = Mock(return_value=True)
+    monkeypatch.setattr("ai_guardian.config.utils.get_state_dir", lambda: tmp_path)
+    monkeypatch.setattr("ai_guardian.tray.menu._is_web_console_ready", lambda _: True)
+    monkeypatch.setattr("ai_guardian.desktop_utils.open_url", browser)
+
+    assert open_web_console("remote-daemon", "violations") is True
+    assert open_violation_detail("remote-daemon", "viol_0123456789abcdef") is True
+
+    assert browser.call_args_list == [
+        call("http://127.0.0.1:35931/remote-daemon/violations"),
+        call(
+            "http://127.0.0.1:35931/remote-daemon/violation-detail"
+            "?id=viol_0123456789abcdef"
+        ),
+    ]
 
 
 @pytest.mark.parametrize("opened", [True, False])
