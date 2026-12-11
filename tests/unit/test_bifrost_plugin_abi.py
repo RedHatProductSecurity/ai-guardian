@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/verify_bifrost_plugin_abi.sh"
 BUILD_REVISION = "a" * 40
 HOST_REVISION = "b" * 40
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Bifrost ABI guard is a POSIX shell qualification helper",
+)
 
 
 def _run_guard(tmp_path: Path, *, host_graph: str, actual_go: str = "1.27.4"):
