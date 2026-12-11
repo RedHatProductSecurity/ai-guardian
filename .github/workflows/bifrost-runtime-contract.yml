@@ -154,52 +154,68 @@ jobs:
                   printf "replace github.com/maximhq/bifrost/%s v0.0.0-00010101000000-000000000000 => %s/%s\n" "$module" "$host_dir" "$module"
                 done
               } > "$host_workspace"
-              export GOMODCACHE="/runner-temp/bifrost-gomod-${RANGE_ID}-${HOST_VERSION}"
-              export GOCACHE="/runner-temp/bifrost-gocache-${RANGE_ID}-${HOST_VERSION}"
-              mkdir -p "$GOMODCACHE" "$GOCACHE"
+               export GOMODCACHE="/runner-temp/bifrost-gomod-${RANGE_ID}-${HOST_VERSION}"
+               export GOCACHE="/runner-temp/bifrost-gocache-${RANGE_ID}-${HOST_VERSION}"
+               mkdir -p "$GOMODCACHE" "$GOCACHE"
 
-              cd "/workspace/$module_dir"
-              test "$(go version | awk "{print \$3}")" = "go${GO_VERSION}"
-              grep -Fq "go ${GO_VERSION}" "$build_dir/core/go.mod"
-              export GOWORK="$build_workspace"
-              go test -mod=readonly -json ./... | tee "/runner-temp/bifrost-runtime-tests-${RANGE_ID}-${HOST_VERSION}.json"
+               cd "/workspace/$module_dir"
+               test "$(go version | awk "{print \$3}")" = "go${GO_VERSION}"
+               grep -Fq "go ${GO_VERSION}" "$build_dir/core/go.mod"
+               export GOWORK="$build_workspace"
+               go test -mod=readonly -json ./... | tee "/runner-temp/bifrost-runtime-tests-${RANGE_ID}-${HOST_VERSION}.json"
 
-              mkdir -p dist "/tmp/bifrost-plugin-loader-${RANGE_ID}-${HOST_VERSION}"
-              artifact="dist/${{ matrix.artifact }}"
-              CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
-                go build -mod=readonly -trimpath -buildvcs=false -buildmode=plugin -o "$artifact" .
+               mkdir -p dist "/tmp/bifrost-plugin-loader-${RANGE_ID}-${HOST_VERSION}"
+               loader_dir="/tmp/bifrost-plugin-loader-${RANGE_ID}-${HOST_VERSION}"
+               printf "%s\n" \
+                 "module bifrost-plugin-loader" \
+                 "" \
+                 "go ${GO_VERSION}" \
+                 "" \
+                  > "$loader_dir/go.mod"
+               printf "%s\n" \
+                 "package main" \
+                 "" \
+                 "import (" \
+                 "  \"fmt\"" \
+                 "  \"os\"" \
+                 "  \"plugin\"" \
+                 "" \
+                 "  _ \"github.com/maximhq/bifrost/core/schemas\"" \
+                 ")" \
+                 "" \
+                 "func main() {" \
+                 "  if len(os.Args) != 2 { panic(\"usage: plugin-loader plugin.so\") }" \
+                 "  loaded, err := plugin.Open(os.Args[1])" \
+                 "  if err != nil { panic(err) }" \
+                 "  name, err := loaded.Lookup(\"GetName\")" \
+                 "  if err != nil { panic(err) }" \
+                 "  if name.(func() string)() != \"ai-guardian-bifrost\" { panic(\"unexpected plugin name\") }" \
+                 "  fmt.Println(\"Bifrost runtime plugin load successful\")" \
+                 "}" \
+                 > "$loader_dir/main.go"
+               export GOWORK="$host_workspace"
+               go work use "$loader_dir"
 
-              loader_dir="/tmp/bifrost-plugin-loader-${RANGE_ID}-${HOST_VERSION}"
-              printf "%s\n" \
-                "module bifrost-plugin-loader" \
-                "" \
-                "go ${GO_VERSION}" \
-                "" \
-                 > "$loader_dir/go.mod"
-              printf "%s\n" \
-                "package main" \
-                "" \
-                "import (" \
-                "  \"fmt\"" \
-                "  \"os\"" \
-                "  \"plugin\"" \
-                "" \
-                "  _ \"github.com/maximhq/bifrost/core/schemas\"" \
-                ")" \
-                "" \
-                "func main() {" \
-                "  if len(os.Args) != 2 { panic(\"usage: plugin-loader plugin.so\") }" \
-                "  loaded, err := plugin.Open(os.Args[1])" \
-                "  if err != nil { panic(err) }" \
-                "  name, err := loaded.Lookup(\"GetName\")" \
-                "  if err != nil { panic(err) }" \
-                "  if name.(func() string)() != \"ai-guardian-bifrost\" { panic(\"unexpected plugin name\") }" \
-                "  fmt.Println(\"Bifrost runtime plugin load successful\")" \
-                "}" \
-                > "$loader_dir/main.go"
-              export GOWORK="$host_workspace"
-              go work use "$loader_dir"
-              (cd "$loader_dir" && go build -mod=readonly -trimpath -buildvcs=false -o plugin-loader .)
+               BUILD_WORKSPACE="$build_workspace" \
+               HOST_WORKSPACE="$host_workspace" \
+               BUILD_CWD="/workspace/$module_dir" \
+               HOST_CWD="$loader_dir" \
+               RANGE_ID="$RANGE_ID" \
+               BUILD_VERSION="$BUILD_VERSION" \
+               BUILD_REVISION="$BUILD_REVISION" \
+               HOST_VERSION="$HOST_VERSION" \
+               HOST_REVISION="$HOST_REVISION" \
+               BUILD_GO_VERSION="$GO_VERSION" \
+               HOST_GO_VERSION="${{ matrix.host_go_version }}" \
+                 bash scripts/verify_bifrost_plugin_abi.sh
+
+               export GOWORK="$build_workspace"
+               artifact="dist/${{ matrix.artifact }}"
+               CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
+                 go build -mod=readonly -trimpath -buildvcs=false -buildmode=plugin -o "$artifact" .
+
+               export GOWORK="$host_workspace"
+               (cd "$loader_dir" && go build -mod=readonly -trimpath -buildvcs=false -o plugin-loader .)
               "$loader_dir/plugin-loader" "/workspace/$module_dir/$artifact"
             '
 

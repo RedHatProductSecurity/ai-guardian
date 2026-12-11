@@ -142,9 +142,13 @@ def validate_compatibility(metadata: Any) -> dict[str, Any]:
             raise BifrostCompatibilityError(
                 "Bifrost compatibility platforms are missing"
             )
-        if not isinstance(tested_hosts, list) or len(tested_hosts) < 2:
+        if not isinstance(tested_hosts, list) or not tested_hosts:
             raise BifrostCompatibilityError(
-                "each Bifrost range needs at least two tested hosts"
+                "each Bifrost range needs at least one tested host"
+            )
+        if minimum != maximum and len(tested_hosts) < 2:
+            raise BifrostCompatibilityError(
+                "a non-exact Bifrost range needs at least two tested hosts"
             )
         if not isinstance(unsupported, list) or not isinstance(requirements, list):
             raise BifrostCompatibilityError(
@@ -180,6 +184,12 @@ def validate_compatibility(metadata: Any) -> dict[str, Any]:
             if host_go != go_version:
                 raise BifrostCompatibilityError(
                     "Bifrost host and plugin Go toolchains differ"
+                )
+            if minimum == maximum and (
+                host_version != build_version or host_revision != build_revision
+            ):
+                raise BifrostCompatibilityError(
+                    "an exact Bifrost range must test its exact build source"
                 )
             if host_version in local_hosts or host_version in tested_versions:
                 raise BifrostCompatibilityError("duplicate Bifrost tested host version")
@@ -250,9 +260,9 @@ def validate_compatibility(metadata: Any) -> dict[str, Any]:
         ):
             raise BifrostCompatibilityError("invalid Bifrost runtime requirements")
 
-    if len(tested_versions) < 2:
+    if not tested_versions:
         raise BifrostCompatibilityError(
-            "at least two independently tested Bifrost versions are required"
+            "at least one independently tested Bifrost version is required"
         )
     return metadata
 

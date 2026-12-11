@@ -24,13 +24,13 @@ def test_user_experience_installation_does_not_claim_registration_or_protection(
     result = BifrostInstallResult(
         release="v1.25.0",
         host=BifrostHost("linux", "amd64", "glibc"),
-        artifact="ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so",
+        artifact="ai-guardian-bifrost-range-2.6.0-2.6.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so",
         destination=Path("/opt/bifrost/plugins"),
         plugin_path=Path(
-            "/opt/bifrost/plugins/ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so"
+            "/opt/bifrost/plugins/ai-guardian-bifrost-range-2.6.0-2.6.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so"
         ),
         checksum_path=Path(
-            "/opt/bifrost/plugins/ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so.sha256"
+            "/opt/bifrost/plugins/ai-guardian-bifrost-range-2.6.0-2.6.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so.sha256"
         ),
         sha256="a" * 64,
         dry_run=False,

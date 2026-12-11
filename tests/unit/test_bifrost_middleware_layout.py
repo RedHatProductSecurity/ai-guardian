@@ -15,16 +15,11 @@ def test_bifrost_metadata_pins_qualified_build_inputs():
     assert metadata["schema_version"] == 3
     assert len(metadata["variants"]) == 1
     variant = metadata["variants"][0]
-    assert variant["compatibility_range"] == ">=2.6.0,<=2.9.0"
+    assert variant["compatibility_range"] == ">=2.6.0,<=2.6.0"
     assert variant["bifrost"]["revision"] == (
         "172617bb045c6f43d697843c115e64f0155ed143"
     )
-    assert {host["version"] for host in variant["tested_hosts"]} == {
-        "2.6.0",
-        "2.7.0",
-        "2.8.0",
-        "2.9.0",
-    }
+    assert {host["version"] for host in variant["tested_hosts"]} == {"2.6.0"}
 
 
 def test_bifrost_metadata_keeps_windows_out_of_native_plugin_artifacts():

@@ -142,20 +142,13 @@ def test_select_host_requires_explicit_version_and_selects_one_range():
     with pytest.raises(BifrostInstallError, match="explicit or verified"):
         select_host(metadata, host_os="linux", architecture="amd64")
 
-    _host, item = select_host(
-        metadata,
-        bifrost_version="2.9.0",
-        host_os="linux",
-        architecture="amd64",
-    )
-    assert item["artifact"].startswith("ai-guardian-bifrost-range-2.6.0-2.9.0-")
-    _host, older_item = select_host(
-        metadata,
-        bifrost_version="2.7.0",
-        host_os="linux",
-        architecture="amd64",
-    )
-    assert older_item["artifact"] == item["artifact"]
+    with pytest.raises(BifrostInstallError, match="unsupported"):
+        select_host(
+            metadata,
+            bifrost_version="2.9.0",
+            host_os="linux",
+            architecture="amd64",
+        )
 
 
 @pytest.mark.parametrize("destination", ["relative/plugins", ".", "./plugins"])
@@ -243,7 +236,7 @@ def test_install_is_idempotent_and_reports_explicit_lifecycle_status(tmp_path):
     assert first.checksum_path.read_bytes() == _fake_client(installer).sidecar
 
 
-def test_versions_in_one_range_reuse_the_same_verified_artifact(tmp_path):
+def test_unsupported_version_does_not_reuse_the_exact_artifact(tmp_path):
     installer, destination, _metadata = _installer(tmp_path)
 
     first = installer.install(
@@ -253,21 +246,19 @@ def test_versions_in_one_range_reuse_the_same_verified_artifact(tmp_path):
         host_os="linux",
         architecture="amd64",
     )
-    second = installer.install(
-        release="v1.25.0",
-        destination=destination,
-        bifrost_version="2.9.0",
-        host_os="linux",
-        architecture="amd64",
-    )
 
     assert first.bifrost_version == "2.6.0"
-    assert second.bifrost_version == "2.9.0"
-    assert first.compatibility_range == ">=2.6.0,<=2.9.0"
-    assert first.plugin_path == second.plugin_path
-    assert second.already_installed is True
+    assert first.compatibility_range == ">=2.6.0,<=2.6.0"
     assert first.plugin_path.is_file()
-    assert second.plugin_path.is_file()
+
+    with pytest.raises(BifrostInstallError, match="unsupported"):
+        installer.install(
+            release="v1.25.0",
+            destination=destination,
+            bifrost_version="2.9.0",
+            host_os="linux",
+            architecture="amd64",
+        )
 
 
 def test_existing_different_plugin_requires_force(tmp_path):

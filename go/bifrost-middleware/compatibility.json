@@ -4,8 +4,8 @@
   "source_repository": "maximhq/bifrost",
   "variants": [
     {
-      "id": "bifrost-2.6.0-2.9.0",
-      "compatibility_range": ">=2.6.0,<=2.9.0",
+      "id": "bifrost-2.6.0",
+      "compatibility_range": ">=2.6.0,<=2.6.0",
       "bifrost": {
         "version": "2.6.0",
         "revision": "172617bb045c6f43d697843c115e64f0155ed143",
@@ -20,21 +20,6 @@
           "version": "2.6.0",
           "revision": "172617bb045c6f43d697843c115e64f0155ed143",
           "go": "1.27.4"
-        },
-        {
-          "version": "2.7.0",
-          "revision": "d979e72f205e5ae445002af5cd60d37ee09d22da",
-          "go": "1.27.4"
-        },
-        {
-          "version": "2.8.0",
-          "revision": "310ffd6e4a27231083399c5f206b5ef8265f95e4",
-          "go": "1.27.4"
-        },
-        {
-          "version": "2.9.0",
-          "revision": "0b3f2a6bef7a6fe52f31fd7a7bde524d96a9492e",
-          "go": "1.27.4"
         }
       ],
       "platforms": [
@@ -43,14 +28,14 @@
           "architecture": "amd64",
           "libc": "glibc",
           "priority": "high",
-          "artifact": "ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so"
+          "artifact": "ai-guardian-bifrost-range-2.6.0-2.6.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-amd64.so"
         },
         {
           "os": "linux",
           "architecture": "arm64",
           "libc": "glibc",
           "priority": "high",
-          "artifact": "ai-guardian-bifrost-range-2.6.0-2.9.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-arm64.so"
+          "artifact": "ai-guardian-bifrost-range-2.6.0-2.6.0-r172617bb045c6f43d697843c115e64f0155ed143-go1.27.4-linux-arm64.so"
         }
       ],
       "unsupported": [
