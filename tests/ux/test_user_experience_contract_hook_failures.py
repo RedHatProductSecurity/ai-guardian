@@ -34,6 +34,17 @@ def test_startup_failure_fail_open_is_a_cursor_noop(capsys):
         ),
         patch("sys.argv", ["ai-guardian"]),
         patch("sys.stdin", StringIO(json.dumps(hook_data))),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_send_hook_request", return_value=None
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_is_daemon_running", return_value=False
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+            return_value=False,
+        ),
+        patch("ai_guardian_hook_runtime._bootstrap_stop_requested", return_value=False),
         patch("builtins.__import__", side_effect=fail_cli_import),
     ):
         exit_code = runtime_main()
@@ -69,6 +80,17 @@ def test_startup_failure_fail_closed_is_a_cursor_deny(capsys):
         ),
         patch("sys.argv", ["ai-guardian"]),
         patch("sys.stdin", StringIO(json.dumps(hook_data))),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_send_hook_request", return_value=None
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_is_daemon_running", return_value=False
+        ),
+        patch(
+            "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+            return_value=False,
+        ),
+        patch("ai_guardian_hook_runtime._bootstrap_stop_requested", return_value=False),
         patch("builtins.__import__", side_effect=fail_cli_import),
     ):
         exit_code = runtime_main()
@@ -98,7 +120,7 @@ def test_remote_daemon_failure_uses_direct_hook_without_local_start(capsys, capl
     with (
         patch.dict("os.environ", {"AI_GUARDIAN_DAEMON_URL": "https://daemon.test"}),
         patch("ai_guardian.cli._load_config_file", return_value=({}, None)),
-        patch("ai_guardian.daemon.client.is_daemon_running", return_value=False),
+        patch("ai_guardian.daemon.client.send_hook_request", return_value=None),
         patch("ai_guardian.daemon.client.start_daemon_background", start),
         patch("ai_guardian.cli.process_hook_data", return_value=direct),
         patch("sys.argv", ["ai-guardian"]),
@@ -152,3 +174,76 @@ def test_malformed_daemon_response_retries_direct_processing(capsys, caplog):
         if hasattr(record, "hook_daemon_diagnostic")
     ][-1]
     assert diagnostic == {"reason": "malformed_response", "remote": False}
+
+
+def test_healthy_daemon_hook_does_not_load_full_cli(monkeypatch, capsys):
+    """USER EXPERIENCE: Healthy daemon -> one request and the normal host response."""
+    import builtins
+
+    hook_data = {
+        "cursor_version": "0.50.0",
+        "hook_event_name": "beforeSubmitPrompt",
+    }
+    real_import = builtins.__import__
+
+    def fail_cli_import(name, *args, **kwargs):
+        if name == "ai_guardian.cli":
+            raise AssertionError("healthy daemon hooks must not import the CLI")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr("sys.argv", ["ai-guardian"])
+    monkeypatch.setattr("sys.stdin", StringIO(json.dumps(hook_data)))
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_INLINE", '{"on_scan_error":"allow"}')
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_send_hook_request",
+        lambda _data, **_kwargs: {"output": '{"continue":true}', "exit_code": 0},
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_is_daemon_running",
+        lambda: (_ for _ in ()).throw(AssertionError("no health preflight")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+        lambda: (_ for _ in ()).throw(AssertionError("no startup on healthy path")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_stop_requested", lambda: False
+    )
+    monkeypatch.setattr("builtins.__import__", fail_cli_import)
+
+    assert runtime_main() == 0
+    assert json.loads(capsys.readouterr().out) == {"continue": True}
+
+
+def test_unavailable_daemon_uses_direct_fallback_once(monkeypatch, caplog):
+    """USER EXPERIENCE: Daemon outage -> direct policy path, without a retry loop."""
+    from ai_guardian import cli
+
+    hook_data = {"_ide_type": "codex", "hook_event_name": "PostToolUse"}
+    caplog.set_level(logging.WARNING, logger="ai_guardian.cli")
+    direct = Mock(return_value=0)
+    daemon_request = Mock(return_value=None)
+    monkeypatch.setattr("sys.argv", ["ai-guardian"])
+    monkeypatch.setattr("sys.stdin", StringIO(json.dumps(hook_data)))
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_INLINE", '{"on_scan_error":"allow"}')
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_send_hook_request",
+        daemon_request,
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_is_daemon_running", lambda: False
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_start_daemon_background", lambda: False
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_stop_requested", lambda: False
+    )
+    monkeypatch.setattr(cli, "run_hook_direct", direct)
+
+    assert runtime_main() == 0
+    daemon_request.assert_called_once()
+    direct.assert_called_once()
+    assert (
+        direct.call_args.kwargs["daemon_diagnostic"]["reason"] == "local_start_failure"
+    )

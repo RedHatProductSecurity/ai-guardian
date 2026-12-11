@@ -6,14 +6,39 @@ editable-checkout syntax or import error can otherwise prevent the hook
 process from reading stdin or applying its configured failure policy.
 """
 
-import io
 import json
 import os
+import platform
 import socket
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
+
+try:
+    from ai_guardian_hook_client import (
+        is_daemon_running as _bootstrap_is_daemon_running,
+        send_hook_request as _bootstrap_send_hook_request,
+        stop_requested as _bootstrap_stop_requested,
+        start_daemon_background as _bootstrap_start_daemon_background,
+    )
+except Exception:
+    # Keep malformed or incomplete installations on the established direct
+    # failure-policy path instead of failing before stdin can be handled.
+    def _bootstrap_is_daemon_running() -> bool:
+        return bool(False)
+
+    def _bootstrap_send_hook_request(
+        hook_data, timeout: float = 2.0, *, raise_errors: bool = False
+    ) -> Any:
+        return None
+
+    def _bootstrap_stop_requested() -> bool:
+        return bool(False)
+
+    def _bootstrap_start_daemon_background() -> bool:
+        return bool(False)
+
 
 HOOK_FAILURE_MESSAGE = (
     "AI Guardian hook process failed; operation blocked by " "on_scan_error=block."
@@ -38,6 +63,7 @@ class HookDaemonAttempt:
 
     response: Optional[Dict[str, Any]]
     diagnostic: HookDaemonDiagnostic
+    retryable_start: bool = False
 
 
 def attempt_daemon_hook_request(
@@ -56,97 +82,118 @@ def attempt_daemon_hook_request(
     The callbacks keep this bootstrap component independent of the application
     package and make startup races and response failures directly testable.
     """
+
+    def request_once() -> HookDaemonAttempt:
+        try:
+            response = request(hook_data, timeout=timeout)
+        except (TimeoutError, socket.timeout):
+            return HookDaemonAttempt(
+                None,
+                HookDaemonDiagnostic(
+                    (
+                        "remote_request_timeout"
+                        if remote_configured
+                        else "request_timeout"
+                    ),
+                    remote=remote_configured,
+                ),
+            )
+        except Exception as exc:
+            return HookDaemonAttempt(
+                None,
+                HookDaemonDiagnostic(
+                    (
+                        "remote_request_failure"
+                        if remote_configured
+                        else "request_failure"
+                    ),
+                    remote=remote_configured,
+                ),
+                retryable_start=bool(getattr(exc, "retryable_start", False)),
+            )
+
+        if response is None:
+            return HookDaemonAttempt(
+                None,
+                HookDaemonDiagnostic(
+                    "remote_unavailable" if remote_configured else "no_response",
+                    remote=remote_configured,
+                ),
+                retryable_start=not remote_configured,
+            )
+
+        try:
+            normalized = normalize(hook_data, response)
+        except Exception:
+            normalized = None
+        if not isinstance(normalized, dict) or normalized.get("_hook_failure"):
+            return HookDaemonAttempt(
+                None,
+                HookDaemonDiagnostic(
+                    (
+                        "remote_malformed_response"
+                        if remote_configured
+                        else "malformed_response"
+                    ),
+                    remote=remote_configured,
+                ),
+            )
+        return HookDaemonAttempt(
+            normalized,
+            HookDaemonDiagnostic("daemon_success", remote=remote_configured),
+        )
+
+    if stop_requested:
+        return HookDaemonAttempt(
+            None, HookDaemonDiagnostic("explicit_stop", remote=remote_configured)
+        )
+
+    # A remote request is the liveness check.  Avoid a separate health request
+    # so a healthy remote hook performs exactly one authenticated round trip.
     if remote_configured:
+        return request_once()
+
+    # Send the real hook request first.  A healthy local daemon now avoids the
+    # old PID/socket ping plus request sequence.
+    first = request_once()
+    if first.response is not None:
+        return first
+    if not first.retryable_start:
+        return first
+
+    try:
+        running = bool(is_running())
+    except Exception:
+        return HookDaemonAttempt(None, HookDaemonDiagnostic("local_liveness_failure"))
+    if running:
+        # A daemon that is still alive returned a timeout or malformed response;
+        # do not start a second daemon process in response to that failure.
+        return first
+
+    try:
+        started = bool(start())
+    except Exception:
+        started = False
+        start_failed = True
+    else:
+        start_failed = not started
+
+    # start() waits for its own successful daemon readiness.  If it reports a
+    # race or failure, one liveness check preserves the existing distinction.
+    if not started:
         try:
             running = bool(is_running())
         except Exception:
             running = False
         if not running:
             return HookDaemonAttempt(
-                None, HookDaemonDiagnostic("remote_unavailable", remote=True)
-            )
-    elif stop_requested:
-        return HookDaemonAttempt(
-            None, HookDaemonDiagnostic("explicit_stop", remote=False)
-        )
-    else:
-        try:
-            running = bool(is_running())
-        except Exception:
-            return HookDaemonAttempt(
-                None, HookDaemonDiagnostic("local_liveness_failure")
-            )
-        if not running:
-            try:
-                started = bool(start())
-            except Exception:
-                started = False
-                start_failed = True
-            else:
-                start_failed = not started
-
-            # A competing hook may have won the daemon startup race while this
-            # process was launching its candidate. Re-check before falling back.
-            try:
-                running = bool(is_running())
-            except Exception:
-                running = False
-            if not running:
-                return HookDaemonAttempt(
-                    None,
-                    HookDaemonDiagnostic(
-                        "local_start_failure" if start_failed else "local_unavailable"
-                    ),
-                )
-
-    try:
-        response = request(hook_data, timeout=timeout)
-    except (TimeoutError, socket.timeout):
-        return HookDaemonAttempt(
-            None,
-            HookDaemonDiagnostic(
-                "remote_request_timeout" if remote_configured else "request_timeout",
-                remote=remote_configured,
-            ),
-        )
-    except Exception:
-        return HookDaemonAttempt(
-            None,
-            HookDaemonDiagnostic(
-                "remote_request_failure" if remote_configured else "request_failure",
-                remote=remote_configured,
-            ),
-        )
-
-    if response is None:
-        return HookDaemonAttempt(
-            None,
-            HookDaemonDiagnostic(
-                "remote_unavailable" if remote_configured else "no_response",
-                remote=remote_configured,
-            ),
-        )
-
-    try:
-        normalized = normalize(hook_data, response)
-    except Exception:
-        normalized = None
-    if not isinstance(normalized, dict) or normalized.get("_hook_failure"):
-        return HookDaemonAttempt(
-            None,
-            HookDaemonDiagnostic(
-                (
-                    "remote_malformed_response"
-                    if remote_configured
-                    else "malformed_response"
+                None,
+                HookDaemonDiagnostic(
+                    "local_start_failure" if start_failed else "local_unavailable"
                 ),
-                remote=remote_configured,
-            ),
-        )
-    return HookDaemonAttempt(
-        normalized,
-        HookDaemonDiagnostic("daemon_success", remote=remote_configured),
-    )
+            )
+
+    return request_once()
 
 
 _JSON_PROTOCOLS = {
@@ -177,6 +224,114 @@ def _read_json_object(path: Path) -> Optional[Dict[str, Any]]:
     return value if isinstance(value, dict) else None
 
 
+def _load_bootstrap_config() -> Dict[str, Any]:
+    """Load only the global/overlay fields needed before package startup."""
+    effective = _normalize_bootstrap_permissions(
+        _read_json_object(_global_config_path()) or {}
+    )
+
+    project_path = _project_config_path()
+    project = _read_json_object(project_path) if project_path is not None else None
+    if project is not None:
+        project = {
+            key: value
+            for key, value in project.items()
+            if key
+            not in {
+                "daemon",
+                "mcp_server",
+                "support",
+                "security_instructions",
+                "on_scan_error",
+                "remote_configs",
+                "update_checking",
+                "developer_session",
+                "agent_config_protection",
+                "self_protection",
+                "password_likelihood",
+                "command_credential_scanning",
+                "http_request_credential_scanning",
+                "violation_notifications",
+            }
+        }
+        project = _normalize_bootstrap_permissions(project)
+        effective = _deep_merge_config(effective, project)
+
+    overlay_path = os.environ.get("AI_GUARDIAN_CONFIG_OVERLAY")
+    if overlay_path:
+        overlay = _read_json_object(Path(overlay_path).expanduser())
+        if overlay is not None:
+            effective = _deep_merge_config(
+                effective, _normalize_bootstrap_permissions(overlay)
+            )
+
+    inline_overlay = os.environ.get("AI_GUARDIAN_CONFIG_INLINE")
+    if inline_overlay:
+        try:
+            overlay = json.loads(inline_overlay)
+        except (TypeError, ValueError):
+            overlay = None
+        if isinstance(overlay, dict):
+            effective = _deep_merge_config(
+                effective, _normalize_bootstrap_permissions(overlay)
+            )
+    return _normalize_bootstrap_permissions(effective)
+
+
+def _deep_merge_config(base: Dict[str, Any], override: Dict[str, Any]):
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(merged.get(key), dict) and isinstance(value, dict):
+            merged[key] = _deep_merge_config(merged[key], value)
+        elif isinstance(merged.get(key), list) and isinstance(value, list):
+            merged[key] = list(merged[key])
+            for item in value:
+                if item not in merged[key]:
+                    merged[key].append(item)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _normalize_bootstrap_permissions(config: Dict[str, Any]):
+    permissions = config.get("permissions")
+    if not isinstance(permissions, list):
+        return config
+    normalized = dict(config)
+    normalized["permissions"] = {"enabled": True, "rules": permissions}
+    return normalized
+
+
+def _project_config_path() -> Optional[Path]:
+    explicit = os.environ.get("AI_GUARDIAN_PROJECT_CONFIG")
+    if explicit:
+        path = Path(explicit).expanduser()
+        return path if path.is_file() else None
+
+    roots = []
+    for variable in ("CURSOR_PROJECT_PATH", "VSCODE_CWD"):
+        value = os.environ.get(variable)
+        if value:
+            roots.append(Path(value).expanduser())
+    roots.append(Path.cwd())
+    seen = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for candidate_root in (root, *root.parents):
+            key = str(candidate_root)
+            if key in seen:
+                continue
+            seen.add(key)
+            for candidate in (
+                candidate_root / ".ai-guardian" / "ai-guardian.json",
+                candidate_root / "ai-guardian.json",
+            ):
+                if candidate.is_file():
+                    return candidate
+    return None
+
+
 def _global_config_path() -> Path:
     config_dir = os.environ.get("AI_GUARDIAN_CONFIG_DIR")
     if not config_dir:
@@ -187,6 +342,11 @@ def _global_config_path() -> Path:
     xdg_config_home = os.environ.get("XDG_CONFIG_HOME")
     if xdg_config_home:
         return Path(xdg_config_home).expanduser() / "ai-guardian" / "ai-guardian.json"
+    if platform.system() == "Windows":
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            return Path(appdata).expanduser() / "ai-guardian" / "ai-guardian.json"
+        return Path.home() / "AppData" / "Roaming" / "ai-guardian" / "ai-guardian.json"
     return Path.home() / ".config" / "ai-guardian" / "ai-guardian.json"
 
 
@@ -201,25 +361,61 @@ def get_on_scan_error_action(config: Optional[Dict[str, Any]] = None) -> str:
         value = config.get("on_scan_error")
         return value if value in ("allow", "block") else "allow"
 
-    effective = _read_json_object(_global_config_path()) or {}
-
-    overlay_path = os.environ.get("AI_GUARDIAN_CONFIG_OVERLAY")
-    if overlay_path:
-        overlay = _read_json_object(Path(overlay_path).expanduser())
-        if overlay is not None:
-            effective.update(overlay)
-
-    inline_overlay = os.environ.get("AI_GUARDIAN_CONFIG_INLINE")
-    if inline_overlay:
-        try:
-            overlay = json.loads(inline_overlay)
-        except (TypeError, ValueError):
-            overlay = None
-        if isinstance(overlay, dict):
-            effective.update(overlay)
-
-    value = effective.get("on_scan_error")
+    value = _load_bootstrap_config().get("on_scan_error")
     return value if value in ("allow", "block") else "allow"
+
+
+def get_hook_client_timeout(config: Optional[Dict[str, Any]] = None) -> float:
+    """Return the bounded daemon request timeout without importing the package."""
+    config = config if isinstance(config, dict) else _load_bootstrap_config()
+    daemon_config = config.get("daemon", {})
+    if not isinstance(daemon_config, dict):
+        return 2.0
+    try:
+        timeout = float(daemon_config.get("client_timeout_seconds", 2.0))
+    except (TypeError, ValueError):
+        return 2.0
+    return max(0.5, min(10.0, timeout))
+
+
+def _config_uses_ask_action(config: Dict[str, Any]) -> bool:
+    for section in (
+        "secret_scanning",
+        "prompt_injection",
+        "scan_pii",
+        "context_poisoning",
+    ):
+        values = config.get(section, {})
+        if isinstance(values, dict):
+            action = values.get("action", "")
+            if isinstance(action, str) and action.startswith("ask"):
+                return True
+    permissions = config.get("permissions", {})
+    rules = permissions.get("rules", []) if isinstance(permissions, dict) else []
+    if isinstance(rules, list):
+        for rule in rules:
+            if isinstance(rule, dict):
+                action = rule.get("action", "")
+                if isinstance(action, str) and action.startswith("ask"):
+                    return True
+    return False
+
+
+def _prepare_hook_data(hook_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Apply short-lived CLI context before forwarding to the daemon."""
+    prepared = dict(hook_data)
+    ide_type = os.environ.get("AI_GUARDIAN_IDE_TYPE")
+    if ide_type and "_ide_type" not in prepared:
+        prepared["_ide_type"] = "antigravity" if ide_type.lower() == "agy" else ide_type
+
+    hook_event = os.environ.get("AI_GUARDIAN_HOOK_EVENT")
+    if hook_event and "_hook_event" not in prepared:
+        prepared["_hook_event"] = hook_event
+
+    run_id = os.environ.get("AI_GUARDIAN_RUN_ID")
+    if run_id:
+        prepared["_ai_guardian_run_id"] = run_id
+    return prepared
 
 
 def _canonical_protocol(value: Any) -> Optional[str]:
@@ -671,7 +867,7 @@ def _emit_result(result: Dict[str, Any]) -> int:
 
 
 def main():
-    """Run the normal CLI, with a protocol-safe startup fallback for hooks."""
+    """Run commands, keeping healthy hook invocations package-free."""
     argv = sys.argv[1:]
     if not _is_hook_invocation(argv):
         try:
@@ -692,21 +888,46 @@ def main():
     except (OSError, TypeError, ValueError):
         hook_data = None
 
-    action = get_on_scan_error_action()
-    original_stdin = sys.stdin
-    sys.stdin = io.StringIO(stdin_content)
     try:
-        try:
-            from ai_guardian.cli import main as cli_main
-        except Exception:
-            return _emit_result(build_failure_response(hook_data, action))
+        config = _load_bootstrap_config()
+    except Exception:
+        config = {}
+    action = get_on_scan_error_action(config)
+    attempt = None
+    if isinstance(hook_data, dict):
+        hook_data = _prepare_hook_data(hook_data)
+        timeout = get_hook_client_timeout(config)
+        if _config_uses_ask_action(config):
+            timeout = max(timeout, 310.0)
+        attempt = attempt_daemon_hook_request(
+            hook_data,
+            remote_configured=bool(os.environ.get("AI_GUARDIAN_DAEMON_URL")),
+            stop_requested=_bootstrap_stop_requested(),
+            is_running=_bootstrap_is_daemon_running,
+            start=_bootstrap_start_daemon_background,
+            request=lambda data, timeout: _bootstrap_send_hook_request(
+                data, timeout=timeout, raise_errors=True
+            ),
+            normalize=lambda data, daemon_response: ensure_hook_response(
+                data, daemon_response, action=action
+            ),
+            timeout=timeout,
+        )
+        if attempt.response is not None:
+            return _emit_result(attempt.response)
 
-        try:
-            return cli_main()
-        except Exception:
-            return _emit_result(build_failure_response(hook_data, action))
-    finally:
-        sys.stdin = original_stdin
+    try:
+        from ai_guardian.cli import run_hook_direct
+
+        diagnostic = attempt.diagnostic.as_dict() if attempt is not None else None
+        return run_hook_direct(
+            hook_data,
+            stdin_consumed=True,
+            config=config,
+            daemon_diagnostic=diagnostic,
+        )
+    except Exception:
+        return _emit_result(build_failure_response(hook_data, action))
 
 
 __all__ = [
@@ -716,6 +937,7 @@ __all__ = [
     "attempt_daemon_hook_request",
     "build_failure_response",
     "ensure_hook_response",
+    "get_hook_client_timeout",
     "get_on_scan_error_action",
     "main",
 ]

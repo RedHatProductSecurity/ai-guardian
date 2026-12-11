@@ -472,6 +472,26 @@ A daemon or IDE restart is not required for a configuration-only change when
 the hooks are already installed. Restart or reload the host application only
 when its hook definitions or an extension/plugin installation has changed.
 
+### Hook bootstrap performance
+
+Healthy daemon hooks use the stdlib-only bootstrap and send the hook request
+directly. The full scanner CLI is imported only when the daemon path is
+unavailable or returns an unusable result, so direct fallback behavior and its
+configured `on_scan_error` policy remain unchanged.
+
+A cold-subprocess benchmark on 2026-12-10 (Linux, Python 3.14, 20 import runs
+and 10 Unix-socket daemon runs) produced these median measurements:
+
+| Path | Median startup | Median daemon hook |
+| --- | ---: | ---: |
+| Dependency-light bootstrap | 54.90 ms | 57.83 ms |
+| Full CLI import baseline | 1184.92 ms | 1192.41 ms |
+| Reduction | 95.4% | 95.2% |
+
+These are local reference measurements rather than a hardware-independent
+SLO. Re-run the benchmark on the target runtime when evaluating deployment
+latency.
+
 Codex's five managed hooks (`UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
 `PostCompact`, and `SessionEnd`) all produce latency entries when they invoke
 AI Guardian. Lifecycle events return an allow response without security
@@ -520,7 +540,7 @@ not identify the source IDE in each row.
 
 ---
 
-**Last Updated:** 2026-06-11  
+**Last Updated:** 2026-12-10
 **Version:** 1.11.0  
 **Cursor Testing:** Desktop and local CLI command hooks use the same JSON
 protocol. AI Guardian installs the managed hook set and MCP registration in the

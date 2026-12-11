@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Dependency-light daemon-first hooks (#3033):** Healthy local Unix/TCP and
+  authenticated remote HTTP/TLS hook requests now use the stdlib-only bootstrap
+  without importing the scanner CLI. Unavailable, stopped, timed-out, or
+  malformed daemon paths retain the existing direct policy response and
+  startup-race handling.
 - **SDK image checking and sanitization:** Add direct and daemon-backed
   `check_image()` and `sanitize_image()` APIs with strict supported-format,
   single-frame, size-limit, and privacy-safe OCR handling.
