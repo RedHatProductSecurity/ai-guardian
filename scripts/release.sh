@@ -429,7 +429,7 @@ if [[ "${RESUME_TESTPYPI:-false}" == true ]]; then
             *) die "Recovery branch changed release content after TestPyPI upload: $changed_file" ;;
         esac
     done < <(git diff --name-only "$TESTPYPI_PREPARED_SHA" "$CURRENT_PREPARED_SHA")
-    jq --arg run_id "$TESTPYPI_RUN_ID" --arg prepared_sha "$PREPARED_SHA" \
+    jq --arg run_id "$TESTPYPI_RUN_ID" --arg prepared_sha "$CURRENT_PREPARED_SHA" \
         '.testpypi = {run_id: $run_id, prepared_sha: $prepared_sha, conclusion: "success"}' \
         "$CI_STATE_FILE" > "${CI_STATE_FILE}.tmp" && mv "${CI_STATE_FILE}.tmp" "$CI_STATE_FILE"
     SOURCE_REF="$SAVED_SOURCE_REF"
