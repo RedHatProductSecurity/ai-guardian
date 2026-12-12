@@ -108,6 +108,19 @@ def test_synthetic_workspace_modules_are_filtered(tmp_path):
     assert "Bifrost ABI preflight passed" in result.stdout
 
 
+def test_middleware_filter_uses_portable_awk_string_literal():
+    script = SCRIPT.read_text(encoding="utf-8")
+
+    assert (
+        '$1 != "github.com/RedHatProductSecurity/ai-guardian/go/bifrost-middleware"'
+        in script
+    )
+    assert (
+        '$1 != "github.com\\/RedHatProductSecurity\\/ai-guardian\\/go\\/bifrost-middleware"'
+        not in script
+    )
+
+
 def test_dependency_graph_drift_fails_before_plugin_load(tmp_path):
     result = _run_guard(
         tmp_path,

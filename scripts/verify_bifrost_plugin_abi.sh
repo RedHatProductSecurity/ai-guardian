@@ -42,7 +42,7 @@ module_graph() {
         | awk -F '\t' '
             $1 !~ /^github.com\/maximhq\/bifrost\// &&
             $1 != "bifrost-plugin-loader" &&
-            $1 != "github.com\/RedHatProductSecurity\/ai-guardian\/go\/bifrost-middleware" {
+            $1 != "github.com/RedHatProductSecurity/ai-guardian/go/bifrost-middleware" {
                 print
             }
         ' \
