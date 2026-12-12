@@ -666,7 +666,7 @@ else
     TEST_RUN_STATUS=0
     if [[ -n "$TEST_RUN_ID" ]]; then
         info "Waiting for TestPyPI publish (run $TEST_RUN_ID)..."
-        gh run watch "$TEST_RUN_ID" || TEST_RUN_STATUS=$?
+        gh run watch "$TEST_RUN_ID" --exit-status || TEST_RUN_STATUS=$?
     else
         TEST_RUN_STATUS=1
         warn "Could not locate the TestPyPI publish workflow run"

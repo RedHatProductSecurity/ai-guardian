@@ -27,6 +27,7 @@ REQUIRED_CI_WORKFLOWS = (
 WORKFLOW_RUN_IDS = {
     workflow: str(1001 + index) for index, workflow in enumerate(REQUIRED_CI_WORKFLOWS)
 }
+WORKFLOW_RUN_IDS["publish.yml"] = "2001"
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32",
@@ -564,6 +565,10 @@ elif program == "gh":
             command[:3] == ["gh", "workflow", "run"] and command[3] == workflow
             for command in logged
         ) or has_saved_run_id(workflow)
+        # The TestPyPI workflow is triggered by the temporary tag push rather
+        # than gh workflow run; model its successful run by default.
+        if workflow == "publish.yml":
+            was_dispatched = True
         was_dispatched = was_dispatched and workflow != dispatch_failure
         if was_dispatched and workflow != missing_workflow:
             run_ids.append(workflow_ids.get(workflow, ""))
@@ -1155,9 +1160,12 @@ def test_release_script_dispatches_and_awaits_required_ci_in_every_mode(
     watched_runs = [
         command[3] for command in commands if command[:3] == ["gh", "run", "watch"]
     ]
-    assert watched_runs == [
+    expected_watched_runs = [
         WORKFLOW_RUN_IDS[workflow] for workflow in REQUIRED_CI_WORKFLOWS
     ]
+    if flags == ("--execute",):
+        expected_watched_runs.append(WORKFLOW_RUN_IDS["publish.yml"])
+    assert watched_runs == expected_watched_runs
     assert all(
         command[4] == "--exit-status"
         for command in commands
@@ -1184,7 +1192,12 @@ def test_release_script_dispatches_and_awaits_required_ci_in_every_mode(
         if command in _release_mutations(commands)
     ]
     if flags == ("--execute",):
-        assert mutations and min(mutations) > final_watch
+        production_mutations = [
+            index
+            for index, command in enumerate(commands)
+            if command == ["git", "push", "origin", "v1.2.3"]
+        ]
+        assert production_mutations and min(production_mutations) > final_watch
     else:
         assert not mutations
 
@@ -2019,6 +2032,19 @@ def test_notebook_refresh_cli_failure_is_reported_in_release_summary(release_san
 def test_testpypi_only_release_does_not_reach_notebook_refresh(release_sandbox):
     result, commands = release_sandbox("--execute", answers="n\n")
     assert result.returncode == 1
-    assert "TestPyPI publish workflow failed or was not found" in result.stderr
+    assert "Aborted after TestPyPI verification" in result.stderr
     assert not any("refresh-notebooklm" in command for command in commands)
+    assert ["git", "push", "origin", "v1.2.3"] not in commands
+
+
+def test_failed_testpypi_publish_stops_before_confirmation_or_production_tag(
+    release_sandbox,
+):
+    result, commands = release_sandbox(
+        "--execute", workflow_outcomes={"publish.yml": "failure"}
+    )
+
+    assert result.returncode == 1
+    assert "TestPyPI publish workflow failed or was not found" in result.stderr
+    assert "Continue to production tag?" not in result.stdout
     assert ["git", "push", "origin", "v1.2.3"] not in commands
