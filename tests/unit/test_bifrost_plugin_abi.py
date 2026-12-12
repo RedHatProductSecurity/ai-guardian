@@ -20,7 +20,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _run_guard(tmp_path: Path, *, host_graph: str, actual_go: str = "1.27.4"):
+def _run_guard(
+    tmp_path: Path,
+    *,
+    host_graph: str,
+    build_graph: str = "github.com/mark3labs/mcp-go\tv1.5.0\t",
+    actual_go: str = "1.27.4",
+):
     build_dir = tmp_path / "build"
     host_dir = tmp_path / "host"
     bin_dir = tmp_path / "bin"
@@ -36,8 +42,12 @@ def _run_guard(tmp_path: Path, *, host_graph: str, actual_go: str = "1.27.4"):
         "fi\n"
         'if [ "$1" = list ]; then\n'
         '  case "$PWD" in\n'
-        "    */build) printf '%s\\n' \"$BUILD_GRAPH\" ;;\n"
-        "    */host) printf '%s\\n' \"$HOST_GRAPH\" ;;\n"
+        '    */build) graph="$BUILD_GRAPH"; legacy="$BUILD_GRAPH_LEGACY" ;;\n'
+        '    */host) graph="$HOST_GRAPH"; legacy="$HOST_GRAPH_LEGACY" ;;\n'
+        "  esac\n"
+        '  case "$5" in\n'
+        "    *printf*) printf '%s\\n' \"$graph\" ;;\n"
+        "    *) printf '%s\\n' \"$legacy\" ;;\n"
         "  esac\n"
         "  exit 0\n"
         "fi\n"
@@ -58,8 +68,10 @@ def _run_guard(tmp_path: Path, *, host_graph: str, actual_go: str = "1.27.4"):
         "HOST_REVISION": HOST_REVISION,
         "BUILD_GO_VERSION": "1.27.4",
         "HOST_GO_VERSION": "1.27.4",
-        "BUILD_GRAPH": "github.com/mark3labs/mcp-go\tv1.5.0\t",
+        "BUILD_GRAPH": build_graph,
         "HOST_GRAPH": host_graph,
+        "BUILD_GRAPH_LEGACY": build_graph.replace("\t", r"\t"),
+        "HOST_GRAPH_LEGACY": host_graph.replace("\t", r"\t"),
     }
     return subprocess.run(
         ["bash", str(SCRIPT)],
@@ -74,6 +86,22 @@ def test_matching_toolchain_and_dependency_graph_pass(tmp_path):
     result = _run_guard(
         tmp_path,
         host_graph="github.com/mark3labs/mcp-go\tv1.5.0\t",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Bifrost ABI preflight passed" in result.stdout
+
+
+def test_synthetic_workspace_modules_are_filtered(tmp_path):
+    result = _run_guard(
+        tmp_path,
+        build_graph=(
+            "github.com/mark3labs/mcp-go\tv1.5.0\t\n"
+            "github.com/RedHatProductSecurity/ai-guardian/go/bifrost-middleware\t\t"
+        ),
+        host_graph=(
+            "github.com/mark3labs/mcp-go\tv1.5.0\t\n" "bifrost-plugin-loader\t\t"
+        ),
     )
 
     assert result.returncode == 0, result.stderr
