@@ -37,12 +37,12 @@ module_graph() {
     (
         cd "$directory"
         GOWORK="$workspace" go list -mod=readonly -m -f \
-            '{{.Path}}\t{{.Version}}\t{{with .Replace}}{{.Path}}\t{{.Version}}{{end}}' all
+            '{{printf "%s\t%s\t" .Path .Version}}{{with .Replace}}{{printf "%s\t%s" .Path .Version}}{{end}}' all
     ) 2>"$graph_error" \
         | awk -F '\t' '
             $1 !~ /^github.com\/maximhq\/bifrost\// &&
             $1 != "bifrost-plugin-loader" &&
-            $1 != "github.com\/RedHatProductSecurity\/ai-guardian\/go\/bifrost-middleware" {
+            $1 != "github.com/RedHatProductSecurity/ai-guardian/go/bifrost-middleware" {
                 print
             }
         ' \
