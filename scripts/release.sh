@@ -43,6 +43,8 @@ Options:
   --cleanup-aborted-release
                    On a pre-production abort, switch to main and delete the
                    temporary release branch locally and remotely (opt-in)
+  --resume-testpypi Resume after a successful TestPyPI upload without re-uploading
+                    the package; requires the existing release branch
   -h, --help       Show this help message
 
 For --execute, export RTD_API_TOKEN with write access to the Read the Docs project.
@@ -88,6 +90,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         --skip-cursor) SKIP_CURSOR=true; shift ;;
         --cleanup-aborted-release) CLEANUP_ABORTED_RELEASE=true; shift ;;
+        --resume-testpypi) RESUME_TESTPYPI=true; shift ;;
         --resume) RESUME_CI=true; shift ;;
         -h|--help)  usage ;;
         minor|patch|major) RELEASE_TYPE="$1"; shift ;;
@@ -374,7 +377,23 @@ echo "  Release branch:   $RELEASE_BRANCH"
 echo "  Tag:              $TAG_NAME"
 echo "  Next dev version: $NEXT_DEV_VERSION"
 
+if [[ "${RESUME_TESTPYPI:-false}" == true ]]; then
+    $DRY_RUN && die "--resume-testpypi requires --execute"
+    [[ "$CURRENT_BRANCH" == "$RELEASE_BRANCH" ]] || die \
+        "--resume-testpypi must run on $RELEASE_BRANCH (currently on $CURRENT_BRANCH)"
+    [[ "$CURRENT_VERSION" == "$NEW_VERSION" ]] || die \
+        "Release branch version is $CURRENT_VERSION, expected $NEW_VERSION"
+    TESTPYPI_VERSION=$(curl --silent --show-error --fail --location --max-time 20 \
+        "https://test.pypi.org/pypi/ai-guardian/$NEW_VERSION/json" \
+        | jq -r '.info.version // empty') || die "Could not verify the TestPyPI package"
+    [[ "$TESTPYPI_VERSION" == "$NEW_VERSION" ]] || die \
+        "TestPyPI does not contain the expected version $NEW_VERSION"
+    info "Resuming verified TestPyPI release: $NEW_VERSION"
+fi
+
 # --- Phase 2: Required CI validation ----------------------------------------
+
+if [[ "${RESUME_TESTPYPI:-false}" != true ]]; then
 
 section "Phase 2: Required CI Validation"
 
@@ -731,6 +750,8 @@ else
 fi
 
 # --- Phase 6: Production tag ------------------------------------------------
+
+fi
 
 section "Phase 6: Production Tag"
 
