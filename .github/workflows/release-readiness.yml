@@ -1481,11 +1481,12 @@ jobs:
           export AI_GUARDIAN_PROJECT_CONFIG="$PROJECT_DIR/.ai-guardian/ai-guardian.json"
 
           # Verify merged config contains the project overlay
-          ai-guardian show-config --json | python -c "
+          ai-guardian config show --json | python -c "
           import json, sys
           data = json.load(sys.stdin)
-          # The project 'name' should override the global config
-          assert data['secret_scanning']['action'] == 'ask:block'
+          # The project-level name should be present in the merged config.
+          # Security settings retain user-global precedence.
+          assert data['name'] == 'test-project-overlay'
           print('Config merge test: OK (project overlay loaded)')
           "
           rm -rf "$PROJECT_DIR"

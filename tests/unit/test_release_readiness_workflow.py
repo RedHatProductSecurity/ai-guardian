@@ -81,23 +81,31 @@ def test_config_profile_validator_executes_with_synthetic_config(
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Workflow uses POSIX Bash")
-@pytest.mark.parametrize("action", ["ask:block", "block"])
-def test_config_merge_validator_preserves_shell_quoting(tmp_path, action):
+@pytest.mark.parametrize("project_name", ["test-project-overlay", "other-project"])
+def test_config_merge_validator_preserves_shell_quoting(tmp_path, project_name):
     result = subprocess.run(
         ["bash", "-c", _python_command("Test project-level + user-level config merge")],
         cwd=tmp_path,
         env={"PATH": os.environ["PATH"]},
-        input=json.dumps({"secret_scanning": {"action": action}}),
+        input=json.dumps({"name": project_name}),
         capture_output=True,
         text=True,
         timeout=10,
     )
-    if action == "ask:block":
+    if project_name == "test-project-overlay":
         assert result.returncode == 0, result.stderr
         assert "Config merge test: OK" in result.stdout
     else:
         assert result.returncode != 0
         assert "AssertionError" in result.stderr
+
+
+def test_config_merge_validator_uses_full_merged_config_command():
+    script = _step("config-validation", "Test project-level + user-level config merge")
+
+    assert "ai-guardian config show --json" in script
+    assert "ai-guardian show-config --json" not in script
+    assert "data['name'] == 'test-project-overlay'" in script
 
 
 @pytest.mark.parametrize(
