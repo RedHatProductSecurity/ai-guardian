@@ -893,11 +893,13 @@ def test_builder_source_guard_rejects_untrusted_history_before_checkout(
     ref = (
         "refs/tags/v1.24.0"
         if case == "stable"
-        else "refs/tags/v1.24.0-test1"
-        if case == "test-tag"
-        else "refs/tags/v1.24.0"
-        if case == "wrong-tag-source"
-        else "refs/heads/main"
+        else (
+            "refs/tags/v1.24.0-test1"
+            if case == "test-tag"
+            else (
+                "refs/tags/v1.24.0" if case == "wrong-tag-source" else "refs/heads/main"
+            )
+        )
     )
     initial = unmerged if ref.startswith("refs/tags/") else main
     git("checkout", "--detach", initial)
