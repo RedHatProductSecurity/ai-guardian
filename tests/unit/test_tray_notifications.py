@@ -105,6 +105,27 @@ def test_linux_violation_notification_starts_detached_action_worker(monkeypatch)
         assert options["start_new_session"] is True
 
 
+def test_clickable_notification_worker_limit_preserves_plain_alert_fallback(
+    monkeypatch,
+):
+    slots = Mock()
+    slots.acquire.return_value = False
+    popen = Mock()
+    run = Mock(return_value=SimpleNamespace(returncode=0))
+    monkeypatch.setattr(notifications, "_NOTIFICATION_WORKER_SLOTS", slots)
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert notifications.show_notification(
+        "AI Guardian", "Alert", wait=True, click_target=("daemon", "viol_01234567")
+    )
+
+    slots.acquire.assert_called_once_with(blocking=False)
+    popen.assert_not_called()
+    run.assert_called_once()
+
+
 def test_explicit_test_notification_prefixes_action_title(monkeypatch):
     popen = Mock()
     monkeypatch.setattr(platform, "system", lambda: "Linux")

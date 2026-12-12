@@ -444,6 +444,7 @@ func TestHooksHonorAdvisoryFindingMetadata(t *testing.T) {
 		{"legacy-finding", `{"clean":false,"findings":[{}]}`, true},
 		{"blocking-finding", `{"clean":true,"findings":[{"should_block":true,"action_taken":"warn"}]}`, true},
 		{"explicit-denial", `{"blocked":true,"findings":[{"should_block":false}]}`, true},
+		{"required-redaction", `{"clean":false,"findings":[{"should_block":false,"action_taken":"redact"}]}`, true},
 		{"paused", `{"paused":true}`, false},
 		{"malformed", `{"clean":false,"blocked":false}`, true},
 	} {
@@ -474,6 +475,33 @@ func TestHooksHonorAdvisoryFindingMetadata(t *testing.T) {
 				t.Errorf("MCP output decision = %v / %v, want deny %v", mcpError, err, testCase.deny)
 			}
 		})
+	}
+}
+
+func TestPostLLMHookInspectsProviderErrors(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body daemonRequest
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(body.Content, "provider-secret") {
+			t.Fatalf("provider error was not inspected: %s", body.Content)
+		}
+		_, _ = writer.Write([]byte(`{"blocked":true,"findings":[{"should_block":true}]}`))
+	}))
+	defer server.Close()
+
+	activeClient = &daemonClient{url: server.URL, maxPayload: 4096, failClosed: true, httpClient: server.Client()}
+	defer func() { activeClient = nil }()
+	providerError := &schemas.BifrostError{
+		Error: &schemas.ErrorField{Message: "provider-secret"},
+	}
+	response, bifrostErr, err := PostLLMHook(nil, nil, providerError)
+	if err != nil || response != nil || bifrostErr == nil || bifrostErr.Error == nil {
+		t.Fatalf("provider error was not denied: response=%v error=%v hook=%v", response, bifrostErr, err)
+	}
+	if bifrostErr.Error.Code == nil || *bifrostErr.Error.Code != "ai_guardian_denied" {
+		t.Fatalf("provider error code = %v, want ai_guardian_denied", bifrostErr.Error.Code)
 	}
 }
 

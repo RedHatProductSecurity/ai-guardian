@@ -21,6 +21,18 @@ SHA = "a" * 40
 WHEEL = "ai_guardian-1.0.0-py3-none-any.whl"
 
 
+def test_pin_command_reports_the_maintained_runtime_pin():
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/litellm_ci.py"), "pin"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip() == ci.PIN
+
+
 @pytest.fixture
 def wheel(tmp_path):
     def create(*, metadata=None, compatibility=None, identity=..., contract=True):

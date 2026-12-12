@@ -135,7 +135,7 @@ func newDaemonClientFromEnvironment() (*daemonClient, error) {
 		maxPayload: maxPayload,
 		timeout:    defaultTimeout,
 		failClosed: true,
-		httpClient: &http.Client{Timeout: defaultTimeout},
+		httpClient: newDaemonHTTPClient(),
 	}
 	if action, ok := configuredScanErrorAction(); ok {
 		client.failClosed = action == "block"
@@ -175,6 +175,15 @@ func newDaemonClientFromEnvironment() (*daemonClient, error) {
 		client.socket = filepath.Join(stateDir, "daemon.sock")
 	}
 	return client, nil
+}
+
+func newDaemonHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout: defaultTimeout,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 // configuredScanErrorAction follows the global ai-guardian.json policy. The

@@ -303,14 +303,46 @@ def diagnostic_safe_violation(violation: Dict) -> Dict:
         return result
 
     if violation_type == "annotation_suppressed":
+        import copy
+
         from ai_guardian.violations.command_context import (
             sanitize_sensitive_file_path,
             sanitize_source_url_metadata,
+            sensitive_source_context_label,
         )
+        from ai_guardian.violations.utils import safe_mirror_metadata
 
-        annotation_result = dict(violation)
+        annotation_result = {
+            key: copy.deepcopy(violation[key])
+            for key in (
+                "id",
+                "timestamp",
+                "violation_type",
+                "type",
+                "severity",
+                "resolved",
+                "resolved_at",
+                "resolved_action",
+            )
+            if key in violation
+        }
         _normalize_output_severity(annotation_result)
         annotation_result.update(outcome_fields)
+        file_path = sanitize_sensitive_file_path(violation.get("file"))
+        if file_path:
+            annotation_result["file"] = file_path
+        for key, minimum in (
+            ("line", 1),
+            ("end_line", 1),
+            ("start_column", 1),
+            ("end_column", 1),
+        ):
+            value = violation.get(key)
+            if type(value) is int and minimum <= value <= 2**31:
+                annotation_result[key] = value
+        source_context = sensitive_source_context_label(violation.get("source_context"))
+        if source_context:
+            annotation_result["source_context"] = source_context
         raw_blocked = violation.get("blocked")
         raw_blocked = raw_blocked if isinstance(raw_blocked, dict) else {}
         annotation_blocked: Dict[str, Any] = {}
@@ -324,6 +356,9 @@ def diagnostic_safe_violation(violation: Dict) -> Dict:
         if type(total_lines) is int and 0 <= total_lines <= 2**31 - 1:
             annotation_blocked["total_lines_suppressed"] = total_lines
         annotation_result["blocked"] = sanitize_source_url_metadata(annotation_blocked)
+        mirror = safe_mirror_metadata(violation.get("mirror"))
+        if mirror is not None:
+            annotation_result["mirror"] = mirror
         return sanitize_source_url_metadata(annotation_result)
 
     violation = dict(violation)

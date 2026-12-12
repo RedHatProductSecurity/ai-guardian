@@ -213,8 +213,8 @@ func TestRuntimeContractUsesBifrostFallbackLoop(t *testing.T) {
 		if primaryRequests.Load() != 1 || fallbackRequests.Load() != 1 {
 			t.Fatalf("provider requests = primary %d, fallback %d; want one each", primaryRequests.Load(), fallbackRequests.Load())
 		}
-		if daemonRequests.Load() != 3 {
-			t.Fatalf("daemon requests = %d; want primary pre-hook, fallback pre-hook, and fallback post-hook", daemonRequests.Load())
+		if daemonRequests.Load() != 4 {
+			t.Fatalf("daemon requests = %d; want primary pre-hook, primary error, fallback pre-hook, and fallback post-hook", daemonRequests.Load())
 		}
 		daemonBodiesMu.Lock()
 		defer daemonBodiesMu.Unlock()

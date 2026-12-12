@@ -10,11 +10,51 @@ from pathlib import Path
 
 import pytest
 
+import ai_guardian_hook_client as hook_client
 from ai_guardian_hook_client import (
     HookDaemonConnectionError,
     MAX_REMOTE_REQUEST_SIZE,
     send_hook_request,
 )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX launcher symlink parity")
+@pytest.mark.parametrize("target_kind", ["direct", "inside", "outside"])
+def test_launcher_selection_matches_shared_environment_boundary(
+    tmp_path, monkeypatch, target_kind
+):
+    from ai_guardian.daemon import _resolve_executable_command
+
+    scripts = tmp_path / "venv" / "bin"
+    scripts.mkdir(parents=True)
+    runtime = str(scripts / "python")
+    launcher = scripts / "ai-guardian"
+    if target_kind == "direct":
+        target = launcher
+    elif target_kind == "inside":
+        target = scripts / "real-ai-guardian"
+    else:
+        target = tmp_path / "other" / "ai-guardian"
+        target.parent.mkdir()
+    target.write_text("#!/bin/sh\n", encoding="utf-8")
+    target.chmod(0o700)
+    if target != launcher:
+        launcher.symlink_to(target)
+    monkeypatch.setattr(hook_client.sys, "executable", runtime)
+    monkeypatch.setattr(hook_client.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(hook_client.sysconfig, "get_path", lambda _name: str(scripts))
+
+    shared_command = _resolve_executable_command(
+        platform_name="Linux",
+        executable=runtime,
+        scripts_dir=str(scripts),
+        which=lambda _name: None,
+    )
+    expected = (
+        [runtime, "-m", "ai_guardian"] if target_kind == "outside" else [str(launcher)]
+    )
+    assert shared_command == expected
+    assert hook_client._same_environment_command() == expected
 
 
 def _serve_framed_connection(listener, response):

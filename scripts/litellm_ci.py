@@ -364,9 +364,9 @@ def qualify(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("manifest", "select", "qualify"))
-    parser.add_argument("--source-sha", required=True)
-    parser.add_argument("--directory", type=Path, required=True)
+    parser.add_argument("command", choices=("manifest", "select", "qualify", "pin"))
+    parser.add_argument("--source-sha")
+    parser.add_argument("--directory", type=Path)
     parser.add_argument(
         "--root", type=Path, default=Path(__file__).resolve().parents[1]
     )
@@ -374,18 +374,25 @@ def main() -> int:
     parser.add_argument("--installed", choices=("true", "false"), default="false")
     parser.add_argument("--runtime-version", choices=SUPPORTED_PINS, default=PIN)
     args = parser.parse_args()
+    if args.command == "pin":
+        print(PIN)
+        return 0
+    if args.source_sha is None or args.directory is None:
+        parser.error("--source-sha and --directory are required for this command")
+    source_sha_value = args.source_sha
+    directory = args.directory
     if args.command == "qualify":
         require(args.output is not None, "missing_summary_path")
         return qualify(
             args.root.resolve(),
-            args.directory,
-            args.source_sha,
+            directory,
+            source_sha_value,
             args.output,
             args.installed == "true",
             args.runtime_version,
         )
     if args.command == "manifest":
-        source_sha(args.source_sha)
+        source_sha(source_sha_value)
         root = args.root.resolve()
         require((root / ".git").exists(), "invalid_build_root")
         git = subprocess.run(
@@ -404,27 +411,27 @@ def main() -> int:
             timeout=10,
         )
         require(
-            git.returncode == 0 and git.stdout.strip() == args.source_sha,
+            git.returncode == 0 and git.stdout.strip() == source_sha_value,
             "wrong_checkout_source",
         )
-        selection = inspect_wheel(args.directory, args.source_sha, require_source=False)
+        selection = inspect_wheel(directory, source_sha_value, require_source=False)
         selection.update(
             run_id=os.environ["GITHUB_RUN_ID"],
             run_attempt=os.environ["GITHUB_RUN_ATTEMPT"],
             build_identity_verified=True,
         )
-        write_json(args.directory / "provenance.json", selection)
-        (args.directory / "SHA256SUMS").write_text(
+        write_json(directory / "provenance.json", selection)
+        (directory / "SHA256SUMS").write_text(
             f"{selection['wheel_sha256']}  {selection['wheel']}\n", encoding="utf-8"
         )
     else:
-        selection = inspect_wheel(args.directory, args.source_sha)
+        selection = inspect_wheel(directory, source_sha_value)
         if args.output:
             write_json(args.output, selection)
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             print(
-                f"wheel_path={(args.directory / selection['wheel']).resolve()}",
+                f"wheel_path={(directory / selection['wheel']).resolve()}",
                 file=output,
             )
     return 0

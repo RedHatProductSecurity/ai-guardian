@@ -327,7 +327,7 @@ def run_tool_input_password_scan(tool_input):
     return incomplete_password_scan(config)
 
 
-def redact_password_likelihood(text: str, *, config=None):
+def redact_password_likelihood(text: str, *, config=None, _edits=None):
     """Privacy sanitization, not a claim about a host's model boundary.
 
     Replace complete unions of all spans, including ambiguous/repeated matches.
@@ -338,6 +338,15 @@ def redact_password_likelihood(text: str, *, config=None):
     if result is None:
         return text, []
     if result.extra.get("incomplete"):
+        if _edits is not None:
+            _edits.append(
+                (
+                    0,
+                    len(text),
+                    len("[CONTENT WITHHELD: PASSWORD-LIKELIHOOD ANALYSIS INCOMPLETE]"),
+                    "suspected_password",
+                )
+            )
         return "[CONTENT WITHHELD: PASSWORD-LIKELIHOOD ANALYSIS INCOMPLETE]", [
             {"type": "suspected_password", "position": 0, "strategy": "withhold"}
         ]
@@ -352,6 +361,10 @@ def redact_password_likelihood(text: str, *, config=None):
     previous = 0
     redactions = []
     for start, end in intervals:
+        if _edits is not None:
+            _edits.append(
+                (start, end, len("[SUSPECTED PASSWORD REDACTED]"), "suspected_password")
+            )
         parts.extend((text[previous:start], "[SUSPECTED PASSWORD REDACTED]"))
         previous = end
         redactions.append(

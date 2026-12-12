@@ -448,6 +448,29 @@ def test_github_asset_download_rejects_untrusted_redirect_host():
         client.download_asset({"id": 42, "name": "plugin.so"}, max_bytes=1024)
 
 
+def test_github_asset_download_rejects_plaintext_redirect():
+    payload = b"bytes"
+    session = _Session(_Response(payload, url="http://github.com/plugin.so"))
+    client = GitHubReleaseClient(session=session)
+
+    with pytest.raises(BifrostInstallError, match="untrusted"):
+        client.download_asset(
+            {
+                "id": 42,
+                "name": "plugin.so",
+                "digest": f"sha256:{hashlib.sha256(payload).hexdigest()}",
+            },
+            max_bytes=1024,
+        )
+
+
+def test_github_asset_download_requires_github_digest():
+    client = GitHubReleaseClient(session=_Session(_Response(b"bytes")))
+
+    with pytest.raises(BifrostInstallError, match="no valid GitHub digest"):
+        client.download_asset({"id": 42, "name": "plugin.so"}, max_bytes=1024)
+
+
 def test_github_asset_download_rejects_content_length_limit():
     response = _Response(b"bytes")
     response.headers["Content-Length"] = "1025"

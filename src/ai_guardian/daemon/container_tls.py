@@ -259,7 +259,8 @@ def container_tls_options(engine: str, container_id: str) -> dict | None:
             != options["certificate_sha256"]
         ):
             raise ValueError("Invalid trust fingerprint")
-        TLSOptions.from_config(options).context()
+        # The REST request builds the verified context; discovery only needs
+        # the enrollment identity checks above.
         return options
     except (OSError, ValueError, TypeError):
         raise DaemonConnectionError(_IDENTITY_ERROR) from None

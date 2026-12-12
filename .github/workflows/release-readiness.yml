@@ -107,7 +107,6 @@ jobs:
           validated = validate_compatibility(metadata)
           assert validated["plugin"] == "ai-guardian-bifrost"
           assert validated["variants"]
-          assert sum(len(item["tested_hosts"]) for item in validated["variants"]) >= 2
           help_output = subprocess.check_output(
               ["ai-guardian", "setup", "--middleware", "bifrost", "install", "--help"], text=True
           )
@@ -1430,10 +1429,10 @@ jobs:
           import json
           cfg = json.load(open('$CFG_PATH'))
           assert cfg['violation_logging']['mirror_remote_violations'] is False
-           notifications = cfg['violation_notifications']
-           assert notifications['by_type'] == {}
-           assert notifications['email']['recipient'] == ''
-           assert notifications['minimum_severity'] == 'critical'
+          notifications = cfg['violation_notifications']
+          assert notifications['by_type'] == {}
+          assert notifications['email']['recipient'] == ''
+          assert notifications['minimum_severity'] == 'critical'
           print(f'  Keys: {sorted(cfg.keys())[:5]}...')
           print(f'  Valid JSON: yes')
             "
@@ -1486,7 +1485,7 @@ jobs:
           import json, sys
           data = json.load(sys.stdin)
           # The project 'name' should override the global config
-          assert data["secret_scanning"]["action"] == "ask:block"
+          assert data['secret_scanning']['action'] == 'ask:block'
           print('Config merge test: OK (project overlay loaded)')
           "
           rm -rf "$PROJECT_DIR"

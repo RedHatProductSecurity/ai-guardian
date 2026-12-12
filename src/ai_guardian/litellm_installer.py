@@ -213,7 +213,9 @@ def install_litellm(
     target = _absolute(destination or DEFAULT_DESTINATION, name="--destination")
     project = _absolute(project_dir or Path.cwd(), name="--project")
     current = Path.cwd().resolve()
-    if destination is not None and _is_relative_to(target, current):
+    if _is_relative_to(target, project) or (
+        destination is not None and _is_relative_to(target, current)
+    ):
         raise LiteLLMInstallError(
             "--destination must be outside the current project; keep operator config separate"
         )

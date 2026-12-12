@@ -91,8 +91,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          SOURCE_ROOT="$RUNNER_TEMP/nightly-rc-source"
+          mkdir -p "$SOURCE_ROOT/src/ai_guardian" "$SOURCE_ROOT/go/bifrost-middleware"
           gh api "repos/$GITHUB_REPOSITORY/contents/scripts/nightly_rc.py?ref=$WORKFLOW_SHA" \
             --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/nightly_rc.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/src/ai_guardian/bifrost_compatibility.py?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$SOURCE_ROOT/src/ai_guardian/bifrost_compatibility.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/go/bifrost-middleware/compatibility.json?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$SOURCE_ROOT/go/bifrost-middleware/compatibility.json"
+          echo "AI_GUARDIAN_NIGHTLY_RC_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
       - name: Read selected source metadata without executing it
         if: github.event_name == 'schedule'
         run: |
@@ -201,8 +208,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          SOURCE_ROOT="$RUNNER_TEMP/nightly-rc-source"
+          mkdir -p "$SOURCE_ROOT/src/ai_guardian" "$SOURCE_ROOT/go/bifrost-middleware"
           gh api "repos/$GITHUB_REPOSITORY/contents/scripts/nightly_rc.py?ref=$WORKFLOW_SHA" \
             --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/nightly_rc.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/src/ai_guardian/bifrost_compatibility.py?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$SOURCE_ROOT/src/ai_guardian/bifrost_compatibility.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/go/bifrost-middleware/compatibility.json?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$SOURCE_ROOT/go/bifrost-middleware/compatibility.json"
+          echo "AI_GUARDIAN_NIGHTLY_RC_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
       - name: Verify whether the immutable RC already exists
         id: candidate
         run: |
@@ -329,8 +343,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          SOURCE_ROOT="$RUNNER_TEMP/nightly-rc-source"
+          mkdir -p "$SOURCE_ROOT/src/ai_guardian" "$SOURCE_ROOT/go/bifrost-middleware"
           gh api "repos/$GITHUB_REPOSITORY/contents/scripts/nightly_rc.py?ref=$WORKFLOW_SHA" \
             --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/nightly_rc.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/src/ai_guardian/bifrost_compatibility.py?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$SOURCE_ROOT/src/ai_guardian/bifrost_compatibility.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/go/bifrost-middleware/compatibility.json?ref=$WORKFLOW_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$SOURCE_ROOT/go/bifrost-middleware/compatibility.json"
+          echo "AI_GUARDIAN_NIGHTLY_RC_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
       - name: Download Python distributions
         uses: actions/download-artifact@v8
         with:

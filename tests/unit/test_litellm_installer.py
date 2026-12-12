@@ -108,7 +108,7 @@ def test_default_destination_is_allowed_when_invoked_from_home(monkeypatch, tmp_
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.chdir(home)
-    result = module.install_litellm(dry_run=True)
+    result = module.install_litellm(project_dir=home / "project", dry_run=True)
     assert result.destination == str((home / ".config/ai-guardian/litellm").resolve())
 
 
@@ -128,6 +128,59 @@ def test_install_rejects_project_local_destination(monkeypatch, tmp_path):
     monkeypatch.chdir(project)
     with pytest.raises(module.LiteLLMInstallError, match="outside the current project"):
         module.install_litellm(destination=project / "config")
+
+
+@pytest.mark.parametrize("use_default", [False, True])
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_install_rejects_destination_in_selected_project(
+    monkeypatch, tmp_path, use_default, dry_run
+):
+    admin = tmp_path / "admin"
+    admin.mkdir()
+    project = tmp_path / "project"
+    project.mkdir()
+    destination = project / "operator-config"
+    monkeypatch.chdir(admin)
+    monkeypatch.setattr(module, "DEFAULT_DESTINATION", destination)
+
+    with pytest.raises(module.LiteLLMInstallError, match="outside the current project"):
+        module.install_litellm(
+            project_dir=project,
+            destination=None if use_default else destination,
+            dry_run=dry_run,
+        )
+
+    assert not destination.exists()
+
+
+def test_install_rejects_destination_equal_to_selected_project(monkeypatch, tmp_path):
+    admin = tmp_path / "admin"
+    admin.mkdir()
+    project = tmp_path / "project"
+    monkeypatch.chdir(admin)
+
+    with pytest.raises(module.LiteLLMInstallError, match="outside the current project"):
+        module.install_litellm(destination=project, project_dir=project)
+
+    assert not project.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory symlink fixture")
+def test_install_resolves_destination_alias_before_project_check(monkeypatch, tmp_path):
+    admin = tmp_path / "admin"
+    admin.mkdir()
+    project = tmp_path / "project"
+    project.mkdir()
+    alias = admin / "project-link"
+    alias.symlink_to(project, target_is_directory=True)
+    monkeypatch.chdir(admin)
+
+    with pytest.raises(module.LiteLLMInstallError, match="outside the current project"):
+        module.install_litellm(
+            destination=alias / "operator-config", project_dir=project
+        )
+
+    assert not (project / "operator-config").exists()
 
 
 @pytest.mark.parametrize(

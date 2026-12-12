@@ -2,12 +2,52 @@
 
 import json
 import logging
+import sys
 from io import StringIO
 from unittest.mock import Mock, patch
 
 import pytest
 
 from ai_guardian_hook_runtime import main as runtime_main
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX launcher symlink boundary")
+def test_hook_auto_start_uses_active_interpreter_for_foreign_launcher(
+    monkeypatch, tmp_path
+):
+    """USER EXPERIENCE: A foreign launcher cannot change hook daemon installations."""
+    import ai_guardian_hook_client as client
+
+    scripts = tmp_path / "venv" / "bin"
+    scripts.mkdir(parents=True)
+    outside = tmp_path / "other" / "ai-guardian"
+    outside.parent.mkdir()
+    outside.write_text("#!/bin/sh\n", encoding="utf-8")
+    outside.chmod(0o700)
+    (scripts / "ai-guardian").symlink_to(outside)
+    runtime = str(scripts / "python")
+    socket_path = tmp_path / "daemon.sock"
+    socket_path.touch()
+    launched = Mock()
+    monkeypatch.setattr(client.sys, "executable", runtime)
+    monkeypatch.setattr(client.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(client.sysconfig, "get_path", lambda _name: str(scripts))
+    monkeypatch.setattr(client, "_remote_url_configured", lambda: False)
+    monkeypatch.setattr(client, "_stop_marker", lambda: tmp_path / "daemon.stop")
+    monkeypatch.setattr(client, "_startup_gate", lambda: tmp_path / "daemon.starting")
+    monkeypatch.setattr(client, "_socket_path", lambda: socket_path)
+    monkeypatch.setattr(client, "is_daemon_running", Mock(side_effect=[False, True]))
+    monkeypatch.setattr(client.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(client.subprocess, "Popen", launched)
+
+    assert client.start_daemon_background() is True
+    assert launched.call_args.args[0] == [
+        runtime,
+        "-m",
+        "ai_guardian",
+        "daemon",
+        "start",
+    ]
 
 
 def test_startup_failure_fail_open_is_a_cursor_noop(capsys):

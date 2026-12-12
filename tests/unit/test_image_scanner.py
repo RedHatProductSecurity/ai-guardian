@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw
 
 from ai_guardian.scanners.image_scanner import (
     ImageDetector,
+    ImageMetadata,
     OCREngine,
     OCRResult,
     TextRegion,
@@ -456,6 +457,25 @@ class TestScanImage(TestCase):
         result = scan_image(_create_test_image(), config)
         self.assertEqual(result.extracted_text, "")
         mock_engine_cls.assert_not_called()
+
+    @patch("ai_guardian.scanners.image_scanner.validate_image_bytes")
+    @patch("ai_guardian.scanners.image_scanner.OCREngine")
+    def test_scan_image_reuses_prior_validation(self, mock_engine_cls, mock_validate):
+        mock_engine = MagicMock()
+        mock_engine_cls.return_value = mock_engine
+        mock_engine.extract_text.return_value = OCRResult(text="", elapsed_ms=1)
+        metadata = ImageMetadata(
+            format="PNG", media_type="image/png", width=200, height=100
+        )
+
+        scan_image(
+            _create_test_image(),
+            {"max_image_size_mb": 10},
+            strict=True,
+            metadata=metadata,
+        )
+
+        mock_validate.assert_not_called()
 
     @patch("ai_guardian.scanners.image_scanner.OCREngine")
     def test_scan_image_ocr_failure(self, mock_engine_cls):

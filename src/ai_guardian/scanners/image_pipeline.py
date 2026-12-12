@@ -49,7 +49,7 @@ def scan_image_content(
     metadata = validate_image_bytes(image_data, image_config)
     if image_config.get("enabled") is False:
         return metadata, ImageScanResult(skipped=True), []
-    image_result = scan_image(image_data, image_config, strict=True)
+    image_result = scan_image(image_data, image_config, strict=True, metadata=metadata)
 
     extracted_text = image_result.extracted_text.strip()
     if not extracted_text and image_result.text_regions:
@@ -91,29 +91,81 @@ def sanitize_image_content(
     full_config = config if isinstance(config, dict) else {}
     image_config = resolve_image_config(full_config)
     metadata = validate_image_bytes(image_data, image_config)
-    image_result = scan_image(image_data, image_config, strict=True)
+    image_result = scan_image(image_data, image_config, strict=True, metadata=metadata)
 
     regions = list(image_result.text_regions)
-    if not regions and image_result.extracted_text.strip():
-        # A finding without a region cannot be masked safely.  Do not return
-        # the original image while claiming that sanitization succeeded.
-        text_result = _sanitize_ocr_text(image_result.extracted_text, full_config)
-        if _stats_total(text_result.get("stats")):
+    region_text = "\n".join(region.text for region in regions)
+    text = image_result.extracted_text or region_text
+    sanitized = _sanitize_ocr_text(text, full_config)
+    stats = _safe_stats(sanitized.get("stats"))
+    stats["total"] = sum(stats.values())
+    region_stats: List[Dict[str, int]] = [{} for _ in regions]
+    if _stats_total(sanitized.get("stats")):
+        spans = sanitized.get("source_spans")
+        if (
+            text != region_text
+            or not isinstance(spans, list)
+            or len(spans) != stats["total"]
+        ):
+            raise ImageProcessingError(
+                "image findings could not be mapped to OCR regions"
+            )
+
+        # OCR joins regions in recognition order. Keep their exact source
+        # offsets; sanitizer offsets refer to this text before any transforms.
+        region_spans = []
+        cursor = 0
+        for region in regions:
+            region_end = cursor + len(region.text)
+            region_spans.append((cursor, region_end))
+            cursor = region_end + 1
+
+        mapped_stats: Dict[str, int] = {}
+        for span in spans:
+            if not isinstance(span, dict):
+                raise ImageProcessingError(
+                    "image findings could not be mapped to OCR regions"
+                )
+            start, end, category = (
+                span.get("start"),
+                span.get("end"),
+                span.get("category"),
+            )
+            if (
+                not isinstance(start, int)
+                or not isinstance(end, int)
+                or not 0 <= start < end <= len(text)
+                or not isinstance(category, str)
+                or category not in stats
+                or category == "total"
+            ):
+                raise ImageProcessingError(
+                    "image findings could not be mapped to OCR regions"
+                )
+            overlaps = [
+                index
+                for index, (left, right) in enumerate(region_spans)
+                if left < right and start < right and left < end
+            ]
+            if not overlaps:
+                raise ImageProcessingError(
+                    "image findings could not be mapped to OCR regions"
+                )
+            mapped_stats[category] = mapped_stats.get(category, 0) + 1
+            for index in overlaps:
+                counts = region_stats[index]
+                counts[category] = counts.get(category, 0) + 1
+        if mapped_stats != {
+            key: value for key, value in stats.items() if key != "total"
+        }:
             raise ImageProcessingError(
                 "image findings could not be mapped to OCR regions"
             )
 
     image_regions: List[TextRegion] = []
     redactions: List[Dict[str, Any]] = []
-    stats: Dict[str, int] = {}
-    for region in regions:
-        if not region.text:
-            continue
-        sanitized = _sanitize_ocr_text(region.text, full_config)
-        region_stats = _safe_stats(sanitized.get("stats"))
-        for key, count in region_stats.items():
-            stats[key] = stats.get(key, 0) + count
-        if not _stats_total(region_stats):
+    for region, counts in zip(regions, region_stats):
+        if not counts:
             continue
 
         bbox = _normalize_bbox(region.bbox, metadata.width, metadata.height)
@@ -127,15 +179,10 @@ def sanitize_image_content(
         redactions.append(
             {
                 "bbox": list(bbox),
-                "categories": {
-                    key: count
-                    for key, count in region_stats.items()
-                    if key != "total" and count
-                },
+                "categories": counts,
             }
         )
 
-    stats["total"] = sum(value for key, value in stats.items() if key != "total")
     sanitized_bytes = image_data
     if image_regions:
         try:
@@ -175,6 +222,7 @@ def _sanitize_ocr_text(text: str, config: Dict[str, Any]) -> Dict[str, Any]:
     try:
         return sanitize_text(
             text,
+            include_source_spans=True,
             pi_config=(
                 config.get("prompt_injection")
                 if isinstance(config.get("prompt_injection"), dict)

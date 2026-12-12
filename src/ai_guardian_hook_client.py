@@ -539,9 +539,18 @@ def _same_environment_command():
             if os.path.isfile(candidate):
                 return [candidate]
     else:
+        environment_directories = {
+            os.path.normcase(os.path.realpath(directory))
+            for directory in unique_directories
+        }
         for directory in unique_directories:
             candidate = os.path.join(directory, "ai-guardian")
-            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            if (
+                os.path.isfile(candidate)
+                and os.access(candidate, os.X_OK)
+                and os.path.normcase(os.path.dirname(os.path.realpath(candidate)))
+                in environment_directories
+            ):
                 return [candidate]
     return [executable, "-m", "ai_guardian"]
 

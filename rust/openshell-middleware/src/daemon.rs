@@ -7,11 +7,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
+use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 
 use super::AppError;
+
+const MAX_DAEMON_RESPONSE_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Clone)]
 pub(super) struct DaemonClient {
@@ -254,15 +257,25 @@ impl DaemonClient {
         let project_dir = middleware_project_dir_from_environment();
         if let Ok(value) = env::var("AI_GUARDIAN_DAEMON_URL") {
             if !value.trim().is_empty() {
+                let endpoint = value.trim();
+                let parsed = reqwest::Url::parse(endpoint).map_err(|_| {
+                    AppError::Message("AI_GUARDIAN_DAEMON_URL is invalid".to_string())
+                })?;
+                if parsed.scheme() != "https" {
+                    return Err(AppError::Message(
+                        "AI_GUARDIAN_DAEMON_URL must use HTTPS".to_string(),
+                    ));
+                }
                 let token = daemon_token_from_environment()?;
                 let http = reqwest::Client::builder()
+                    .redirect(Policy::none())
                     .connect_timeout(Duration::from_secs(2))
                     .timeout(Duration::from_secs(10))
                     .build()?;
                 return Ok(Self {
                     transport: DaemonTransport::Http {
                         http,
-                        base_url: value.trim_end_matches('/').to_string(),
+                        base_url: endpoint.trim_end_matches('/').to_string(),
                         token,
                     },
                     project_dir,
@@ -318,7 +331,8 @@ impl DaemonClient {
                         response.status()
                     )));
                 }
-                Ok(response.json().await?)
+                let body = bounded_response_bytes(response).await?;
+                Ok(serde_json::from_slice(&body)?)
             }
         }
     }
@@ -344,7 +358,8 @@ impl DaemonClient {
                         response.status()
                     )));
                 }
-                let status: DaemonPauseStatus = response.json().await?;
+                let body = bounded_response_bytes(response).await?;
+                let status: DaemonPauseStatus = serde_json::from_slice(&body)?;
                 Ok(pause_status_response(status))
             }
         }
@@ -440,6 +455,26 @@ impl DaemonClient {
         stream.read_exact(&mut response).await?;
         Ok(serde_json::from_slice(&response)?)
     }
+}
+
+async fn bounded_response_bytes(mut response: reqwest::Response) -> Result<Vec<u8>, AppError> {
+    if let Some(length) = response.content_length() {
+        if length > MAX_DAEMON_RESPONSE_BYTES as u64 {
+            return Err(AppError::Message(
+                "AI Guardian daemon response exceeds the maximum size".to_string(),
+            ));
+        }
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if body.len().saturating_add(chunk.len()) > MAX_DAEMON_RESPONSE_BYTES {
+            return Err(AppError::Message(
+                "AI Guardian daemon response exceeds the maximum size".to_string(),
+            ));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 fn daemon_token_from_environment() -> Result<String, AppError> {

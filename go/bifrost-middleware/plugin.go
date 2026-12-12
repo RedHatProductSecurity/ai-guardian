@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -59,7 +60,7 @@ func PreLLMHook(_ *schemas.BifrostContext, request *schemas.BifrostRequest) (*sc
 		}
 		return request, denyShortCircuit("ai_guardian_invalid_verdict", err.Error()), nil
 	}
-	if verdict.blocks() {
+	if verdict.blocks() || verdict.requiresRedaction() {
 		return request, denyShortCircuit("ai_guardian_denied", "AI Guardian denied the request"), nil
 	}
 	return request, nil, nil
@@ -70,7 +71,10 @@ func PostLLMHook(ctx *schemas.BifrostContext, response *schemas.BifrostResponse,
 		return inspectStream(ctx, response, bifrostErr)
 	}
 	if bifrostErr != nil {
-		return nil, bifrostErr, nil
+		if isAIGuardianError(bifrostErr) {
+			return nil, bifrostErr, nil
+		}
+		return inspectLLMError(bifrostErr)
 	}
 	client, err := currentClient()
 	if err != nil {
@@ -124,16 +128,64 @@ func PreMCPHook(_ *schemas.BifrostContext, request *schemas.BifrostMCPRequest) (
 		}
 		return request, denyMCPShortCircuit("ai_guardian_invalid_verdict", err.Error()), nil
 	}
-	if verdict.blocks() {
+	if verdict.blocks() || verdict.requiresRedaction() {
 		return request, denyMCPShortCircuit("ai_guardian_denied", "AI Guardian denied the MCP operation"), nil
 	}
 	return request, nil, nil
+}
+
+func inspectLLMError(bifrostErr *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError, error) {
+	client, err := currentClient()
+	if err != nil {
+		return nil, denyError("ai_guardian_unavailable", "AI Guardian daemon unavailable"), nil
+	}
+	content, err := marshalLLMError(bifrostErr)
+	if err != nil {
+		return nil, denyError("ai_guardian_response_error", err.Error()), nil
+	}
+	verdict, err := client.check(content)
+	if err != nil {
+		if !client.failClosed {
+			return nil, bifrostErr, nil
+		}
+		return nil, denyError("ai_guardian_unavailable", "AI Guardian daemon unavailable"), nil
+	}
+	if err := validateVerdict(verdict); err != nil {
+		if !client.failClosed {
+			return nil, bifrostErr, nil
+		}
+		return nil, denyError("ai_guardian_invalid_verdict", err.Error()), nil
+	}
+	if verdict.blocks() || verdict.requiresRedaction() {
+		return nil, denyError("ai_guardian_denied", "AI Guardian denied the provider error"), nil
+	}
+	return nil, bifrostErr, nil
+}
+
+func isAIGuardianError(bifrostErr *schemas.BifrostError) bool {
+	if bifrostErr == nil || bifrostErr.Error == nil || bifrostErr.Error.Code == nil {
+		return false
+	}
+	return strings.HasPrefix(*bifrostErr.Error.Code, "ai_guardian_")
+}
+
+func marshalLLMError(bifrostErr *schemas.BifrostError) (string, error) {
+	if bifrostErr == nil || bifrostErr.Error == nil {
+		return "", errUnsupported
+	}
+	return boundedJSON(struct {
+		Kind  string `json:"kind"`
+		Error string `json:"error"`
+	}{Kind: "llm_error", Error: bifrostErr.Error.Message})
 }
 
 // PostMCPHook inspects the bounded MCP result before Bifrost returns it to the
 // caller. Existing MCP errors are preserved, but only their stable error code
 // is sent for inspection, never an error message that may contain credentials.
 func PostMCPHook(_ *schemas.BifrostContext, response *schemas.BifrostMCPResponse, bifrostErr *schemas.BifrostError) (*schemas.BifrostMCPResponse, *schemas.BifrostError, error) {
+	if isAIGuardianError(bifrostErr) {
+		return response, bifrostErr, nil
+	}
 	client, err := currentClient()
 	if err != nil {
 		return response, denyError("ai_guardian_unavailable", "AI Guardian daemon unavailable"), nil
