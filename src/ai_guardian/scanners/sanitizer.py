@@ -41,7 +41,7 @@ def get_sanitize_config():
     }
 
 
-def _sanitize_unicode(text: str) -> tuple:
+def _sanitize_unicode(text: str, *, _edits=None) -> tuple:
     """
     Strip dangerous unicode characters and replace homoglyphs.
 
@@ -61,19 +61,23 @@ def _sanitize_unicode(text: str) -> tuple:
     }
 
     result = []
-    for char in text:
+    for position, char in enumerate(text):
         code_point = ord(char)
 
         if char in zero_width_set:
             changes.append(
                 {"type": "unicode_zero_width", "char": f"U+{code_point:04X}"}
             )
+            if _edits is not None:
+                _edits.append((position, position + 1, 0, "unicode"))
             continue
 
         if char in bidi_set:
             changes.append(
                 {"type": "unicode_bidi_override", "char": f"U+{code_point:04X}"}
             )
+            if _edits is not None:
+                _edits.append((position, position + 1, 0, "unicode"))
             continue
 
         if (
@@ -82,6 +86,8 @@ def _sanitize_unicode(text: str) -> tuple:
             <= UnicodeAttackDetector.TAG_CHAR_END
         ):
             changes.append({"type": "unicode_tag_char", "char": f"U+{code_point:05X}"})
+            if _edits is not None:
+                _edits.append((position, position + 1, 0, "unicode"))
             continue
 
         if char in homoglyph_map:
@@ -94,6 +100,8 @@ def _sanitize_unicode(text: str) -> tuple:
                 }
             )
             result.append(latin)
+            if _edits is not None:
+                _edits.append((position, position + 1, len(latin), "unicode"))
             continue
 
         result.append(char)
@@ -122,7 +130,7 @@ _PI_DETECTOR_CONFIG = {
 }
 
 
-def _sanitize_prompt_injection(text: str, detector=None) -> tuple:
+def _sanitize_prompt_injection(text: str, detector=None, *, _edits=None) -> tuple:
     """
     Detect and replace prompt injection patterns with [SANITIZED].
 
@@ -175,8 +183,34 @@ def _sanitize_prompt_injection(text: str, detector=None) -> tuple:
 
     for start, end, original in sorted(replacements, key=lambda x: x[0], reverse=True):
         text = text[:start] + "[SANITIZED]" + text[end:]
+        if _edits is not None:
+            _edits.append((start, end, len("[SANITIZED]"), "prompt_injection"))
 
     return text, redactions
+
+
+class _SourceSpanTracker:
+    """Translate each sanitizer stage's edits back to the original input."""
+
+    def __init__(self, text: str):
+        self.positions = [(index, index + 1) for index in range(len(text))]
+        self.spans: List[Dict] = []
+
+    def apply(self, edits) -> None:
+        previous_start = len(self.positions)
+        for start, end, replacement_length, category in sorted(edits, reverse=True):
+            if not 0 <= start < end <= previous_start:
+                raise ValueError("sanitizer returned unmappable source spans")
+            original_start = self.positions[start][0]
+            original_end = self.positions[end - 1][1]
+            self.spans.append(
+                {"start": original_start, "end": original_end, "category": category}
+            )
+            self.positions[start:end] = [
+                (original_start, original_end)
+            ] * replacement_length
+            previous_start = start
+        edits.clear()
 
 
 def sanitize_text(
@@ -186,6 +220,8 @@ def sanitize_text(
     no_threats: bool = False,
     pi_config: Optional[Dict] = None,
     password_config: Optional[Dict] = None,
+    *,
+    include_source_spans: bool = False,
 ) -> Dict:
     """
     Sanitize text by redacting secrets, PII, and threats.
@@ -201,12 +237,14 @@ def sanitize_text(
         password_config: Trusted password-likelihood policy override. If absent,
             load global opt-in. Sanitization fully replaces all qualified spans;
             this is not automatic pre-model host transformation.
+        include_source_spans: Include private original-input spans for mapping
+            findings back to OCR regions, even after length-changing stages.
 
     Returns:
         Dict with sanitized_text, redactions list, and stats
     """
     if not text:
-        return {
+        result: Dict = {
             "sanitized_text": "",
             "redactions": [],
             "stats": {
@@ -217,24 +255,37 @@ def sanitize_text(
                 "total": 0,
             },
         }
+        if include_source_spans:
+            result["source_spans"] = []
+        return result
 
     sanitized = text
     all_redactions: List[Dict] = []
     stats = {"secrets": 0, "pii": 0, "prompt_injection": 0, "unicode": 0}
+    tracker = _SourceSpanTracker(text) if include_source_spans else None
+    edits: List[Tuple[int, int, int, str]] = []
 
     if not no_secrets:
         from ai_guardian.scanners.password_likelihood import redact_password_likelihood
 
         sanitized, suspected = redact_password_likelihood(
-            sanitized, config=password_config
+            sanitized,
+            config=password_config,
+            _edits=edits if tracker is not None else None,
         )
+        if tracker is not None:
+            tracker.apply(edits)
         if suspected:
             stats["suspected_password"] = len(suspected)
             all_redactions.extend(suspected)
 
     # 1. Unicode attacks (strip invisible chars before pattern matching)
     if not no_threats:
-        sanitized, unicode_changes = _sanitize_unicode(sanitized)
+        sanitized, unicode_changes = _sanitize_unicode(
+            sanitized, _edits=edits if tracker is not None else None
+        )
+        if tracker is not None:
+            tracker.apply(edits)
         stats["unicode"] = len(unicode_changes)
         all_redactions.extend(unicode_changes)
 
@@ -263,6 +314,17 @@ def sanitize_text(
             else:
                 stats["secrets"] += 1
             all_redactions.append(r)
+            if tracker is not None:
+                edits.append(
+                    (
+                        r["position"],
+                        r["position"] + r["original_length"],
+                        r["redacted_length"],
+                        "pii" if is_pii else "secrets",
+                    )
+                )
+        if tracker is not None:
+            tracker.apply(edits)
 
     # 3. Prompt injection (detect and replace)
     if not no_threats:
@@ -272,17 +334,24 @@ def sanitize_text(
 
             merged = dict(_PI_DETECTOR_CONFIG, **pi_config)
             detector = get_cached_detector(merged)
-        sanitized, pi_redactions = _sanitize_prompt_injection(sanitized, detector)
+        sanitized, pi_redactions = _sanitize_prompt_injection(
+            sanitized, detector, _edits=edits if tracker is not None else None
+        )
+        if tracker is not None:
+            tracker.apply(edits)
         stats["prompt_injection"] = len(pi_redactions)
         all_redactions.extend(pi_redactions)
 
     stats["total"] = sum(stats.values())
 
-    return {
+    result = {
         "sanitized_text": sanitized,
         "redactions": all_redactions,
         "stats": stats,
     }
+    if tracker is not None:
+        result["source_spans"] = tracker.spans
+    return result
 
 
 def sanitize_text_batch(

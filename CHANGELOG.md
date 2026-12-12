@@ -163,6 +163,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Cross-region image sanitization:** Sanitize complete OCR text in one pass,
+  map findings to their original image regions across text transformations,
+  and fail closed when a finding cannot be mapped. Reuse sanitizer components
+  rather than initializing them separately for every region.
+- **Release-readiness execution:** Accept the validated exact-version Bifrost
+  compatibility contract without requiring a second host, and correct embedded
+  Python indentation and shell quoting in configuration qualification steps.
+- **LiteLLM operator configuration isolation:** Reject destinations inside the
+  selected project even when setup runs from another directory or uses the
+  default destination. Keep validation non-mutating in dry-run mode.
+- **Hook daemon launcher parity:** Reject POSIX launcher symlinks that resolve
+  into another installation, matching the shared daemon resolver while keeping
+  the hook bootstrap dependency-light.
 - **Directory-safe sensitive violation locations (#3058):** Treat known
   directories and project roots inside the active workspace as tool-output
   coordinates rather than source files. Bound metadata classification to that
