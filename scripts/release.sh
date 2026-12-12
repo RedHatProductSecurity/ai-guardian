@@ -420,7 +420,7 @@ if [[ "${RESUME_TESTPYPI:-false}" == true ]]; then
         "$(jq -r '.event' <<< "$TESTPYPI_RUN_JSON")" == push && \
         "$(jq -r '.workflowName' <<< "$TESTPYPI_RUN_JSON")" == "Publish Package" ]] || \
         die "TestPyPI workflow run $TESTPYPI_RUN_ID is not a successful run for the prepared release commit"
-    jq --arg run_id "$TESTPYPI_RUN_ID" --arg prepared_sha "$PREPARED_SHA" \
+    jq --arg run_id "$TESTPYPI_RUN_ID" --arg prepared_sha "$CURRENT_PREPARED_SHA" \
         '.testpypi = {run_id: $run_id, prepared_sha: $prepared_sha, conclusion: "success"}' \
         "$CI_STATE_FILE" > "${CI_STATE_FILE}.tmp" && mv "${CI_STATE_FILE}.tmp" "$CI_STATE_FILE"
     SOURCE_REF="$SAVED_SOURCE_REF"
