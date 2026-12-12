@@ -623,7 +623,7 @@ def test_bifrost_runtime_checks_abi_before_dynamic_plugin_load():
         if step.get("name") == "Run contract tests in pinned runtime image"
     )
 
-    assert "scripts/verify_bifrost_plugin_abi.sh" in run
-    assert run.index("scripts/verify_bifrost_plugin_abi.sh") < run.index(
-        '"$loader_dir/plugin-loader"'
-    )
+    assert "bash /workspace/scripts/verify_bifrost_plugin_abi.sh" in run
+    assert run.index(
+        "bash /workspace/scripts/verify_bifrost_plugin_abi.sh"
+    ) < run.index('"$loader_dir/plugin-loader"')

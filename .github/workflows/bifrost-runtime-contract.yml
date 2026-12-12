@@ -207,7 +207,7 @@ jobs:
                HOST_REVISION="$HOST_REVISION" \
                BUILD_GO_VERSION="$GO_VERSION" \
                HOST_GO_VERSION="${{ matrix.host_go_version }}" \
-                 bash scripts/verify_bifrost_plugin_abi.sh
+                  bash /workspace/scripts/verify_bifrost_plugin_abi.sh
 
                export GOWORK="$build_workspace"
                artifact="dist/${{ matrix.artifact }}"
