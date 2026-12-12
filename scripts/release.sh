@@ -402,12 +402,12 @@ if [[ "${RESUME_TESTPYPI:-false}" == true ]]; then
         die "Saved CI state is not an active execute release attempt"
     [[ -n "$SAVED_SOURCE_REF" && "$SAVED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || \
         die "Saved CI state has no valid source identity"
-    PREPARED_SHA=$(git rev-parse HEAD)
-    git merge-base --is-ancestor "$SAVED_SOURCE_SHA" "$PREPARED_SHA" || \
+    CURRENT_PREPARED_SHA=$(git rev-parse HEAD)
+    git merge-base --is-ancestor "$SAVED_SOURCE_SHA" "$CURRENT_PREPARED_SHA" || \
         die "Prepared release branch is not derived from the CI-validated source commit"
     SAVED_TESTPYPI_RUN_ID=$(jq -r '.testpypi.run_id // empty' "$CI_STATE_FILE")
     SAVED_TESTPYPI_SHA=$(jq -r '.testpypi.prepared_sha // empty' "$CI_STATE_FILE")
-    if [[ -n "$SAVED_TESTPYPI_RUN_ID" && "$SAVED_TESTPYPI_SHA" == "$PREPARED_SHA" ]]; then
+    if [[ -n "$SAVED_TESTPYPI_RUN_ID" && "$SAVED_TESTPYPI_SHA" == "$CURRENT_PREPARED_SHA" ]]; then
         TESTPYPI_RUN_ID="$SAVED_TESTPYPI_RUN_ID"
     fi
     [[ -n "${TESTPYPI_RUN_ID:-}" ]] || \
@@ -416,10 +416,19 @@ if [[ "${RESUME_TESTPYPI:-false}" == true ]]; then
         die "Could not inspect TestPyPI workflow run $TESTPYPI_RUN_ID"
     [[ "$(jq -r '.status' <<< "$TESTPYPI_RUN_JSON")" == completed && \
         "$(jq -r '.conclusion' <<< "$TESTPYPI_RUN_JSON")" == success && \
-        "$(jq -r '.headSha' <<< "$TESTPYPI_RUN_JSON")" == "$PREPARED_SHA" && \
+        "$(jq -r '.headSha' <<< "$TESTPYPI_RUN_JSON")" != "" && \
         "$(jq -r '.event' <<< "$TESTPYPI_RUN_JSON")" == push && \
         "$(jq -r '.workflowName' <<< "$TESTPYPI_RUN_JSON")" == "Publish Package" ]] || \
         die "TestPyPI workflow run $TESTPYPI_RUN_ID is not a successful run for the prepared release commit"
+    TESTPYPI_PREPARED_SHA=$(jq -r '.headSha' <<< "$TESTPYPI_RUN_JSON")
+    git merge-base --is-ancestor "$TESTPYPI_PREPARED_SHA" "$CURRENT_PREPARED_SHA" || \
+        die "Current release branch is not derived from the TestPyPI prepared commit"
+    while IFS= read -r changed_file; do
+        case "$changed_file" in
+            scripts/release.sh|tests/unit/test_release_script.py) ;;
+            *) die "Recovery branch changed release content after TestPyPI upload: $changed_file" ;;
+        esac
+    done < <(git diff --name-only "$TESTPYPI_PREPARED_SHA" "$CURRENT_PREPARED_SHA")
     jq --arg run_id "$TESTPYPI_RUN_ID" --arg prepared_sha "$PREPARED_SHA" \
         '.testpypi = {run_id: $run_id, prepared_sha: $prepared_sha, conclusion: "success"}' \
         "$CI_STATE_FILE" > "${CI_STATE_FILE}.tmp" && mv "${CI_STATE_FILE}.tmp" "$CI_STATE_FILE"
