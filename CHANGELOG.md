@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-12
+
 ### Added
 - **Dependency-light daemon-first hooks (#3033):** Healthy local Unix/TCP and
   authenticated remote HTTP/TLS hook requests now use the stdlib-only bootstrap
@@ -5655,7 +5657,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Preserves existing configuration
   - Interactive and non-interactive modes
 
-[Unreleased]: https://github.com/RedHatProductSecurity/ai-guardian/compare/v1.24.0...HEAD
+[Unreleased]: https://github.com/RedHatProductSecurity/ai-guardian/compare/v1.25.0...HEAD
+[1.25.0]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.25.0
 [1.24.0]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.24.0
 [1.23.0]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.23.0
 [1.22.0]: https://github.com/RedHatProductSecurity/ai-guardian/releases/tag/v1.22.0
