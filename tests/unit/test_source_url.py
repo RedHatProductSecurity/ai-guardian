@@ -553,6 +553,35 @@ def test_safe_copies_and_support_retain_only_validated_urls(url_record):
         assert "private-" not in json.dumps(record)
 
 
+def test_annotation_projection_allowlists_persisted_fields():
+    from ai_guardian.violations.tool_diagnostics import diagnostic_safe_violation
+
+    record = {
+        "id": "viol_0123456789abcdef",
+        "timestamp": "2026-05-13T10:02:00Z",
+        "violation_type": "annotation_suppressed",
+        "severity": "info",
+        "action_taken": "log",
+        "redaction_status": "not_applicable",
+        "matched_text": "private-secret-value",
+        "context": {"command": "private-command-value"},
+        "blocked": {
+            "file_path": "src/example.py",
+            "suppressions": [{"type": "inline", "lines": [4]}],
+            "total_lines_suppressed": 1,
+        },
+    }
+
+    projected = diagnostic_safe_violation(record)
+
+    assert projected["id"] == record["id"]
+    assert projected["blocked"]["suppressions"] == [{"type": "inline", "lines": [4]}]
+    assert "matched_text" not in projected
+    assert "context" not in projected
+    assert "private-secret-value" not in json.dumps(projected)
+    assert "private-command-value" not in json.dumps(projected)
+
+
 def test_web_flat_and_nested_history_use_response_coordinates(url_record):
     pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
     from ai_guardian.daemon.multi_client import MultiDaemonClient

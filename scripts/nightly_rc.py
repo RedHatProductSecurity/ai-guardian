@@ -18,7 +18,11 @@ from email.parser import BytesParser
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(
+    os.environ.get(
+        "AI_GUARDIAN_NIGHTLY_RC_ROOT", str(Path(__file__).resolve().parents[1])
+    )
+).resolve()
 sys.path.insert(0, str(ROOT / "src"))
 
 from ai_guardian.bifrost_compatibility import validate_compatibility

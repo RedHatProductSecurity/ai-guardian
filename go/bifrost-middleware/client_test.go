@@ -77,6 +77,17 @@ func TestDaemonClientHTTPCheckUsesBoundedSecurityRequest(t *testing.T) {
 	}
 }
 
+func TestDaemonHTTPClientDoesNotFollowRedirects(t *testing.T) {
+	client := newDaemonHTTPClient()
+	request, err := http.NewRequest(http.MethodGet, "https://daemon.example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.CheckRedirect(request, nil); err != http.ErrUseLastResponse {
+		t.Fatalf("redirect error = %v, want http.ErrUseLastResponse", err)
+	}
+}
+
 func TestDaemonClientRejectsOversizedPayload(t *testing.T) {
 	client := &daemonClient{maxPayload: 4}
 	if _, err := client.check("too large"); err == nil {

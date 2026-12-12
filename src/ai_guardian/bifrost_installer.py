@@ -408,8 +408,11 @@ class GitHubReleaseClient:
                 "unable to download the Bifrost release asset"
             ) from exc
         final_url = getattr(response, "url", url)
-        host = urlsplit(str(final_url)).hostname
-        if host not in _TRUSTED_DOWNLOAD_HOSTS:
+        parsed_final_url = urlsplit(str(final_url))
+        if (
+            parsed_final_url.scheme.lower() != "https"
+            or parsed_final_url.hostname not in _TRUSTED_DOWNLOAD_HOSTS
+        ):
             raise BifrostInstallError("GitHub returned an untrusted Bifrost asset host")
         if response.status_code != 200:
             raise BifrostInstallError(
@@ -520,8 +523,14 @@ class GitHubReleaseClient:
                 f"Bifrost release asset {asset.get('name', '<unknown>')} size mismatch"
             )
         digest = asset.get("digest")
+        if not isinstance(digest, str) or not re.fullmatch(
+            r"sha256:[0-9a-f]{64}", digest, re.ASCII
+        ):
+            raise BifrostInstallError(
+                f"Bifrost release asset {asset.get('name', '<unknown>')} has no valid GitHub digest"
+            )
         actual = hashlib.sha256(payload).hexdigest()
-        if digest is not None and digest != f"sha256:{actual}":
+        if digest != f"sha256:{actual}":
             raise BifrostInstallError(
                 f"Bifrost release asset {asset.get('name', '<unknown>')} GitHub digest mismatch"
             )

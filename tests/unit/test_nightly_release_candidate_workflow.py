@@ -497,7 +497,7 @@ def test_historical_source_loads_verifier_from_immutable_workflow_revision(tmp_p
     assert load["env"]["WORKFLOW_SHA"] == "${{ github.workflow_sha }}"
     gh = tmp_path / "gh"
     gh.write_text(
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$CAPTURE\"\nprintf '# isolated verifier fixture\\n'\n"
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$CAPTURE\"\nprintf '# isolated verifier fixture\\n'\n"
     )
     gh.chmod(0o755)
     capture = tmp_path / "api-arguments"
@@ -508,6 +508,7 @@ def test_historical_source_loads_verifier_from_immutable_workflow_revision(tmp_p
         "GITHUB_REPOSITORY": "RedHatProductSecurity/ai-guardian",
         "RUNNER_TEMP": str(tmp_path),
         "CAPTURE": str(capture),
+        "GITHUB_ENV": str(tmp_path / "github-env"),
     }
     result = subprocess.run(
         ["bash", "-e", "-c", load["run"]],
@@ -518,10 +519,21 @@ def test_historical_source_loads_verifier_from_immutable_workflow_revision(tmp_p
     )
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "nightly_rc.py").read_text() == "# isolated verifier fixture\n"
-    arguments = capture.read_text().splitlines()
-    assert arguments[0] == "api"
-    assert arguments[1].endswith("/contents/scripts/nightly_rc.py?ref=" + "b" * 40)
+    arguments = capture.read_text()
+    assert "api\n" in arguments
+    assert "/contents/scripts/nightly_rc.py?ref=" + "b" * 40 in arguments
+    assert (
+        "/contents/src/ai_guardian/bifrost_compatibility.py?ref=" + "b" * 40
+        in arguments
+    )
+    assert (
+        "/contents/go/bifrost-middleware/compatibility.json?ref=" + "b" * 40
+        in arguments
+    )
     assert "--method" not in arguments
+    assert (tmp_path / "github-env").read_text() == (
+        f"AI_GUARDIAN_NIGHTLY_RC_ROOT={tmp_path / 'nightly-rc-source'}\n"
+    )
     provenance = next(
         step for step in steps if step.get("name") == "Write RC provenance"
     )

@@ -9,11 +9,16 @@ All functions are stateless or static — state management remains on DaemonTray
 
 import logging
 import re
+import subprocess
+import threading
 
 logger = logging.getLogger(__name__)
 
 _SAFE_EVENT_ID_RE = re.compile(r"^viol_[0-9a-fA-F]{8,64}$", re.ASCII)
 TEST_NOTIFICATION_PREFIX = "TEST — "
+_MAX_NOTIFICATION_WORKERS = 32
+_NOTIFICATION_WORKER_TIMEOUT = 310
+_NOTIFICATION_WORKER_SLOTS = threading.BoundedSemaphore(_MAX_NOTIFICATION_WORKERS)
 
 
 def format_notification_title(title: str, *, test_notification: bool = False) -> str:
@@ -40,6 +45,23 @@ def _safe_click_target(click_target):
     return daemon_name, violation_id
 
 
+def _release_notification_worker(process):
+    try:
+        process.wait(timeout=_NOTIFICATION_WORKER_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        logger.warning("Clickable violation notification exceeded its timeout")
+        try:
+            process.kill()
+        except (OSError, subprocess.SubprocessError):
+            pass  # intentionally silent — the worker is already being reclaimed
+        try:
+            process.wait(timeout=5)
+        except (OSError, subprocess.SubprocessError, subprocess.TimeoutExpired):
+            pass  # intentionally silent — the worker may have exited concurrently
+    finally:
+        _NOTIFICATION_WORKER_SLOTS.release()
+
+
 def _spawn_detached_violation_notification(title, message, click_target):
     """Run the action-capable notification worker outside the producer."""
     import os
@@ -49,6 +71,9 @@ def _spawn_detached_violation_notification(title, message, click_target):
 
     target = _safe_click_target(click_target)
     if target is None:
+        return False
+    if not _NOTIFICATION_WORKER_SLOTS.acquire(blocking=False):
+        logger.warning("Clickable violation notification worker limit reached")
         return False
     daemon_name, violation_id = target
     command = [
@@ -75,10 +100,17 @@ def _spawn_detached_violation_notification(title, message, click_target):
     else:
         options["start_new_session"] = True
     try:
-        subprocess.Popen(command, **options)
+        process = subprocess.Popen(command, **options)
     except (OSError, ValueError, subprocess.SubprocessError):
+        _NOTIFICATION_WORKER_SLOTS.release()
         logger.warning("Could not start clickable violation notification")
         return False
+    threading.Thread(
+        target=_release_notification_worker,
+        args=(process,),
+        daemon=True,
+        name="ai-guardian-notification-reaper",
+    ).start()
     return True
 
 

@@ -478,16 +478,19 @@ jobs:
           python -m venv /tmp/early-bird-venv
           WHEELS=(dist/*.whl)
           test "${#WHEELS[@]}" = 1
-          /tmp/early-bird-venv/bin/python -m pip install --quiet "${WHEELS[0]}[dev,litellm]" 'litellm[proxy]==1.113.0'
+          LITELLM_VERSION=$(python -I "$GITHUB_WORKSPACE/scripts/litellm_ci.py" pin)
+          test -n "$LITELLM_VERSION"
+          /tmp/early-bird-venv/bin/python -m pip install --quiet "${WHEELS[0]}[dev,litellm]" "litellm[proxy]==$LITELLM_VERSION"
           /tmp/early-bird-venv/bin/python -c 'import ai_guardian; print(ai_guardian.__version__)'
           unzip -p dist/*.whl ai_guardian/EARLY_BIRD_PROVENANCE
 
       - name: Qualify exact Early Bird wheel for LiteLLM
         working-directory: ${{ runner.temp }}
         run: >-
+          LITELLM_VERSION=$(python -I "$GITHUB_WORKSPACE/scripts/litellm_ci.py" pin) &&
           /tmp/early-bird-venv/bin/python -I "$GITHUB_WORKSPACE/scripts/litellm_ci.py" qualify
           --directory "$GITHUB_WORKSPACE/dist/" --source-sha "$SOURCE_SHA" --root "$GITHUB_WORKSPACE"
-          --installed true --runtime-version 1.113.0 --output "$RUNNER_TEMP/litellm-early-bird-summary.json"
+          --installed true --runtime-version "$LITELLM_VERSION" --output "$RUNNER_TEMP/litellm-early-bird-summary.json"
 
       - name: Retain sanitized Early Bird LiteLLM qualification
         if: always()

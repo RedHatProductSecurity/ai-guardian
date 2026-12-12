@@ -49,7 +49,7 @@ def scan_image_content(
     metadata = validate_image_bytes(image_data, image_config)
     if image_config.get("enabled") is False:
         return metadata, ImageScanResult(skipped=True), []
-    image_result = scan_image(image_data, image_config, strict=True)
+    image_result = scan_image(image_data, image_config, strict=True, metadata=metadata)
 
     extracted_text = image_result.extracted_text.strip()
     if not extracted_text and image_result.text_regions:
@@ -91,7 +91,7 @@ def sanitize_image_content(
     full_config = config if isinstance(config, dict) else {}
     image_config = resolve_image_config(full_config)
     metadata = validate_image_bytes(image_data, image_config)
-    image_result = scan_image(image_data, image_config, strict=True)
+    image_result = scan_image(image_data, image_config, strict=True, metadata=metadata)
 
     regions = list(image_result.text_regions)
     if not regions and image_result.extracted_text.strip():

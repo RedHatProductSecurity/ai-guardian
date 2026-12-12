@@ -476,6 +476,7 @@ def scan_image(
     *,
     verbose: bool = False,
     strict: bool = False,
+    metadata: Optional[ImageMetadata] = None,
 ) -> ImageScanResult:
     """
     Scan an image for text (via OCR), QR codes, and faces.
@@ -490,6 +491,7 @@ def scan_image(
         verbose: Include RapidOCR informational diagnostics.
         strict: Validate the image and fail instead of collapsing processing
             errors into an empty OCR result.
+        metadata: Metadata from a prior validation pass for strict callers.
 
     Returns:
         ImageScanResult with extracted text and detected regions
@@ -497,7 +499,7 @@ def scan_image(
     start = time.monotonic()
     config = config or {}
 
-    if strict:
+    if strict and metadata is None:
         validate_image_bytes(image_data, config)
 
     if not strict:
