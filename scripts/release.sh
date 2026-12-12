@@ -40,6 +40,9 @@ Options:
   --rc NAME        Prepare stable metadata from a verified nightly RC and promote
                    its existing GitHub release; retain the original RC tag/assets
   --skip-cursor    Skip Cursor hook verification
+  --cleanup-aborted-release
+                   On a pre-production abort, switch to main and delete the
+                   temporary release branch locally and remotely (opt-in)
   -h, --help       Show this help message
 
 For --execute, export RTD_API_TOKEN with write access to the Read the Docs project.
@@ -84,6 +87,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --skip-cursor) SKIP_CURSOR=true; shift ;;
+        --cleanup-aborted-release) CLEANUP_ABORTED_RELEASE=true; shift ;;
         --resume) RESUME_CI=true; shift ;;
         -h|--help)  usage ;;
         minor|patch|major) RELEASE_TYPE="$1"; shift ;;
@@ -111,6 +115,24 @@ info()    { echo -e "${GREEN}✓${NC} $*"; }
 warn()    { echo -e "${YELLOW}⚠${NC} $*"; }
 die()     { echo -e "${RED}✗${NC} $*" >&2; exit 1; }
 section() { echo -e "\n${CYAN}═══ $* ═══${NC}\n"; }
+
+cleanup_aborted_release() {
+    [[ "${CLEANUP_ABORTED_RELEASE:-false}" == true ]] || return 0
+    [[ "$DRY_RUN" == false ]] || return 0
+    local active_branch
+    active_branch="$(git branch --show-current)"
+    [[ "$active_branch" == "$RELEASE_BRANCH" ]] || die \
+        "Cannot clean up aborted release: current branch is $active_branch, expected $RELEASE_BRANCH"
+
+    verify_release_authorization "aborted release cleanup"
+    warn "Cleaning up aborted release branch $RELEASE_BRANCH..."
+    git checkout main || die "Could not switch to main during aborted release cleanup"
+    git push origin --delete "$RELEASE_BRANCH" || die \
+        "Could not delete remote aborted release branch $RELEASE_BRANCH"
+    git branch -D "$RELEASE_BRANCH" || die \
+        "Could not delete local aborted release branch $RELEASE_BRANCH"
+    info "Aborted release branch $RELEASE_BRANCH deleted locally and remotely"
+}
 
 confirm() {
     local prompt="$1"
@@ -684,10 +706,15 @@ else
     git push origin --delete "$TEST_TAG"
 
     if (( TEST_RUN_STATUS != 0 )); then
+        cleanup_aborted_release
         die "TestPyPI publish workflow failed or was not found; package was not uploaded."
     fi
 
     if [[ ! "$testpypi_answer" =~ ^[Yy]$ ]]; then
+        cleanup_aborted_release
+        if [[ "${CLEANUP_ABORTED_RELEASE:-false}" == true ]]; then
+            die "Aborted after TestPyPI verification; release branch cleanup completed."
+        fi
         die "Aborted after TestPyPI verification. Release branch is still at origin/$RELEASE_BRANCH."
     fi
     info "TestPyPI verification passed"
