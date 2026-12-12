@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           # Authorize source history before checking it out or executing it.
-          if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-test[0-9]+)?$ ]]; then
             test "$SOURCE_SHA" = "$GITHUB_SHA"
           else
             git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main

@@ -850,7 +850,16 @@ def test_builders_authorize_source_before_execution_and_download_only_afterward(
     "filename", ["python-distributions-build.yml", "openshell-build.yml"]
 )
 @pytest.mark.parametrize(
-    "case", ["main", "unmerged", "stable", "wrong-tag-source", "malformed", "unknown"]
+    "case",
+    [
+        "main",
+        "unmerged",
+        "stable",
+        "test-tag",
+        "wrong-tag-source",
+        "malformed",
+        "unknown",
+    ],
 )
 def test_builder_source_guard_rejects_untrusted_history_before_checkout(
     tmp_path, filename, case
@@ -883,8 +892,14 @@ def test_builder_source_guard_rejects_untrusted_history_before_checkout(
     unmerged = git("rev-parse", "HEAD")
     ref = (
         "refs/tags/v1.24.0"
-        if case in {"stable", "wrong-tag-source"}
-        else "refs/heads/main"
+        if case == "stable"
+        else (
+            "refs/tags/v1.24.0-test1"
+            if case == "test-tag"
+            else (
+                "refs/tags/v1.24.0" if case == "wrong-tag-source" else "refs/heads/main"
+            )
+        )
     )
     initial = unmerged if ref.startswith("refs/tags/") else main
     git("checkout", "--detach", initial)
@@ -892,6 +907,7 @@ def test_builder_source_guard_rejects_untrusted_history_before_checkout(
         "main": main,
         "unmerged": unmerged,
         "stable": unmerged,
+        "test-tag": unmerged,
         "wrong-tag-source": main,
         "malformed": "main",
         "unknown": "0" * 40,
@@ -906,7 +922,7 @@ def test_builder_source_guard_rejects_untrusted_history_before_checkout(
         capture_output=True,
         text=True,
     )
-    accepted = case in {"main", "stable"}
+    accepted = case in {"main", "stable", "test-tag"}
     assert (result.returncode == 0) is accepted, result.stderr
     assert git("rev-parse", "HEAD") == (selected if accepted else initial)
 
