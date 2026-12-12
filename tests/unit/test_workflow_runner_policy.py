@@ -152,6 +152,24 @@ def test_release_readiness_calls_container_build_validation_gate():
     assert "uses: ./.github/workflows/container-build-validation.yml" in workflow
 
 
+def test_release_readiness_validates_publication_provenance_dependencies():
+    """Readiness must exercise the dependencies required by release publication."""
+    workflow = yaml.safe_load(
+        (WORKFLOW_DIR / "release-readiness.yml").read_text(encoding="utf-8")
+    )
+    job = workflow["jobs"]["release-publication-tooling"]
+    steps = job["steps"]
+    install = next(
+        step for step in steps if step.get("name") == "Install release tooling dependencies"
+    )
+    validate = next(
+        step for step in steps if step.get("name") == "Validate publication provenance tooling"
+    )
+    assert install["run"] == "python -m pip install --quiet ."
+    assert "import requests" in validate["run"]
+    assert "scripts/release_bifrost.py --help" in validate["run"]
+
+
 def test_publish_workflow_builds_validated_openshell_release_targets():
     """Production releases must attach every supported Rust target asset."""
     workflow_path = WORKFLOW_DIR / "publish.yml"
@@ -190,6 +208,18 @@ def test_publish_workflow_builds_validated_openshell_release_targets():
     assert "actions/download-artifact@v8" in publish_text
     assert "sha256sum *.tar.gz *.whl > checksums.txt" in publish_text
     assert "dist/*.tar.gz" in publish_text
+    publish_steps = workflow["jobs"]["publish"]["steps"]
+    install_index = next(
+        index
+        for index, step in enumerate(publish_steps)
+        if step.get("name") == "Install release tooling dependencies"
+    )
+    provenance_index = next(
+        index
+        for index, step in enumerate(publish_steps)
+        if step.get("name") == "Record package and OpenShell source provenance"
+    )
+    assert install_index < provenance_index
 
 
 def test_openshell_middleware_release_docs_match_publish_targets():
