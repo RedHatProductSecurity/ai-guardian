@@ -663,9 +663,13 @@ else
         --limit 20 \
         --json databaseId,headSha,headBranch,event \
         --jq "map(select(.headSha == \"$TEST_SOURCE_SHA\" and .headBranch == \"$TEST_TAG\" and .event == \"push\"))[0].databaseId // empty")
+    TEST_RUN_STATUS=0
     if [[ -n "$TEST_RUN_ID" ]]; then
         info "Waiting for TestPyPI publish (run $TEST_RUN_ID)..."
-        gh run watch "$TEST_RUN_ID" || warn "TestPyPI publish may have failed"
+        gh run watch "$TEST_RUN_ID" || TEST_RUN_STATUS=$?
+    else
+        TEST_RUN_STATUS=1
+        warn "Could not locate the TestPyPI publish workflow run"
     fi
 
     echo ""
@@ -678,6 +682,10 @@ else
     info "Cleaning up test tag..."
     git tag -d "$TEST_TAG"
     git push origin --delete "$TEST_TAG"
+
+    if (( TEST_RUN_STATUS != 0 )); then
+        die "TestPyPI publish workflow failed or was not found; package was not uploaded."
+    fi
 
     if [[ ! "$testpypi_answer" =~ ^[Yy]$ ]]; then
         die "Aborted after TestPyPI verification. Release branch is still at origin/$RELEASE_BRANCH."

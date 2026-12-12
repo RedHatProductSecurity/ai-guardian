@@ -177,6 +177,7 @@ def test_release_script_help_and_docs_verification_contract():
     assert "verify_container_images.py" in script
     assert "${NORMAL_CONTAINER_IMAGE}" in script
     assert "${OPENSHELL_CONTAINER_IMAGE}" in script
+    assert "TestPyPI publish workflow failed or was not found" in script
 
 
 def test_notebooklm_export_generation_is_versioned_and_legal_source_aware():
@@ -2018,6 +2019,6 @@ def test_notebook_refresh_cli_failure_is_reported_in_release_summary(release_san
 def test_testpypi_only_release_does_not_reach_notebook_refresh(release_sandbox):
     result, commands = release_sandbox("--execute", answers="n\n")
     assert result.returncode == 1
-    assert "Aborted after TestPyPI verification" in result.stderr
+    assert "TestPyPI publish workflow failed or was not found" in result.stderr
     assert not any("refresh-notebooklm" in command for command in commands)
     assert ["git", "push", "origin", "v1.2.3"] not in commands
