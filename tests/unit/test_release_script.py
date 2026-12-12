@@ -2049,3 +2049,13 @@ def test_failed_testpypi_publish_stops_before_confirmation_or_production_tag(
     assert "TestPyPI publish workflow failed or was not found" in result.stderr
     assert "Continue to production tag?" not in result.stdout
     assert ["git", "push", "origin", "v1.2.3"] not in commands
+
+
+def test_missing_testpypi_run_stops_before_confirmation(release_sandbox):
+    result, commands = release_sandbox("--execute", missing_workflow="publish.yml")
+
+    assert result.returncode == 1
+    assert "Could not locate the TestPyPI publish workflow run" in result.stdout
+    assert "Continue to production tag?" not in result.stdout
+    assert "TestPyPI publish workflow failed or was not found" in result.stderr
+    assert ["git", "push", "origin", "v1.2.3"] not in commands
