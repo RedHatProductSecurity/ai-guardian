@@ -134,6 +134,13 @@ cleanup_aborted_release() {
     info "Aborted release branch $RELEASE_BRANCH deleted locally and remotely"
 }
 
+cleanup_test_tag() {
+    verify_release_authorization "TestPyPI tag cleanup"
+    info "Cleaning up test tag..."
+    git tag -d "$TEST_TAG"
+    git push origin --delete "$TEST_TAG"
+}
+
 confirm() {
     local prompt="$1"
     if $DRY_RUN; then
@@ -678,13 +685,18 @@ else
 
     sleep 5
     TEST_SOURCE_SHA=$(git rev-parse "${TEST_TAG}^{commit}") || die "Test tag commit unavailable"
-    TEST_RUN_ID=$(gh run list \
-        --workflow=publish.yml \
-        --branch "$TEST_TAG" \
-        --event push \
-        --limit 20 \
-        --json databaseId,headSha,headBranch,event \
-        --jq "map(select(.headSha == \"$TEST_SOURCE_SHA\" and .headBranch == \"$TEST_TAG\" and .event == \"push\"))[0].databaseId // empty")
+    TEST_RUN_ID=""
+    for _ in {1..12}; do
+        TEST_RUN_ID=$(gh run list \
+            --workflow=publish.yml \
+            --branch "$TEST_TAG" \
+            --event push \
+            --limit 20 \
+            --json databaseId,headSha,headBranch,event \
+            --jq "map(select(.headSha == \"$TEST_SOURCE_SHA\" and .headBranch == \"$TEST_TAG\" and .event == \"push\"))[0].databaseId // empty")
+        [[ -n "$TEST_RUN_ID" ]] && break
+        sleep 5
+    done
     TEST_RUN_STATUS=0
     if [[ -n "$TEST_RUN_ID" ]]; then
         info "Waiting for TestPyPI publish (run $TEST_RUN_ID)..."
@@ -694,21 +706,19 @@ else
         warn "Could not locate the TestPyPI publish workflow run"
     fi
 
+    if (( TEST_RUN_STATUS != 0 )); then
+        cleanup_test_tag
+        cleanup_aborted_release
+        die "TestPyPI publish workflow failed or was not found; package was not uploaded."
+    fi
+
     echo ""
     echo "Verify TestPyPI:"
     echo "  https://test.pypi.org/project/ai-guardian/"
     echo ""
     read -r -p "TestPyPI looks good? Continue to production tag? [y/N] " testpypi_answer
 
-    verify_release_authorization "TestPyPI tag cleanup"
-    info "Cleaning up test tag..."
-    git tag -d "$TEST_TAG"
-    git push origin --delete "$TEST_TAG"
-
-    if (( TEST_RUN_STATUS != 0 )); then
-        cleanup_aborted_release
-        die "TestPyPI publish workflow failed or was not found; package was not uploaded."
-    fi
+    cleanup_test_tag
 
     if [[ ! "$testpypi_answer" =~ ^[Yy]$ ]]; then
         cleanup_aborted_release
