@@ -3874,6 +3874,7 @@ def test_claude_mock_supports_messages_count_tokens_preflight():
 def test_release_readiness_job_names_describe_all_checked_scopes():
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     job_names = {
+        "release-publication-tooling": "Release Publication Tooling",
         "fresh-install": "Fresh Install, CLI, Config & Pattern Checks (Python ${{ matrix.python-version }})",
         "upgrade-from-previous": "Stable Upgrade & Legacy Config Migration",
         "multi-agent-setup": "IDE Registry, Setup & Documentation Parity",
