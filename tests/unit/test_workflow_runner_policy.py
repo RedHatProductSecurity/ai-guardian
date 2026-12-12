@@ -160,10 +160,14 @@ def test_release_readiness_validates_publication_provenance_dependencies():
     job = workflow["jobs"]["release-publication-tooling"]
     steps = job["steps"]
     install = next(
-        step for step in steps if step.get("name") == "Install release tooling dependencies"
+        step
+        for step in steps
+        if step.get("name") == "Install release tooling dependencies"
     )
     validate = next(
-        step for step in steps if step.get("name") == "Validate publication provenance tooling"
+        step
+        for step in steps
+        if step.get("name") == "Validate publication provenance tooling"
     )
     assert install["run"] == "python -m pip install --quiet ."
     assert "import requests" in validate["run"]
