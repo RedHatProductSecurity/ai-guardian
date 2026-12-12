@@ -43,6 +43,10 @@ Options:
   --cleanup-aborted-release
                    On a pre-production abort, switch to main and delete the
                    temporary release branch locally and remotely (opt-in)
+  --resume-testpypi Resume after a successful TestPyPI upload without re-uploading
+                    the package; requires the existing release branch
+  --testpypi-run-id ID
+                   Run ID to attest an already completed TestPyPI publication
   -h, --help       Show this help message
 
 For --execute, export RTD_API_TOKEN with write access to the Read the Docs project.
@@ -88,6 +92,12 @@ while [[ $# -gt 0 ]]; do
             ;;
         --skip-cursor) SKIP_CURSOR=true; shift ;;
         --cleanup-aborted-release) CLEANUP_ABORTED_RELEASE=true; shift ;;
+        --resume-testpypi) RESUME_TESTPYPI=true; shift ;;
+        --testpypi-run-id)
+            [[ $# -ge 2 ]] || { echo "Error: --testpypi-run-id requires a run ID" >&2; exit 2; }
+            TESTPYPI_RUN_ID="$2"
+            shift 2
+            ;;
         --resume) RESUME_CI=true; shift ;;
         -h|--help)  usage ;;
         minor|patch|major) RELEASE_TYPE="$1"; shift ;;
@@ -374,7 +384,59 @@ echo "  Release branch:   $RELEASE_BRANCH"
 echo "  Tag:              $TAG_NAME"
 echo "  Next dev version: $NEXT_DEV_VERSION"
 
+if [[ "${RESUME_TESTPYPI:-false}" == true ]]; then
+    $DRY_RUN && die "--resume-testpypi requires --execute"
+    [[ "$CURRENT_BRANCH" == "$RELEASE_BRANCH" ]] || die \
+        "--resume-testpypi must run on $RELEASE_BRANCH (currently on $CURRENT_BRANCH)"
+    [[ "$CURRENT_VERSION" == "$NEW_VERSION" ]] || die \
+        "Release branch version is $CURRENT_VERSION, expected $NEW_VERSION"
+    CI_STATE_FILE=$(git -C "$REPO_ROOT" rev-parse --git-path ai-guardian-release-attempt.json) || \
+        die "Could not locate saved CI state for TestPyPI recovery"
+    [[ "$CI_STATE_FILE" = /* ]] || CI_STATE_FILE="${REPO_ROOT}/${CI_STATE_FILE}"
+    [[ -f "$CI_STATE_FILE" ]] || die "Saved CI state is required for TestPyPI recovery"
+    SAVED_CI_MODE=$(jq -r '.identity.release_mode // empty' "$CI_STATE_FILE")
+    SAVED_CI_STATUS=$(jq -r '.status // empty' "$CI_STATE_FILE")
+    SAVED_SOURCE_REF=$(jq -r '.identity.source_ref // empty' "$CI_STATE_FILE")
+    SAVED_SOURCE_SHA=$(jq -r '.identity.source_sha // empty' "$CI_STATE_FILE")
+    [[ "$SAVED_CI_MODE" == execute && "$SAVED_CI_STATUS" == release_in_progress ]] || \
+        die "Saved CI state is not an active execute release attempt"
+    [[ -n "$SAVED_SOURCE_REF" && "$SAVED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || \
+        die "Saved CI state has no valid source identity"
+    PREPARED_SHA=$(git rev-parse HEAD)
+    git merge-base --is-ancestor "$SAVED_SOURCE_SHA" "$PREPARED_SHA" || \
+        die "Prepared release branch is not derived from the CI-validated source commit"
+    SAVED_TESTPYPI_RUN_ID=$(jq -r '.testpypi.run_id // empty' "$CI_STATE_FILE")
+    SAVED_TESTPYPI_SHA=$(jq -r '.testpypi.prepared_sha // empty' "$CI_STATE_FILE")
+    if [[ -n "$SAVED_TESTPYPI_RUN_ID" && "$SAVED_TESTPYPI_SHA" == "$PREPARED_SHA" ]]; then
+        TESTPYPI_RUN_ID="$SAVED_TESTPYPI_RUN_ID"
+    fi
+    [[ -n "${TESTPYPI_RUN_ID:-}" ]] || \
+        die "--testpypi-run-id is required when saved TestPyPI evidence is absent"
+    TESTPYPI_RUN_JSON=$(gh run view "$TESTPYPI_RUN_ID" --json status,conclusion,headSha,headBranch,event,workflowName) || \
+        die "Could not inspect TestPyPI workflow run $TESTPYPI_RUN_ID"
+    [[ "$(jq -r '.status' <<< "$TESTPYPI_RUN_JSON")" == completed && \
+        "$(jq -r '.conclusion' <<< "$TESTPYPI_RUN_JSON")" == success && \
+        "$(jq -r '.headSha' <<< "$TESTPYPI_RUN_JSON")" == "$PREPARED_SHA" && \
+        "$(jq -r '.event' <<< "$TESTPYPI_RUN_JSON")" == push && \
+        "$(jq -r '.workflowName' <<< "$TESTPYPI_RUN_JSON")" == "Publish Package" ]] || \
+        die "TestPyPI workflow run $TESTPYPI_RUN_ID is not a successful run for the prepared release commit"
+    jq --arg run_id "$TESTPYPI_RUN_ID" --arg prepared_sha "$PREPARED_SHA" \
+        '.testpypi = {run_id: $run_id, prepared_sha: $prepared_sha, conclusion: "success"}' \
+        "$CI_STATE_FILE" > "${CI_STATE_FILE}.tmp" && mv "${CI_STATE_FILE}.tmp" "$CI_STATE_FILE"
+    SOURCE_REF="$SAVED_SOURCE_REF"
+    SOURCE_SHA="$SAVED_SOURCE_SHA"
+    CI_MODE="execute"
+    TESTPYPI_VERSION=$(curl --silent --show-error --fail --location --max-time 20 \
+        "https://test.pypi.org/pypi/ai-guardian/$NEW_VERSION/json" \
+        | jq -r '.info.version // empty') || die "Could not verify the TestPyPI package"
+    [[ "$TESTPYPI_VERSION" == "$NEW_VERSION" ]] || die \
+        "TestPyPI does not contain the expected version $NEW_VERSION"
+    info "Resuming verified TestPyPI release: $NEW_VERSION"
+fi
+
 # --- Phase 2: Required CI validation ----------------------------------------
+
+if [[ "${RESUME_TESTPYPI:-false}" != true ]]; then
 
 section "Phase 2: Required CI Validation"
 
@@ -712,6 +774,13 @@ else
         die "TestPyPI publish workflow failed or was not found; package was not uploaded."
     fi
 
+    if [[ -n "${CI_STATE_FILE:-}" && -f "$CI_STATE_FILE" ]]; then
+        PREPARED_SHA=$(git rev-parse HEAD)
+        jq --arg run_id "$TEST_RUN_ID" --arg prepared_sha "$PREPARED_SHA" \
+            '.testpypi = {run_id: $run_id, prepared_sha: $prepared_sha, conclusion: "success"}' \
+            "$CI_STATE_FILE" > "${CI_STATE_FILE}.tmp" && mv "${CI_STATE_FILE}.tmp" "$CI_STATE_FILE"
+    fi
+
     echo ""
     echo "Verify TestPyPI:"
     echo "  https://test.pypi.org/project/ai-guardian/"
@@ -731,6 +800,8 @@ else
 fi
 
 # --- Phase 6: Production tag ------------------------------------------------
+
+fi
 
 section "Phase 6: Production Tag"
 

@@ -180,6 +180,8 @@ def test_release_script_help_and_docs_verification_contract():
     assert "${OPENSHELL_CONTAINER_IMAGE}" in script
     assert "TestPyPI publish workflow failed or was not found" in script
     assert "--cleanup-aborted-release" in script
+    assert "--resume-testpypi" in script
+    assert "--testpypi-run-id" in script
 
 
 def test_notebooklm_export_generation_is_versioned_and_legal_source_aware():
