@@ -163,6 +163,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **Bifrost runtime fallback contracts:** Inspect provider errors without
+  re-processing AI Guardian's own terminal denials, preserving the original
+  security-policy result while keeping provider-error coverage.
 - **Cross-region image sanitization:** Sanitize complete OCR text in one pass,
   map findings to their original image regions across text transformations,
   and fail closed when a finding cannot be mapped. Reuse sanitizer components

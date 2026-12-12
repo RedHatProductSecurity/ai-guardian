@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -70,6 +71,9 @@ func PostLLMHook(ctx *schemas.BifrostContext, response *schemas.BifrostResponse,
 		return inspectStream(ctx, response, bifrostErr)
 	}
 	if bifrostErr != nil {
+		if isAIGuardianError(bifrostErr) {
+			return nil, bifrostErr, nil
+		}
 		return inspectLLMError(bifrostErr)
 	}
 	client, err := currentClient()
@@ -158,6 +162,13 @@ func inspectLLMError(bifrostErr *schemas.BifrostError) (*schemas.BifrostResponse
 	return nil, bifrostErr, nil
 }
 
+func isAIGuardianError(bifrostErr *schemas.BifrostError) bool {
+	if bifrostErr == nil || bifrostErr.Error == nil || bifrostErr.Error.Code == nil {
+		return false
+	}
+	return strings.HasPrefix(*bifrostErr.Error.Code, "ai_guardian_")
+}
+
 func marshalLLMError(bifrostErr *schemas.BifrostError) (string, error) {
 	if bifrostErr == nil || bifrostErr.Error == nil {
 		return "", errUnsupported
@@ -172,6 +183,9 @@ func marshalLLMError(bifrostErr *schemas.BifrostError) (string, error) {
 // caller. Existing MCP errors are preserved, but only their stable error code
 // is sent for inspection, never an error message that may contain credentials.
 func PostMCPHook(_ *schemas.BifrostContext, response *schemas.BifrostMCPResponse, bifrostErr *schemas.BifrostError) (*schemas.BifrostMCPResponse, *schemas.BifrostError, error) {
+	if isAIGuardianError(bifrostErr) {
+		return response, bifrostErr, nil
+	}
 	client, err := currentClient()
 	if err != nil {
 		return response, denyError("ai_guardian_unavailable", "AI Guardian daemon unavailable"), nil
