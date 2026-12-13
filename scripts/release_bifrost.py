@@ -195,6 +195,16 @@ def verify_provenance(
     attempt = str(record.get("run_attempt", ""))
     if not re.fullmatch(r"[1-9]\d*", run_id) or not re.fullmatch(r"[1-9]\d*", attempt):
         raise ValueError("Invalid publication run provenance")
+    if record.get("recovery") is True:
+        original = api(f"actions/runs/{run_id}/attempts/{attempt}")
+        verify_run(original, workflow, tag, sha)
+        if original.get("status") != "completed" or original.get("conclusion") not in {
+            "failure",
+            "cancelled",
+            "timed_out",
+        }:
+            raise ValueError("Recovery provenance must identify a failed publication run")
+        return original
     run = api(f"actions/runs/{run_id}/attempts/{attempt}")
     verify_run(run, workflow, tag, sha)
     if (
@@ -460,6 +470,47 @@ def publish_package(directory: Path, tag: str, sha: str) -> None:
     )
 
 
+def recover_published_release(
+    tag: str, sha: str, directory: Path, publish_run_id: int, bifrost_run_id: int
+) -> None:
+    """Finalize a package already uploaded by a failed immutable publish run."""
+    validate_target(tag, sha)
+    release, assets = release_assets(tag, sha)
+    if release.get("draft") is not False:
+        raise ValueError("GitHub Release must be published before recovery")
+    publish_run = api(f"actions/runs/{publish_run_id}/attempts/1")
+    verify_run(publish_run, "publish.yml", tag, sha)
+    if publish_run.get("status") != "completed" or publish_run.get("conclusion") not in {
+        "failure",
+        "cancelled",
+        "timed_out",
+    }:
+        raise ValueError("The supplied publish run is not a failed terminal run")
+    bifrost_run = api(f"actions/runs/{bifrost_run_id}/attempts/1")
+    verify_run(bifrost_run, WORKFLOW, tag, sha)
+    if bifrost_run.get("status") != "completed" or bifrost_run.get("conclusion") != "success":
+        raise ValueError("The supplied Bifrost run is not successful")
+    packages = package_names(tag, sha, assets)
+    if not packages <= assets.keys():
+        raise ValueError("Release is missing published package assets")
+    record = {
+        "repository": REPOSITORY,
+        "tag": tag,
+        "source_sha": sha,
+        "run_id": str(publish_run_id),
+        "run_attempt": "1",
+        "recovery": True,
+        "recovery_run_id": str(bifrost_run_id),
+        "artifacts": {
+            name: hashlib.sha256(download(assets[name])).hexdigest() for name in packages
+        },
+    }
+    path = directory / "package-provenance.json"
+    path.write_text(json.dumps(record, indent=2) + "\n")
+    command("gh", "release", "upload", tag, str(path), "--repo", REPOSITORY, "--clobber")
+    finalize(tag, sha, bifrost_run_id, record["recovery_run_id"])
+
+
 def finalize(tag: str, sha: str, run_id: int, attempt_id: str) -> None:
     promotion_record = verify_promotion(tag, sha)
     promotion = promotion_record is not None
@@ -709,6 +760,7 @@ def main(argv: list[str] | None = None) -> int:
         "command",
         choices=(
             "release",
+            "recover-published-release",
             "validate-source",
             "publish",
             "package-provenance",
@@ -723,6 +775,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=int, default=7200)
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--confirm-version", default="")
+    parser.add_argument("--publish-run-id", type=int)
+    parser.add_argument("--bifrost-run-id", type=int)
     args = parser.parse_args(argv)
     try:
         validate_target(args.tag, args.source_sha)
@@ -734,6 +788,16 @@ def main(argv: list[str] | None = None) -> int:
             write_provenance(args.directory, args.tag, args.source_sha)
         elif args.command == "publish-package":
             publish_package(args.directory, args.tag, args.source_sha)
+        elif args.command == "recover-published-release":
+            if not args.publish_run_id or not args.bifrost_run_id:
+                raise ValueError("Recovery requires --publish-run-id and --bifrost-run-id")
+            recover_published_release(
+                args.tag,
+                args.source_sha,
+                args.directory,
+                args.publish_run_id,
+                args.bifrost_run_id,
+            )
         elif not args.execute:
             print(
                 f"[dry-run] Dispatch {WORKFLOW} --ref {args.tag} with exact release SHA; correlate and await its run; verify existing release assets and finalize the complete release checksum manifest (no publication dispatched)"
