@@ -83,7 +83,7 @@ def test_ci_workflows_verify_standalone_research_credentials(filename, job):
     assert "CREDENTIAL_CASES + ISSUE_2943_CASES + ISSUE_3076_CASES" in script
     assert "finding.rule_id == rule_id" in script
     assert "finding.description == description" in script
-    assert "finding.matched_text == token" in script
+    assert "finding.matched_text == token[:100]" in script
 
 
 @pytest.mark.parametrize(

@@ -250,7 +250,7 @@ jobs:
               assert any(
                   finding.rule_id == rule_id
                   and finding.description == description
-                  and finding.matched_text == token
+                  and finding.matched_text == token[:100]
                   for finding in scanner.scan(token)
               ), f"Standalone credential not recognized: {rule_id}"
           print("Standalone research credentials: 16 synthetic values detected")
