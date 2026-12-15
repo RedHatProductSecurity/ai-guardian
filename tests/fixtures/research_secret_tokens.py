@@ -108,3 +108,25 @@ ISSUE_2943_CASES = (
         + _alphanumeric("synthetic-tavily-long", 42),
     ),
 )
+
+# Distinct from the earlier review inventories; values are deterministic and
+# synthetic, and are never issued credentials.
+_discord_webhook_token = sha512(b"synthetic-discord-webhook").hexdigest()[:68]
+ISSUE_3076_CASES = (
+    (
+        "firecrawl-api-key",
+        "Firecrawl API Key",
+        "fc-" + sha256(b"synthetic-firecrawl-key").hexdigest()[:32],
+    ),
+    (
+        "e2b-api-key",
+        "E2B API Key",
+        "e2b_" + sha256(b"synthetic-e2b-key").hexdigest()[:40],
+    ),
+    (
+        "discord-webhook-url",
+        "Discord Webhook URL",
+        "https://discord.com/api/v10/webhooks/123456789012345678/"
+        + _discord_webhook_token,
+    ),
+)

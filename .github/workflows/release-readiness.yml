@@ -239,19 +239,21 @@ jobs:
           from tests.fixtures.research_secret_tokens import (
               CREDENTIAL_CASES,
               ISSUE_2943_CASES,
+              ISSUE_3076_CASES,
           )
 
           scanner = TomlPatternsScanner()
           assert len(CREDENTIAL_CASES) == 8
           assert len(ISSUE_2943_CASES) == 5
-          for rule_id, description, token in CREDENTIAL_CASES + ISSUE_2943_CASES:
+          assert len(ISSUE_3076_CASES) == 3
+          for rule_id, description, token in CREDENTIAL_CASES + ISSUE_2943_CASES + ISSUE_3076_CASES:
               assert any(
                   finding.rule_id == rule_id
                   and finding.description == description
-                  and finding.matched_text == token
+                  and finding.matched_text == token[:100]
                   for finding in scanner.scan(token)
               ), f"Standalone credential not recognized: {rule_id}"
-          print("Standalone research credentials: 13 synthetic values detected")
+          print("Standalone research credentials: 16 synthetic values detected")
           PY
 
       - name: Verify show-config
