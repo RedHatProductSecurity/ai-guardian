@@ -304,6 +304,7 @@ class NotificationStore:
             "category TEXT NOT NULL, violation_type TEXT NOT NULL DEFAULT '', "
             "severity TEXT NOT NULL, action_taken TEXT NOT NULL DEFAULT 'unknown', "
             "redaction_status TEXT NOT NULL DEFAULT 'not_applicable', "
+            "allow_reason TEXT NOT NULL DEFAULT 'unknown', "
             "source_daemon TEXT NOT NULL, created_at REAL NOT NULL)"
         )
         event_columns = {
@@ -324,6 +325,11 @@ class NotificationStore:
             connection.execute(
                 "ALTER TABLE notification_events ADD COLUMN "
                 "redaction_status TEXT NOT NULL DEFAULT 'not_applicable'"
+            )
+        if "allow_reason" not in event_columns:
+            connection.execute(
+                "ALTER TABLE notification_events ADD COLUMN "
+                "allow_reason TEXT NOT NULL DEFAULT 'unknown'"
             )
         connection.execute(
             "CREATE TABLE IF NOT EXISTS notification_deliveries ("
@@ -348,8 +354,8 @@ class NotificationStore:
         cursor = connection.execute(
             "INSERT OR IGNORE INTO notification_events "
             "(event_key, namespace, event_id, occurred_at, category, violation_type, "
-            "severity, action_taken, redaction_status, source_daemon, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "severity, action_taken, redaction_status, allow_reason, source_daemon, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 event_key,
                 namespace,
@@ -360,6 +366,7 @@ class NotificationStore:
                 event["severity"],
                 event.get("action_taken", "unknown"),
                 event.get("redaction_status", "not_applicable"),
+                event.get("allow_reason", "unknown"),
                 event["source_daemon"],
                 time.time(),
             ),
@@ -501,7 +508,7 @@ class NotificationStore:
         try:
             row = connection.execute(
                 "SELECT event_key, event_id, occurred_at, category, severity, "
-                "action_taken, redaction_status, source_daemon, violation_type "
+                "action_taken, redaction_status, allow_reason, source_daemon, violation_type "
                 "FROM notification_events "
                 "WHERE namespace = 'local' AND event_id = ?",
                 (event_id,),
@@ -526,6 +533,7 @@ class NotificationStore:
                 "severity": row["severity"],
                 "action_taken": row["action_taken"],
                 "redaction_status": row["redaction_status"],
+                "allow_reason": row["allow_reason"],
                 "source_daemon": row["source_daemon"],
             }
             safe_type = _safe_violation_type(row["violation_type"])
@@ -575,7 +583,7 @@ class NotificationStore:
             connection.commit()
             rows = connection.execute(
                 "SELECT event_key, event_id, occurred_at, category, severity, "
-                "action_taken, redaction_status, source_daemon, violation_type "
+                "action_taken, redaction_status, allow_reason, source_daemon, violation_type "
                 "FROM notification_events "
                 "WHERE namespace = 'local' "
                 "ORDER BY created_at DESC LIMIT ?",
@@ -596,6 +604,7 @@ class NotificationStore:
                     "severity": row["severity"],
                     "action_taken": row["action_taken"],
                     "redaction_status": row["redaction_status"],
+                    "allow_reason": row["allow_reason"],
                     "source_daemon": row["source_daemon"],
                     "delivery": {
                         channel: delivery.get(channel, "not_configured")
@@ -740,7 +749,9 @@ def _send_email_notification(
     message["To"] = recipient
     message["Subject"] = f"AI Guardian violation: {event['category']}"
     outcome = violation_protection_outcome(
-        event.get("action_taken"), event.get("redaction_status")
+        event.get("action_taken"),
+        event.get("redaction_status"),
+        event.get("allow_reason"),
     )
     message.set_content(
         "AI Guardian detected a violation.\n\n"
@@ -871,6 +882,7 @@ class ViolationNotificationService:
         violation_type: Any = None,
         action_taken: Any = None,
         redaction_status: Any = None,
+        allow_reason: Any = None,
     ) -> dict[str, str]:
         type_key = _safe_violation_type(
             violation_type
@@ -882,6 +894,7 @@ class ViolationNotificationService:
                 if redaction_status is not None
                 else _default_redaction_status(type_key)
             ),
+            allow_reason,
         )
         event = {
             "id": safe_event_id(event_id),
@@ -894,6 +907,7 @@ class ViolationNotificationService:
             "severity": _severity_label(severity),
             "action_taken": outcome["action_taken"],
             "redaction_status": outcome["redaction_status"],
+            "allow_reason": outcome["allow_reason"],
             "source_daemon": _display_name(source_daemon, self.daemon_name),
         }
         if type_key:
@@ -910,6 +924,7 @@ class ViolationNotificationService:
         source_daemon: Any = None,
         action_taken: Any = None,
         redaction_status: Any = None,
+        allow_reason: Any = None,
     ) -> str:
         """Persist a minimal outbox event and schedule enabled delivery channels."""
         event, event_key, created, statuses = self._register_local_event(
@@ -920,6 +935,7 @@ class ViolationNotificationService:
             source_daemon=source_daemon,
             action_taken=action_taken,
             redaction_status=redaction_status,
+            allow_reason=allow_reason,
         )
         if created:
             for channel, status in statuses.items():
@@ -937,6 +953,7 @@ class ViolationNotificationService:
         source_daemon: Any = None,
         action_taken: Any = None,
         redaction_status: Any = None,
+        allow_reason: Any = None,
     ) -> tuple[str, bool, bool]:
         """Commit the safe outbox event without starting in-process delivery."""
         event, _event_key, created, statuses = self._register_local_event(
@@ -947,6 +964,7 @@ class ViolationNotificationService:
             source_daemon=source_daemon,
             action_taken=action_taken,
             redaction_status=redaction_status,
+            allow_reason=allow_reason,
         )
         return (
             event["id"],
@@ -964,6 +982,7 @@ class ViolationNotificationService:
         source_daemon: Any,
         action_taken: Any,
         redaction_status: Any,
+        allow_reason: Any,
     ) -> tuple[dict[str, str], str, bool, dict[str, str]]:
         event = self._make_event(
             violation_id,
@@ -974,6 +993,7 @@ class ViolationNotificationService:
             violation_type=violation_type,
             action_taken=action_taken,
             redaction_status=redaction_status,
+            allow_reason=allow_reason,
         )
         statuses = self._channel_statuses(
             event.get("violation_type"), event.get("severity")
@@ -996,6 +1016,7 @@ class ViolationNotificationService:
             violation_type=remote_event.get("violation_type"),
             action_taken=remote_event.get("action_taken"),
             redaction_status=remote_event.get("redaction_status"),
+            allow_reason=remote_event.get("allow_reason"),
         )
         raw_delivery = remote_event.get("delivery", {})
         raw_delivery = raw_delivery if isinstance(raw_delivery, dict) else {}
@@ -1133,6 +1154,7 @@ def notify_violation(
     *,
     action_taken: Any = None,
     redaction_status: Any = None,
+    allow_reason: Any = None,
 ) -> Optional[str]:
     """Best-effort notification entry point; never affects detection or logging."""
     try:
@@ -1142,6 +1164,7 @@ def notify_violation(
             violation_id,
             action_taken=action_taken,
             redaction_status=redaction_status,
+            allow_reason=allow_reason,
         )
     except Exception:
         logger.warning("Could not queue violation notification; details withheld")
@@ -1189,6 +1212,7 @@ def _persist_and_dispatch_direct_notification(
     *,
     action_taken: Any = None,
     redaction_status: Any = None,
+    allow_reason: Any = None,
 ) -> bool:
     """Persist before the short-lived hook exits, then delegate delivery."""
     try:
@@ -1199,6 +1223,7 @@ def _persist_and_dispatch_direct_notification(
             violation_id,
             action_taken=action_taken,
             redaction_status=redaction_status,
+            allow_reason=allow_reason,
         )
         if created and has_pending_channels:
             return _spawn_notification_worker(event_id)
@@ -1230,6 +1255,7 @@ def _notification_dispatch_loop() -> None:
                 violation_id,
                 action_taken=outcome[0] if outcome else None,
                 redaction_status=outcome[1] if len(outcome) > 1 else None,
+                allow_reason=outcome[2] if len(outcome) > 2 else None,
             )
         except Exception:
             logger.warning(
@@ -1246,6 +1272,7 @@ def schedule_violation_notification(
     *,
     action_taken: Any = None,
     redaction_status: Any = None,
+    allow_reason: Any = None,
 ) -> bool:
     """Hand off notification work without blocking scanning or violation logging."""
     if _DIRECT_HOOK_HANDOFF.get():
@@ -1255,6 +1282,7 @@ def schedule_violation_notification(
             violation_id,
             action_taken=action_taken,
             redaction_status=redaction_status,
+            allow_reason=allow_reason,
         )
 
     global _DISPATCHER_STARTED
@@ -1279,6 +1307,7 @@ def schedule_violation_notification(
                     violation_id,
                     action_taken,
                     redaction_status,
+                    allow_reason,
                 )
             )
         except queue.Full:

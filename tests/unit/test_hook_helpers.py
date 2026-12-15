@@ -221,6 +221,7 @@ class TestLogViolationPii:
             "source_context": None,
             "action_taken": "block",
             "redaction_status": "not_redacted",
+            "allow_reason": None,
         }
 
     def test_context_overrides_are_not_persisted(self):

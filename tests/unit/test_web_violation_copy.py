@@ -34,18 +34,22 @@ def test_outcome_badges_render_as_rounded_semantic_chips():
         ("Protection: Applied (operation blocked)",),
         ("Action Taken: Blocked",),
         ("Redaction Status: Not redacted (content withheld by blocking)",),
+        ("Allow Reason: Unknown",),
     ]
     assert [item.kwargs["color"] for item in badge.call_args_list] == [
         "positive",
         "negative",
+        "grey",
         "grey",
     ]
     assert badge_element.props.call_args_list == [
         call("rounded"),
         call("rounded"),
         call("rounded"),
+        call("rounded"),
     ]
     assert badge_element.props.return_value.classes.call_args_list == [
+        call("text-xs"),
         call("text-xs"),
         call("text-xs"),
         call("text-xs"),

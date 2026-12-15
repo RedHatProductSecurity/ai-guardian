@@ -30,6 +30,7 @@ from ai_guardian.storage import (
 from ai_guardian.violations.decision import (
     PolicyDecision,
     action_taken_from_policy_decision,
+    infer_allow_reason,
     normalize_action_taken,
     safe_policy_decision,
     safe_violation_outcome,
@@ -236,6 +237,7 @@ class ViolationLogger:
         source_url: Any = None,
         action_taken: Any = None,
         redaction_status: Any = None,
+        allow_reason: Any = None,
     ) -> None:
         """Persist a minimal audit envelope plus a verified source locator."""
         if violation_type not in _SENSITIVE_FINDING_FILTER_ALIASES:
@@ -248,6 +250,7 @@ class ViolationLogger:
         notification_outcome = safe_violation_outcome(
             action_taken,
             redaction_status if redaction_status is not None else "not_redacted",
+            allow_reason,
         )
         self._notify_violation(
             violation_type,
@@ -255,6 +258,7 @@ class ViolationLogger:
             violation_id,
             action_taken=notification_outcome["action_taken"],
             redaction_status=notification_outcome["redaction_status"],
+            allow_reason=notification_outcome["allow_reason"],
         )
         if not self._is_logging_enabled() or not self._should_log_type(violation_type):
             return
@@ -307,6 +311,7 @@ class ViolationLogger:
                         if redaction_status is not None
                         else "not_redacted"
                     ),
+                    allow_reason,
                 ),
             }
             if safe_blocked:
@@ -350,6 +355,7 @@ class ViolationLogger:
         origin_command: Optional[str] = None,
         action_taken: Any = None,
         redaction_status: Any = None,
+        allow_reason: Any = None,
     ):
         """
         Log a violation to JSONL file.
@@ -366,6 +372,7 @@ class ViolationLogger:
                 bounded fallback when no usable source file path is available.
             action_taken: Optional effective outcome from the completed policy flow.
             redaction_status: Optional content-redaction outcome.
+            allow_reason: Optional fixed-vocabulary reason for an allowed finding.
         """
         if violation_type in _SENSITIVE_FINDING_FILTER_ALIASES:
             blocked_data = blocked if isinstance(blocked, dict) else {}
@@ -406,6 +413,12 @@ class ViolationLogger:
                 effective_action = action_taken_from_policy_decision(
                     decision_for_outcome
                 )
+            effective_allow_reason = infer_allow_reason(
+                allow_reason,
+                context=context_data,
+                action_taken=effective_action,
+                redaction_status=redaction_status,
+            )
             self.log_sensitive_finding(
                 violation_type=violation_type,
                 severity=severity,
@@ -431,6 +444,7 @@ class ViolationLogger:
                 redaction_status=(
                     redaction_status if redaction_status is not None else "not_redacted"
                 ),
+                allow_reason=effective_allow_reason,
                 **(
                     {
                         "source_url": _first_present(
@@ -497,6 +511,7 @@ class ViolationLogger:
             violation_id,
             action_taken=notification_outcome["action_taken"],
             redaction_status=notification_outcome["redaction_status"],
+            allow_reason=notification_outcome["allow_reason"],
         )
 
         # Check if logging is enabled
@@ -551,6 +566,14 @@ class ViolationLogger:
                     if redaction_status is not None
                     else default_redaction_status
                 ),
+                allow_reason
+                or (
+                    "source_annotation"
+                    if persisted_type == "annotation_suppressed"
+                    else None
+                ),
+                context=outcome_context,
+                allowlist_context=allowlist_context,
             )
             safe_blocked = _prepare_command_details(
                 violation_type,
@@ -656,6 +679,7 @@ class ViolationLogger:
         *,
         action_taken: Any = None,
         redaction_status: Any = None,
+        allow_reason: Any = None,
     ) -> None:
         """Queue alerts independently of history logging and scanner outcomes."""
         try:
@@ -669,6 +693,7 @@ class ViolationLogger:
                 violation_id,
                 action_taken=action_taken,
                 redaction_status=redaction_status,
+                allow_reason=allow_reason,
             )
         except Exception:
             logger.warning("Could not queue violation notification; details withheld")

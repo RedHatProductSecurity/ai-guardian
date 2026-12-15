@@ -2152,6 +2152,7 @@ def _log_annotation_suppression_audit(
         "ide_type": agent_type,
         "hook_event": hook_event,
         "file_path": file_path,
+        "source_annotation": True,
     }
     if hook_tool_use_id:
         context["tool_use_id"] = hook_tool_use_id
@@ -2183,6 +2184,7 @@ def _log_annotation_suppression_audit(
         ),
         action_taken="log",
         redaction_status="not_applicable",
+        allow_reason="source_annotation",
         violation_id=violation_id,
     )
 

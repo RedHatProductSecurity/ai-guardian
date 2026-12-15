@@ -314,6 +314,7 @@ def test_sensitive_violation_storage_omits_values_and_partial_hints(
         "severity",
         "action_taken",
         "redaction_status",
+        "allow_reason",
         "resolved",
         "resolved_at",
         "resolved_action",
@@ -321,6 +322,7 @@ def test_sensitive_violation_storage_omits_values_and_partial_hints(
     }
     assert stored["action_taken"] == "block"
     assert stored["redaction_status"] == "not_redacted"
+    assert stored["allow_reason"] == "unknown"
     assert stored["blocked"] == {"file_path": "/repo/config.txt", "line_number": 17}
     assert logger.get_recent_violations(violation_type="sensitive_finding")
     for filtered in (
@@ -372,6 +374,7 @@ def test_annotation_suppression_persists_non_blocking_outcome(tmp_path):
     assert stored["severity"] == "info"
     assert stored["action_taken"] == "log"
     assert stored["redaction_status"] == "not_applicable"
+    assert stored["allow_reason"] == "source_annotation"
     assert stored["policy_decision"]["decision"] == "log"
     assert stored["policy_decision"]["reason"] == "annotation suppression recorded"
 

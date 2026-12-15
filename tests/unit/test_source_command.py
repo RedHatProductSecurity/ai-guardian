@@ -240,6 +240,7 @@ class TestSourceCommandInViolationDicts:
             "source_context": None,
             "action_taken": "block",
             "redaction_status": "not_redacted",
+            "allow_reason": None,
         }
         mock_logger.log_violation.assert_not_called()
 

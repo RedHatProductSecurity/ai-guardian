@@ -41,6 +41,48 @@ ACTION_TAKEN_VALUES = frozenset({"block", "warn", "log", "allow", "unknown"})
 REDACTION_STATUS_VALUES = frozenset(
     {"redacted", "not_redacted", "not_applicable", "unknown"}
 )
+ALLOW_REASON_VALUES = frozenset(
+    {
+        "ask_allow_once",
+        "ask_allow_always",
+        "source_annotation",
+        "ignore_file",
+        "allowlist",
+        "policy_downgrade",
+        "redacted_and_allowed",
+        "policy_allow",
+        "unknown",
+    }
+)
+
+_ALLOW_REASON_ALIASES = {
+    "allow_once": "ask_allow_once",
+    "ask_allow_once": "ask_allow_once",
+    "allow_always": "ask_allow_always",
+    "ask_allow_always": "ask_allow_always",
+    "suppress_in_source": "source_annotation",
+    "source_annotation": "source_annotation",
+    "ignore_file": "ignore_file",
+    "ignore_files": "ignore_file",
+    "allowlist": "allowlist",
+    "allowlist_match": "allowlist",
+    "policy_downgrade": "policy_downgrade",
+    "non_blocking_findings": "policy_downgrade",
+    "redacted_and_allowed": "redacted_and_allowed",
+    "policy_allow": "policy_allow",
+    "unknown": "unknown",
+}
+
+_ALLOW_REASON_PRECEDENCE = (
+    "ask_allow_once",
+    "ask_allow_always",
+    "source_annotation",
+    "ignore_file",
+    "allowlist",
+    "policy_downgrade",
+    "redacted_and_allowed",
+    "policy_allow",
+)
 
 _ACTION_TAKEN_ALIASES = {
     "block": "block",
@@ -468,6 +510,56 @@ def normalize_redaction_status(value: Any) -> str:
     return _REDACTION_STATUS_ALIASES.get(raw, "unknown")
 
 
+def normalize_allow_reason(value: Any) -> str:
+    """Return a fixed, privacy-safe reason for an allowed finding."""
+    raw = _string_value(value).strip().lower()
+    return _ALLOW_REASON_ALIASES.get(raw, "unknown")
+
+
+def infer_allow_reason(
+    explicit: Any = None,
+    *,
+    context: Optional[Mapping[str, Any]] = None,
+    allowlist_context: Optional[Mapping[str, Any]] = None,
+    action_taken: Any = None,
+    redaction_status: Any = None,
+) -> str:
+    """Derive an allow reason from bounded policy signals only.
+
+    The order is deliberately stable so records remain auditable when several
+    policy mechanisms apply to one finding.  Arbitrary strings are ignored.
+    """
+    explicit_reason = normalize_allow_reason(explicit)
+    if explicit_reason != "unknown":
+        return explicit_reason
+    if explicit not in (None, ""):
+        return "unknown"
+    ctx = context or {}
+    ask_decision = normalize_allow_reason(ctx.get("ask_decision"))
+    if ask_decision != "unknown":
+        return ask_decision
+    signals = set()
+    if ctx.get("source_annotation") or ctx.get("annotation_suppressed"):
+        signals.add("source_annotation")
+    if ctx.get("ignore_files_matched") or ctx.get("ignore_file_matched"):
+        signals.add("ignore_file")
+    if allowlist_context or ctx.get("allowlist_context") or ctx.get("allowlist_match"):
+        signals.add("allowlist")
+    if ctx.get("policy_downgrade") or ctx.get("non_blocking_findings"):
+        signals.add("policy_downgrade")
+    if (
+        normalize_action_taken(action_taken) == "allow"
+        and normalize_redaction_status(redaction_status) == "redacted"
+    ):
+        signals.add("redacted_and_allowed")
+    if normalize_action_taken(action_taken) == "allow":
+        signals.add("policy_allow")
+    for reason in _ALLOW_REASON_PRECEDENCE:
+        if reason in signals:
+            return reason
+    return "unknown"
+
+
 def action_taken_from_policy_decision(value: Any) -> str:
     """Map a safe policy decision to an outcome without changing its semantics.
 
@@ -487,17 +579,34 @@ def action_taken_from_policy_decision(value: Any) -> str:
 
 
 def safe_violation_outcome(
-    action_taken: Any = None, redaction_status: Any = None
+    action_taken: Any = None,
+    redaction_status: Any = None,
+    allow_reason: Any = None,
+    *,
+    context: Optional[Mapping[str, Any]] = None,
+    allowlist_context: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, str]:
-    """Return only the two validated, display-safe violation outcome fields."""
+    """Return validated, display-safe violation outcome fields."""
+    normalized_action = normalize_action_taken(action_taken)
+    normalized_redaction = normalize_redaction_status(redaction_status)
+    normalized_reason = infer_allow_reason(
+        allow_reason,
+        context=context,
+        allowlist_context=allowlist_context,
+        action_taken=normalized_action,
+        redaction_status=normalized_redaction,
+    )
     return {
-        "action_taken": normalize_action_taken(action_taken),
-        "redaction_status": normalize_redaction_status(redaction_status),
+        "action_taken": normalized_action,
+        "redaction_status": normalized_redaction,
+        "allow_reason": normalized_reason,
     }
 
 
 def violation_protection_outcome(
-    action_taken: Any = None, redaction_status: Any = None
+    action_taken: Any = None,
+    redaction_status: Any = None,
+    allow_reason: Any = None,
 ) -> Dict[str, str]:
     """Return safe presentation labels for severity-independent outcomes.
 
@@ -505,7 +614,7 @@ def violation_protection_outcome(
     source of truth.  These additional labels are presentation-only and keep a
     blocked finding visibly separate from a warning, log, or allowed result.
     """
-    outcome = safe_violation_outcome(action_taken, redaction_status)
+    outcome = safe_violation_outcome(action_taken, redaction_status, allow_reason)
     action_labels = {
         "block": "Blocked",
         "warn": "Warned",
@@ -517,6 +626,17 @@ def violation_protection_outcome(
         "redacted": "Redacted",
         "not_redacted": "Not redacted",
         "not_applicable": "Not applicable",
+        "unknown": "Unknown",
+    }
+    allow_reason_labels = {
+        "ask_allow_once": "Ask mode: allowed once",
+        "ask_allow_always": "Ask mode: always allowed",
+        "source_annotation": "Source annotation suppression",
+        "ignore_file": "Ignored file policy",
+        "allowlist": "Allowlist policy",
+        "policy_downgrade": "Non-blocking policy downgrade",
+        "redacted_and_allowed": "Redacted before allowing",
+        "policy_allow": "Policy allowed",
         "unknown": "Unknown",
     }
     action = outcome["action_taken"]
@@ -549,6 +669,7 @@ def violation_protection_outcome(
         **outcome,
         "action_label": action_labels[action],
         "redaction_label": redaction_label,
+        "allow_reason_label": allow_reason_labels[outcome["allow_reason"]],
         "protection_label": protection_label,
         "protection_detail": protection_detail,
     }

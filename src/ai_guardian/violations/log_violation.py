@@ -143,6 +143,7 @@ def log_violation(
     policy_decision: Optional[Union[PolicyDecision, Dict[str, Any]]] = None,
     action_taken: Optional[str] = None,
     redaction_status: Optional[str] = None,
+    allow_reason: Optional[str] = None,
 ) -> None:
     """Log a single violation to ``violations.jsonl``.
 
@@ -160,6 +161,7 @@ def log_violation(
             omitted, the record is derived from ``result`` and ``context``.
         action_taken: Effective outcome after policy overrides and replacement.
         redaction_status: Whether sensitive content was redacted.
+        allow_reason: Fixed-vocabulary reason for an allowed finding.
     """
     if violation_logger is None:
         from ai_guardian.violations.logger import ViolationLogger
@@ -235,6 +237,7 @@ def log_violation(
                 redaction_status=(
                     redaction_status if redaction_status is not None else "not_redacted"
                 ),
+                allow_reason=allow_reason,
                 **(
                     {"source_url": context.source_url}
                     if context.source_url is not None
@@ -323,6 +326,7 @@ def log_violation(
         log_kwargs["redaction_status"] = (
             redaction_status if redaction_status is not None else "not_applicable"
         )
+        log_kwargs["allow_reason"] = allow_reason
         violation_logger.log_violation(**log_kwargs)
     except Exception as e:
         if (

@@ -14,6 +14,8 @@ from ai_guardian.violations.decision import (
     REDACTION_STATUS_VALUES,
     PolicyDecision,
     action_taken_from_policy_decision,
+    infer_allow_reason,
+    normalize_allow_reason,
     normalize_action_taken,
     normalize_redaction_status,
     safe_policy_decision,
@@ -65,6 +67,31 @@ def test_scan_result_decision_is_versioned_and_schema_valid():
     assert decision["latency_ms"] == 4.5
     assert "sk-test-secret-value" not in json.dumps(decision)
     assert "matched_text" not in decision
+
+
+def test_allowed_outcome_has_fixed_reason_vocabulary_and_precedence():
+    assert normalize_allow_reason("allow_always") == "ask_allow_always"
+    assert normalize_allow_reason("arbitrary raw content") == "unknown"
+    assert (
+        infer_allow_reason(
+            context={
+                "ask_decision": "allow_always",
+                "source_annotation": True,
+                "ignore_files_matched": True,
+            },
+            action_taken="allow",
+        )
+        == "ask_allow_always"
+    )
+    assert safe_violation_outcome(
+        "allow", "redacted", context={"policy_downgrade": True}
+    ) == {
+        "action_taken": "allow",
+        "redaction_status": "redacted",
+        "allow_reason": "policy_downgrade",
+    }
+    assert safe_violation_outcome("allow")["allow_reason"] == "policy_allow"
+    assert safe_violation_outcome("block")["allow_reason"] == "unknown"
 
 
 def test_policy_decision_correlation_falls_back_to_session_and_tool():
@@ -135,6 +162,8 @@ def test_violation_protection_outcome_distinguishes_block_and_non_block_results(
     assert violation_protection_outcome("block", "not_redacted") == {
         "action_taken": "block",
         "redaction_status": "not_redacted",
+        "allow_reason": "unknown",
+        "allow_reason_label": "Unknown",
         "action_label": "Blocked",
         "redaction_label": "Not redacted (content withheld by blocking)",
         "protection_label": "Applied (operation blocked)",

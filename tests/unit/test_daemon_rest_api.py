@@ -481,9 +481,11 @@ class TestViolationsEndpoint:
             "severity",
             "action_taken",
             "redaction_status",
+            "allow_reason",
         }
         assert v["action_taken"] == "allow"
         assert v["redaction_status"] == "redacted"
+        assert v["allow_reason"] == "redacted_and_allowed"
         assert "blocked" not in v
         assert "context" not in v
 

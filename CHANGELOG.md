@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Safe allowed-finding reasons (#3075):** Persist and expose the fixed,
+  privacy-safe `allow_reason` vocabulary for allowed findings across history,
+  notifications, Console, CLI, SDK, REST, and MCP surfaces. Reasons identify
+  Ask-mode choices, source annotations, ignore files, allowlists, policy
+  downgrades, and redaction-before-allow; legacy records use `unknown`.
 - **Betterleaks credential coverage (#3076):** Add bundled detection for
   Firecrawl API keys, E2B API keys, and Discord webhook URLs with deterministic
   synthetic boundary coverage and release-readiness/smoke-test verification.
