@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Betterleaks credential coverage (#3076):** Add bundled detection for
+  Firecrawl API keys, E2B API keys, and Discord webhook URLs with deterministic
+  synthetic boundary coverage and release-readiness/smoke-test verification.
 - **Dependency-light daemon-first hooks (#3033):** Healthy local Unix/TCP and
   authenticated remote HTTP/TLS hook requests now use the stdlib-only bootstrap
   without importing the scanner CLI. Unavailable, stopped, timed-out, or

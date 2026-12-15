@@ -9,6 +9,7 @@ from ai_guardian.scanners.toml_patterns import TomlPatternsScanner
 from tests.fixtures.research_secret_tokens import (
     CREDENTIAL_CASES,
     ISSUE_2943_CASES,
+    ISSUE_3076_CASES,
     LOW_ENTROPY_CASES,
 )
 
@@ -77,7 +78,9 @@ def test_ci_workflows_verify_standalone_research_credentials(filename, job):
     assert "assert len(CREDENTIAL_CASES) == 8" in script
     assert "ISSUE_2943_CASES" in script
     assert "assert len(ISSUE_2943_CASES) == 5" in script
-    assert "CREDENTIAL_CASES + ISSUE_2943_CASES" in script
+    assert "ISSUE_3076_CASES" in script
+    assert "assert len(ISSUE_3076_CASES) == 3" in script
+    assert "CREDENTIAL_CASES + ISSUE_2943_CASES + ISSUE_3076_CASES" in script
     assert "finding.rule_id == rule_id" in script
     assert "finding.description == description" in script
     assert "finding.matched_text == token" in script
@@ -92,3 +95,31 @@ def test_issue_2943_cases_are_available_as_synthetic_fixtures(
     rule_id, description, token
 ):
     assert rule_id and description and token
+
+
+@pytest.mark.parametrize(
+    "rule_id,description,token",
+    ISSUE_3076_CASES,
+    ids=[case[0] for case in ISSUE_3076_CASES],
+)
+def test_issue_3076_candidates_are_detected_and_attributed(
+    scanner, rule_id, description, token
+):
+    findings = [
+        finding for finding in scanner.scan(token) if finding.rule_id == rule_id
+    ]
+    assert len(findings) == 1
+    # ScanFinding keeps long matched values bounded for diagnostics.
+    assert findings[0].matched_text == token[:100]
+    assert findings[0].description == description
+
+
+@pytest.mark.parametrize("rule_id,description,token", ISSUE_3076_CASES)
+def test_issue_3076_candidates_reject_boundary_mutations(
+    scanner, rule_id, description, token
+):
+    if rule_id == "discord-webhook-url":
+        malformed = token.replace("discord.com", "evil.example", 1)
+    else:
+        malformed = token[:-1] + "!"
+    assert not any(finding.rule_id == rule_id for finding in scanner.scan(malformed))
