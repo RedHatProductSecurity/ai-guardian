@@ -253,3 +253,33 @@ LANGUAGE_REGISTRY: List[LanguageDefinition] = [
         identifiers=[],
     ),
 ]
+
+
+LANGUAGE_ALIASES = {
+    "c++": "C/C++",
+    "cpp": "C/C++",
+}
+
+
+def resolve_languages(names: List[str]) -> List[LanguageDefinition]:
+    """Resolve explicit language names in input order, without duplicates."""
+    by_name = {language.name.casefold(): language for language in LANGUAGE_REGISTRY}
+    resolved: List[LanguageDefinition] = []
+    seen = set()
+    valid_names = ", ".join(language.name for language in LANGUAGE_REGISTRY)
+
+    for raw_name in names:
+        name = raw_name.strip()
+        if not name:
+            raise ValueError(
+                "Language names cannot be empty. " f"Valid choices: {valid_names}"
+            )
+        canonical_name = LANGUAGE_ALIASES.get(name.casefold(), name)
+        language = by_name.get(canonical_name.casefold())
+        if language is None:
+            raise ValueError(f"Unknown language '{name}'. Valid choices: {valid_names}")
+        if language.name not in seen:
+            seen.add(language.name)
+            resolved.append(language)
+
+    return resolved

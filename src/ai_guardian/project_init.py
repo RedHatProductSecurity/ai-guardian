@@ -27,6 +27,7 @@ from ai_guardian.patterns.language import (
     LANGUAGE_REGISTRY,
     SKIP_DIRS,
     LanguageDefinition,
+    resolve_languages,
 )
 
 if TYPE_CHECKING:
@@ -65,6 +66,7 @@ class InitResult:
 
     project_dir: Path
     detected_languages: List[DetectedLanguage] = field(default_factory=list)
+    language_source: str = "auto-detected"
     allowlist_entries: List[AllowlistEntry] = field(default_factory=list)
     ignore_files_entries: List[str] = field(default_factory=list)
     config_path: Optional[Path] = None
@@ -404,10 +406,18 @@ class ProjectInitializer:
         confirm_callback=None,
         exclude_patterns: Optional[List[str]] = None,
         annotate: bool = False,
+        languages: Optional[List[str]] = None,
     ) -> InitResult:
         result = InitResult(project_dir=self.project_dir, dry_run=dry_run)
 
-        result.detected_languages = self.detect_languages()
+        if languages is None:
+            result.detected_languages = self.detect_languages()
+        else:
+            result.language_source = "explicit"
+            result.detected_languages = [
+                DetectedLanguage(definition=definition)
+                for definition in resolve_languages(languages)
+            ]
 
         entries: List[AllowlistEntry] = []
         ignore_files: List[str] = []
@@ -567,7 +577,12 @@ def _print_result(result: InitResult) -> None:
     _print_exclude_patterns(result.exclude_patterns)
 
     if result.detected_languages:
-        print("Detected languages:")
+        label = (
+            "Selected languages (explicit):"
+            if result.language_source == "explicit"
+            else "Detected languages:"
+        )
+        print(label)
         for lang in result.detected_languages:
             evidence = _format_evidence(lang)
             print(f"  - {lang.definition.name} ({evidence})")
@@ -638,6 +653,10 @@ def _print_result(result: InitResult) -> None:
 def _print_json(result: InitResult) -> None:
     output: Dict[str, Any] = {
         "project_dir": str(result.project_dir),
+        "language_selection": {
+            "source": result.language_source,
+            "languages": [lang.definition.name for lang in result.detected_languages],
+        },
         "detected_languages": [
             {
                 "name": lang.definition.name,
@@ -908,6 +927,15 @@ def init_project_command(args) -> int:
     progressive = not getattr(args, "exact", False)
     exclude_patterns = getattr(args, "exclude", []) or []
     annotate = getattr(args, "annotate", False)
+    language_values = getattr(args, "languages", None)
+    languages = None
+    if language_values is not None:
+        languages = [name for value in language_values for name in value.split(",")]
+        try:
+            resolve_languages(languages)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
 
     if not project_dir.is_dir():
         print(f"Error: Not a directory: {project_dir}", file=sys.stderr)
@@ -924,7 +952,12 @@ def init_project_command(args) -> int:
     def _interactive_confirm(result_so_far):
         """Show analysis and prompt before writing."""
         if result_so_far.detected_languages:
-            print("Detected languages:")
+            label = (
+                "Selected languages (explicit):"
+                if result_so_far.language_source == "explicit"
+                else "Detected languages:"
+            )
+            print(label)
             for lang in result_so_far.detected_languages:
                 evidence = _format_evidence(lang)
                 print(f"  - {lang.definition.name} ({evidence})")
@@ -977,6 +1010,7 @@ def init_project_command(args) -> int:
         confirm_callback=confirm_cb,
         exclude_patterns=exclude_patterns or None,
         annotate=annotate,
+        languages=languages,
     )
 
     if json_output:
