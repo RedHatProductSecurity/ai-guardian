@@ -10,6 +10,7 @@ from ai_guardian.patterns.language import (
     LANGUAGE_REGISTRY,
     SKIP_DIRS,
     LanguageDefinition,
+    resolve_languages,
 )
 from ai_guardian.hook_events.scanners import apply_language_overlays
 from ai_guardian.project_init import (
@@ -49,6 +50,19 @@ class TestLanguagePatterns:
         assert ".git" in SKIP_DIRS
         assert "node_modules" in SKIP_DIRS
         assert "__pycache__" in SKIP_DIRS
+
+    def test_resolve_languages_normalizes_aliases_and_deduplicates(self):
+        languages = resolve_languages(["python", "C++", "cpp", "Python"])
+
+        assert [language.name for language in languages] == ["Python", "C/C++"]
+
+    def test_resolve_languages_rejects_unknown_name(self):
+        with pytest.raises(ValueError, match="Unknown language 'elixir'"):
+            resolve_languages(["elixir"])
+
+    def test_resolve_languages_rejects_empty_name(self):
+        with pytest.raises(ValueError, match="cannot be empty"):
+            resolve_languages([""])
 
 
 class TestDetectLanguages:
@@ -416,6 +430,26 @@ class TestRunPipeline:
         patterns = [e.pattern for e in result.allowlist_entries]
         assert "__init__" in patterns
 
+    def test_explicit_languages_work_without_project_files(self, tmp_path):
+        init = ProjectInitializer(tmp_path)
+
+        result = init.run(languages=["python"])
+
+        assert result.language_source == "explicit"
+        assert [l.definition.name for l in result.detected_languages] == ["Python"]
+        patterns = [e.pattern for e in result.allowlist_entries]
+        assert "__init__" in patterns
+        assert "__class__" in patterns
+
+    def test_explicit_languages_override_auto_detection(self, tmp_path):
+        (tmp_path / "app.py").write_text("")
+        init = ProjectInitializer(tmp_path)
+
+        result = init.run(languages=["go"])
+
+        assert result.language_source == "explicit"
+        assert [l.definition.name for l in result.detected_languages] == ["Go"]
+
 
 class TestFormatEvidence:
     """Tests for _format_evidence helper."""
@@ -446,6 +480,20 @@ class TestFormatEvidence:
         )
         result = _format_evidence(lang)
         assert "go.mod" in result
+
+
+class TestLanguageSelectionOutput:
+    def test_print_result_identifies_explicit_selection(self, capsys, tmp_path):
+        python_def = next(l for l in LANGUAGE_REGISTRY if l.name == "Python")
+        result = InitResult(
+            project_dir=tmp_path,
+            language_source="explicit",
+            detected_languages=[DetectedLanguage(definition=python_def)],
+        )
+
+        _print_result(result)
+
+        assert "Selected languages (explicit):" in capsys.readouterr().out
 
 
 class TestInitProjectCommand:
@@ -519,6 +567,59 @@ class TestInitProjectCommand:
         output = json.loads(captured.out)
         assert "detected_languages" in output
         assert "allowlist_entries" in output
+
+    def test_explicit_languages_json_reports_source(self, tmp_path, capsys):
+        class Args:
+            dir = str(tmp_path)
+            force = False
+            merge = False
+            dry_run = True
+            json = True
+            languages = ["python,python"]
+
+        result = init_project_command(Args())
+
+        assert result == 0
+        output = json.loads(capsys.readouterr().out)
+        assert output["language_selection"] == {
+            "source": "explicit",
+            "languages": ["Python"],
+        }
+        assert "__class__" in [
+            entry["pattern"] for entry in output["allowlist_entries"]
+        ]
+
+    def test_unknown_explicit_language_fails_without_writing(self, tmp_path, capsys):
+        class Args:
+            dir = str(tmp_path)
+            force = False
+            merge = False
+            dry_run = False
+            json = False
+            languages = ["not-a-language"]
+
+        result = init_project_command(Args())
+
+        assert result == 1
+        assert "Unknown language 'not-a-language'" in capsys.readouterr().err
+        assert not (tmp_path / ".ai-guardian").exists()
+
+    def test_auto_detection_json_reports_source(self, tmp_path, capsys):
+        (tmp_path / "app.py").write_text("")
+
+        class Args:
+            dir = str(tmp_path)
+            force = False
+            merge = False
+            dry_run = True
+            json = True
+            languages = None
+
+        result = init_project_command(Args())
+
+        assert result == 0
+        output = json.loads(capsys.readouterr().out)
+        assert output["language_selection"]["source"] == "auto-detected"
 
 
 class TestFalsePositivePatterns:

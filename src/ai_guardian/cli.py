@@ -2251,6 +2251,15 @@ def main():
             help="Project directory to scan (default: current directory)",
         )
         init_project_parser.add_argument(
+            "--languages",
+            action="append",
+            metavar="LANG[,LANG...]",
+            help=(
+                "Explicit language selection (repeat or comma-separate; "
+                "aliases: c++, cpp)"
+            ),
+        )
+        init_project_parser.add_argument(
             "--scan",
             action="store_true",
             help="Run full scan and auto-generate config from false-positive analysis",

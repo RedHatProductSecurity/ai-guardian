@@ -901,6 +901,20 @@ AI Guardian auto-detects your project's primary language (Python, Go, JavaScript
 
 Language detection runs during `init-project --scan` and during normal scanning when a project config is present. The overlays are additive — they extend your existing config without replacing user-defined rules.
 
+`init-project` can select language defaults explicitly when source files or marker
+files are absent:
+
+```bash
+ai-guardian init-project --languages python,go
+ai-guardian init-project --languages python --languages cpp --dry-run --json
+```
+
+Explicit selection overrides project language discovery for that command. Names
+are case-insensitive, repeated names are deduplicated, and `c++`/`cpp` are
+aliases for `C/C++`. Unknown or empty names are rejected with the valid choices.
+When `--languages` is omitted, existing auto-detection is unchanged. Human and
+JSON output identify whether languages were explicitly selected or detected.
+
 ## Per-Rule File Type Skipping (v1.15.0+)
 
 Individual TOML pattern rules can declare `skip_file_types` to exclude specific file extensions:
