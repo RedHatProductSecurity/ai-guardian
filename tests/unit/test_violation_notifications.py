@@ -76,6 +76,7 @@ def test_local_alert_is_minimal_and_independent_of_history_storage(tmp_path):
         "severity": "critical",
         "action_taken": "unknown",
         "redaction_status": "not_redacted",
+        "allow_reason": "unknown",
         "source_daemon": "local-daemon",
         "delivery": {"desktop": "delivered", "email": "not_configured"},
     }
@@ -97,6 +98,7 @@ def test_blocked_alert_explains_that_protection_was_applied(tmp_path):
         "viol_0123456789abcdef",
         action_taken="block",
         redaction_status="not_redacted",
+        allow_reason="unknown",
     )
 
     assert sent == [
@@ -787,6 +789,7 @@ def test_normal_notification_handoff_remains_async(monkeypatch):
         "viol_0123456789abcdef",
         None,
         None,
+        None,
     )
 
 
@@ -863,6 +866,7 @@ def test_violation_alert_invocation_is_independent_of_history_logging(
         "viol_abcdef0123456789",
         action_taken="allow",
         redaction_status="not_applicable",
+        allow_reason="policy_allow",
     )
     assert not (tmp_path / "violations.jsonl").exists()
 
@@ -883,6 +887,7 @@ def test_violation_alert_carries_effective_block_outcome(tmp_path, monkeypatch):
         context={},
         action_taken="block",
         redaction_status="not_redacted",
+        allow_reason="unknown",
         violation_id="viol_0123456789abcdef",
     )
 
@@ -892,6 +897,7 @@ def test_violation_alert_carries_effective_block_outcome(tmp_path, monkeypatch):
         "viol_0123456789abcdef",
         action_taken="block",
         redaction_status="not_redacted",
+        allow_reason="unknown",
     )
 
 

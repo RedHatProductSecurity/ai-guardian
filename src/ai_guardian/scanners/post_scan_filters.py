@@ -477,6 +477,10 @@ def apply_post_scan_pipeline(
             "allow" if block_downgraded else "block" if should_block else None
         ),
     )
+    if block_downgraded:
+        if context_overrides is None:
+            context_overrides = {}
+        context_overrides = {**context_overrides, "policy_downgrade": True}
     action_taken, redaction_status = _outcome(canonical_decision, should_block)
     if not skip_violation_log:
         log_scan_violation(

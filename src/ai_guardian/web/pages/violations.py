@@ -393,12 +393,15 @@ def _violation_outcome_items(violation: dict) -> list[tuple[str, str]]:
     from ai_guardian.violations.decision import violation_protection_outcome
 
     outcome = violation_protection_outcome(
-        violation.get("action_taken"), violation.get("redaction_status")
+        violation.get("action_taken"),
+        violation.get("redaction_status"),
+        violation.get("allow_reason"),
     )
     return [
         ("Protection", outcome["protection_label"]),
         ("Action Taken", outcome["action_label"]),
         ("Redaction Status", outcome["redaction_label"]),
+        ("Allow Reason", outcome["allow_reason_label"]),
     ]
 
 
@@ -429,6 +432,9 @@ def _render_violation_outcome_badges(violation: dict) -> bool:
             "Not redacted": "grey",
             "Not redacted (content withheld by blocking)": "grey",
             "Not applicable": "blue-grey",
+            "Unknown": "grey",
+        },
+        "Allow Reason": {
             "Unknown": "grey",
         },
     }

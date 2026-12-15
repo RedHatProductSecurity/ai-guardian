@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Safe allowed-finding reasons (#3075):** Persist and expose the fixed,
+  privacy-safe `allow_reason` vocabulary for allowed findings across history,
+  notifications, Console, CLI, SDK, REST, and MCP surfaces. Reasons identify
+  Ask-mode choices, source annotations, ignore files, allowlists, policy
+  downgrades, and redaction-before-allow; legacy records use `unknown`.
 - **Dependency-light daemon-first hooks (#3033):** Healthy local Unix/TCP and
   authenticated remote HTTP/TLS hook requests now use the stdlib-only bootstrap
   without importing the scanner CLI. Unavailable, stopped, timed-out, or

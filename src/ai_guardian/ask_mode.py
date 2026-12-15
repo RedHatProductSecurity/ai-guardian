@@ -642,6 +642,7 @@ def _log_ask_decision(
                 source_context=source_context,
                 action_taken=action_taken,
                 redaction_status="not_redacted",
+                allow_reason=decision_str,
             )
         else:
             blocked_info = {
@@ -660,6 +661,7 @@ def _log_ask_decision(
                 "ide_type": context_ide_type,
                 "ask_decision": decision_str,
                 "action_taken": action_taken,
+                "allow_reason": decision_str,
             }
             if dialog_wait_ms > 0:
                 ctx["dialog_wait_ms"] = round(dialog_wait_ms, 1)

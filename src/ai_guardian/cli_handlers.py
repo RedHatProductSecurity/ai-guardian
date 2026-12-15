@@ -155,12 +155,15 @@ def _format_violation_outcome_badges(violation):
     from ai_guardian.violations.decision import violation_protection_outcome
 
     outcome = violation_protection_outcome(
-        violation.get("action_taken"), violation.get("redaction_status")
+        violation.get("action_taken"),
+        violation.get("redaction_status"),
+        violation.get("allow_reason"),
     )
     badges = [
         f"[Protection: {outcome['protection_label']}]",
         f"[Action Taken: {outcome['action_label']}]",
         f"[Redaction Status: {outcome['redaction_label']}]",
+        f"[Allow Reason: {outcome['allow_reason_label']}]",
     ]
     if (
         os.environ.get("NO_COLOR") is not None
@@ -291,13 +294,16 @@ def _format_violation_detail(violation):
         from ai_guardian.violations.decision import violation_protection_outcome
 
         outcome = violation_protection_outcome(
-            violation.get("action_taken"), violation.get("redaction_status")
+            violation.get("action_taken"),
+            violation.get("redaction_status"),
+            violation.get("allow_reason"),
         )
         lines.extend(
             [
                 f"Protection: {outcome['protection_label']}",
                 f"Action Taken: {outcome['action_label']}",
                 f"Redaction Status: {outcome['redaction_label']}",
+                f"Allow Reason: {outcome['allow_reason_label']}",
             ]
         )
 
@@ -315,6 +321,7 @@ def _format_violation_detail(violation):
         "severity",
         "action_taken",
         "redaction_status",
+        "allow_reason",
         "resolved",
     }
     for key, value in violation.items():

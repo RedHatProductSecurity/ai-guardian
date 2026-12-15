@@ -110,13 +110,17 @@ New violation records also include two fixed-vocabulary top-level outcome fields
 |-------|--------|---------|
 | `action_taken` | `block`, `warn`, `log`, `allow`, `unknown` | Effective disposition after applicable policy and user decisions. `unknown` is used when the final disposition cannot be established. |
 | `redaction_status` | `redacted`, `not_redacted`, `not_applicable`, `unknown` | Whether a sensitive value was replaced before the relevant content was passed on. |
+| `allow_reason` | `ask_allow_once`, `ask_allow_always`, `source_annotation`, `ignore_file`, `allowlist`, `policy_downgrade`, `redacted_and_allowed`, `policy_allow`, `unknown` | Why an allowed finding continued. The value is fixed and contains no matched content or configuration text. |
 
 These fields describe the completed hook outcome, not just the scanner's
 configured mode. A PostToolUse finding that is successfully sanitized records
 `action_taken: "allow"` and `redaction_status: "redacted"`; a blocked output
 records `block` and `not_redacted`. Ask-mode approvals and non-blocking policy
-overrides are reflected in the effective action. Sensitive records retain only
-these validated labels alongside their existing minimal safe locators. The
+ overrides are reflected in the effective action. `allow_reason` uses this
+precedence when multiple signals apply: Ask-mode decision, source annotation,
+ignore file, allowlist, policy downgrade, redaction-before-allow, then generic
+policy allow. Sensitive records retain only these validated labels alongside
+their existing minimal safe locators. The
 Web Console list and Details views show non-interactive rounded badges; the
 legacy `ai-guardian tui` command opens the same Console. The terminal
 `ai-guardian violations` listing shows bracketed labels, with color only when
