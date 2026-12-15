@@ -166,6 +166,7 @@ def test_console_violation_details_show_effective_action_and_redaction_status():
         ("Protection", "Applied (content redacted)"),
         ("Action Taken", "Allowed"),
         ("Redaction Status", "Redacted"),
+        ("Allow Reason", "Redacted before allowing"),
     ]
     assert "_render_violation_outcome_badges(v)" in inspect.getsource(
         _render_violation_card
@@ -177,6 +178,7 @@ def test_console_violation_details_show_effective_action_and_redaction_status():
     assert "**Protection:** Applied (content redacted)" in markdown
     assert "**Action Taken:** Allowed" in markdown
     assert "**Redaction Status:** Redacted" in markdown
+    assert "**Allow Reason:** Redacted before allowing" in markdown
 
 
 def test_terminal_violation_history_shows_safe_outcome_badges(capsys):
@@ -255,6 +257,7 @@ def test_terminal_outcome_badges_use_color_only_for_interactive_output(monkeypat
         "\033[1;37;42m[Protection: Applied (content redacted)]\033[0m",
         "\033[1;37;42m[Action Taken: Allowed]\033[0m",
         "\033[1;37;42m[Redaction Status: Redacted]\033[0m",
+        "\033[1;37;42m[Allow Reason: Redacted before allowing]\033[0m",
     ]
 
     monkeypatch.setenv("NO_COLOR", "")
@@ -264,6 +267,7 @@ def test_terminal_outcome_badges_use_color_only_for_interactive_output(monkeypat
         "[Protection: Applied (content redacted)]",
         "[Action Taken: Allowed]",
         "[Redaction Status: Redacted]",
+        "[Allow Reason: Redacted before allowing]",
     ]
 
 

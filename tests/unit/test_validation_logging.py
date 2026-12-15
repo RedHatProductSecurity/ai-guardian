@@ -225,6 +225,7 @@ class TestValidationFieldInViolation:
             "source_context": "file_content",
             "action_taken": "block",
             "redaction_status": "not_redacted",
+            "allow_reason": None,
         }
 
     def test_validated_inactive_context_records_allow_without_internal_flag(self):

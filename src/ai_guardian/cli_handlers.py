@@ -189,10 +189,23 @@ def _format_violation_outcome_badges(violation):
         "not_redacted": "1;30;47",
         "not_applicable": "1;37;100",
         "unknown": "1;30;47",
+        "Ask mode: allowed once": "1;37;42",
+        "Ask mode: always allowed": "1;37;42",
+        "Source annotation suppression": "1;37;44",
+        "Ignored file policy": "1;37;44",
+        "Allowlist policy": "1;37;44",
+        "Non-blocking policy downgrade": "1;30;43",
+        "Redacted before allowing": "1;37;42",
+        "Policy allowed": "1;30;43",
     }
-    color_keys = ("protection_label", "action_taken", "redaction_status")
+    color_keys = (
+        "protection_label",
+        "action_taken",
+        "redaction_status",
+        "allow_reason_label",
+    )
     return [
-        f"\033[{protection_colors[outcome[key]] if key == 'protection_label' else outcome_colors[outcome[key]]}m{badge}\033[0m"
+        f"\033[{protection_colors[outcome[key]] if key == 'protection_label' else outcome_colors.get(outcome[key], '1;37;100')}m{badge}\033[0m"
         for badge, key in zip(badges, color_keys)
     ]
 

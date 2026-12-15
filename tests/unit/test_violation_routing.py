@@ -57,6 +57,7 @@ class TestCategoryViolationRouting:
             "source_context": "file_content",
             "action_taken": "block",
             "redaction_status": "not_redacted",
+            "allow_reason": None,
         }
         assert "toml-patterns" not in str(kwargs)
         assert "pii-ssn" not in str(kwargs)
@@ -159,6 +160,7 @@ class TestSecretDetectionReasonString:
             "source_context": "file_content",
             "action_taken": "block",
             "redaction_status": "not_redacted",
+            "allow_reason": None,
         }
         assert "toml-patterns" not in str(kwargs)
 

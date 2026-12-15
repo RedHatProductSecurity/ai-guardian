@@ -184,6 +184,7 @@ def test_sensitive_shared_logger_omits_allowlist_source_metadata():
         "source_context": None,
         "action_taken": "block",
         "redaction_status": "not_redacted",
+        "allow_reason": None,
     }
     assert "SENSITIVE_VALUE" not in str(logger_calls[0])
     assert "allowlist_content" not in str(logger_calls[0])
