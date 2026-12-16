@@ -711,8 +711,6 @@ class DaemonTray:
                 pass
         if img is None:
             img = tray_icons.create_fallback_icon(22)
-        if tray_icons.needs_dark_icon():
-            img = tray_icons.invert_icon(img)
         if self._status == "paused":
             img = tray_icons.apply_paused_dimming(img)
         if self._health._stale_code_warned:
