@@ -21,44 +21,6 @@ except Exception:
     _HAS_PIL = False
 
 
-def needs_dark_icon():
-    """Check if the panel has a light background requiring a dark icon."""
-    import platform
-
-    if platform.system() != "Linux":
-        return False
-    import os
-
-    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "")
-    if "GNOME" not in desktop.upper():
-        return False
-    try:
-        import subprocess
-
-        result = subprocess.run(
-            ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
-            capture_output=True,
-            text=True,
-            timeout=3,
-        )
-        scheme = result.stdout.strip().strip("'\"")
-        return scheme != "prefer-dark"
-    except Exception:
-        return False
-
-
-def invert_icon(img):
-    """Invert a white monochrome icon to dark, preserving alpha."""
-    img = img.copy()
-    r, g, b, a = img.split()
-    from PIL import ImageOps
-
-    r = ImageOps.invert(r)
-    g = ImageOps.invert(g)
-    b = ImageOps.invert(b)
-    return Image.merge("RGBA", (r, g, b, a))
-
-
 def apply_paused_dimming(img):
     """Reduce alpha to ~50% to indicate paused state."""
     img = img.copy()
@@ -66,6 +28,15 @@ def apply_paused_dimming(img):
     alpha = alpha.point(lambda a: a // 2)
     img.putalpha(alpha)
     return img
+
+
+def apply_raster_color(img):
+    """Apply the default blue treatment to a non-template raster icon."""
+    img = img.copy()
+    alpha = img.getchannel("A")
+    colored = Image.new("RGBA", img.size, (0, 160, 220, 0))
+    colored.putalpha(alpha)
+    return colored
 
 
 def apply_stale_overlay(img):

@@ -25,11 +25,10 @@ from ai_guardian.tray.app import (
     _suppress_gtk_stderr,
     _restore_stderr,
 )
+from ai_guardian.tray import icons as tray_icons
 from ai_guardian.tray.icons import (
     apply_paused_dimming,
     find_tray_icon_path,
-    invert_icon,
-    needs_dark_icon,
 )
 from ai_guardian.tray.menu import (
     build_about_text,
@@ -712,38 +711,73 @@ class TestDaemonTrayIcon:
             assert img.mode in ("RGBA", "P"), f"{name}: expected RGBA mode"
 
 
-class TestIconInversion:
-    """Tests for dark icon on light GNOME panels (issue #754)."""
-
-    @pytest.mark.parametrize(
-        "platform_name, env, scheme_stdout, expected",
-        [
-            ("Darwin", {}, None, False),
-            ("Linux", {"XDG_CURRENT_DESKTOP": "KDE"}, None, False),
-            ("Linux", {"XDG_CURRENT_DESKTOP": "GNOME"}, "'default'\n", True),
-            ("Linux", {"XDG_CURRENT_DESKTOP": "GNOME"}, "'prefer-dark'\n", False),
-        ],
-        ids=["macos", "kde", "gnome-light", "gnome-dark"],
-    )
-    def test_needs_dark_icon(self, platform_name, env, scheme_stdout, expected):
-        with (
-            mock.patch("platform.system", return_value=platform_name),
-            mock.patch.dict("os.environ", env, clear=False),
-            mock.patch("subprocess.run") as mock_run,
-        ):
-            if scheme_stdout is not None:
-                mock_run.return_value = mock.MagicMock(stdout=scheme_stdout)
-            assert needs_dark_icon() is expected
+class TestIconColorStability:
+    """The default raster icon color must not depend on desktop theme."""
 
     @pytest.mark.skipif(not HAS_PYSTRAY, reason="pystray/Pillow not installed")
-    def test_invert_icon_makes_dark(self):
+    @pytest.mark.parametrize(
+        "desktop, scheme",
+        [("GNOME", "default"), ("GNOME", "prefer-dark")],
+        ids=["light-panel", "dark-panel"],
+    )
+    def test_create_icon_keeps_default_color(self, desktop, scheme):
+        tray = DaemonTray(
+            get_stats_callback=lambda: {},
+            stop_callback=lambda: None,
+            pause_callback=lambda: None,
+        )
+        with (
+            mock.patch("ai_guardian.tray.icons.find_tray_icon_path", return_value=None),
+            mock.patch.dict(
+                os.environ,
+                {"XDG_CURRENT_DESKTOP": desktop, "GNOME_DESKTOP_COLOR_SCHEME": scheme},
+                clear=False,
+            ),
+        ):
+            icon = tray._create_icon()
+        expected = tray_icons.create_fallback_icon(22)
+        assert icon.tobytes() == expected.tobytes()
+
+    @pytest.mark.skipif(not HAS_PYSTRAY, reason="pystray/Pillow not installed")
+    @pytest.mark.parametrize("platform_name", ["Linux", "Windows"])
+    def test_raster_icon_is_blue_on_non_macos(self, platform_name):
         from PIL import Image as PILImage
 
-        img = PILImage.new("RGBA", (22, 22), (255, 255, 255, 200))
-        inverted = invert_icon(img)
-        r, g, b, a = inverted.split()
-        assert list(r.getdata())[0] == 0
-        assert list(a.getdata())[0] == 200
+        tray = DaemonTray(
+            get_stats_callback=lambda: {},
+            stop_callback=lambda: None,
+            pause_callback=lambda: None,
+        )
+        white_icon = PILImage.new("RGBA", (22, 22), (255, 255, 255, 200))
+        with (
+            mock.patch(
+                "ai_guardian.tray.icons.find_tray_icon_path", return_value="icon"
+            ),
+            mock.patch("ai_guardian.tray.app.Image.open", return_value=white_icon),
+            mock.patch("platform.system", return_value=platform_name),
+        ):
+            icon = tray._create_icon()
+        assert icon.getpixel((0, 0)) == (0, 160, 220, 200)
+
+    @pytest.mark.skipif(not HAS_PYSTRAY, reason="pystray/Pillow not installed")
+    def test_macos_template_remains_monochrome(self):
+        from PIL import Image as PILImage
+
+        tray = DaemonTray(
+            get_stats_callback=lambda: {},
+            stop_callback=lambda: None,
+            pause_callback=lambda: None,
+        )
+        white_icon = PILImage.new("RGBA", (22, 22), (255, 255, 255, 200))
+        with (
+            mock.patch(
+                "ai_guardian.tray.icons.find_tray_icon_path", return_value="icon"
+            ),
+            mock.patch("ai_guardian.tray.app.Image.open", return_value=white_icon),
+            mock.patch("platform.system", return_value="Darwin"),
+        ):
+            icon = tray._create_icon()
+        assert icon.getpixel((0, 0)) == (255, 255, 255, 200)
 
 
 class TestRunPlatformBranching:

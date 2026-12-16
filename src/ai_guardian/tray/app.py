@@ -9,6 +9,7 @@ is not installed.
 from dataclasses import replace
 import logging
 import os
+import platform
 import socket
 import subprocess
 import sys
@@ -707,12 +708,12 @@ class DaemonTray:
         if icon_path is not None:
             try:
                 img = Image.open(icon_path).convert("RGBA")
+                if platform.system() != "Darwin":
+                    img = tray_icons.apply_raster_color(img)
             except Exception:
                 pass
         if img is None:
             img = tray_icons.create_fallback_icon(22)
-        if tray_icons.needs_dark_icon():
-            img = tray_icons.invert_icon(img)
         if self._status == "paused":
             img = tray_icons.apply_paused_dimming(img)
         if self._health._stale_code_warned:
