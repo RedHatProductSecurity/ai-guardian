@@ -9,6 +9,7 @@ is not installed.
 from dataclasses import replace
 import logging
 import os
+import platform
 import socket
 import subprocess
 import sys
@@ -707,6 +708,8 @@ class DaemonTray:
         if icon_path is not None:
             try:
                 img = Image.open(icon_path).convert("RGBA")
+                if platform.system() != "Darwin":
+                    img = tray_icons.apply_raster_color(img)
             except Exception:
                 pass
         if img is None:

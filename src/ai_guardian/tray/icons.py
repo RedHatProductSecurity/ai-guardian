@@ -30,6 +30,15 @@ def apply_paused_dimming(img):
     return img
 
 
+def apply_raster_color(img):
+    """Apply the default blue treatment to a non-template raster icon."""
+    img = img.copy()
+    alpha = img.getchannel("A")
+    colored = Image.new("RGBA", img.size, (0, 160, 220, 0))
+    colored.putalpha(alpha)
+    return colored
+
+
 def apply_stale_overlay(img):
     """Draw a small orange dot in the bottom-right corner to indicate stale daemon."""
     img = img.copy()
