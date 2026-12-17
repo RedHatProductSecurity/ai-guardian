@@ -255,6 +255,7 @@ FEATURE_ACTIONS = {
     },
     "canary_detection": {
         "block": "Block",
+        "ask:block": "Ask (block if headless)",
         "ask": "Ask (block if headless)",
         "ask:warn": "Ask (warn if headless)",
         "ask:log-only": "Ask (log-only if headless)",

@@ -322,7 +322,8 @@ SCANNER_HELP: Dict[str, Dict[str, Any]] = {
         ],
         "config_summary": (
             "canary_detection.enabled — toggle on/off (disabled by default)\n"
-            "canary_detection.action — block | warn | log-only\n"
+            "canary_detection.action — block | ask:block | ask | ask:warn | "
+            "ask:log-only | warn | log-only\n"
             "canary_detection.tokens — list of {value: '...'} or {pattern: '...'} entries"
         ),
         "doc_url": None,
@@ -532,7 +533,8 @@ _FIELD_HELP_SUPPLEMENT: dict = {
     ),
     "canary_detection.action": (
         "Action when a registered canary token is detected in AI output: "
-        "block (default), ask, warn, or log-only."
+        "block (default), ask:block, ask, ask:warn, ask:log-only, warn, or "
+        "log-only."
     ),
     "exfil_detection.action": (
         "Action when a credential-stealing command is detected: block (default), "

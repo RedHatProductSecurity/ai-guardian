@@ -79,6 +79,7 @@ def create_canary_detection_page(service, daemon_name: str):
             action_select = ui.select(
                 [
                     "block",
+                    "ask:block",
                     "warn",
                     "log-only",
                     "ask",

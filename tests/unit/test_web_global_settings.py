@@ -70,6 +70,89 @@ def test_scan_pii_global_action_options_restrict_ask_fallbacks():
     }
 
 
+def test_canary_action_options_include_ask_block():
+    from ai_guardian.web.pages.global_settings import FEATURE_ACTIONS
+
+    assert FEATURE_ACTIONS["canary_detection"] == {
+        "block": "Block",
+        "ask:block": "Ask (block if headless)",
+        "ask": "Ask (block if headless)",
+        "ask:warn": "Ask (warn if headless)",
+        "ask:log-only": "Ask (log-only if headless)",
+        "warn": "Warn",
+        "log-only": "Log Only",
+    }
+
+
+def test_canary_page_renders_ask_block_action(monkeypatch):
+    from ai_guardian.web.pages import canary_detection
+
+    class _Element:
+        def __init__(self, value=None):
+            self.value = value
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def classes(self, *_args):
+            return self
+
+    class _FakeUI:
+        def __init__(self):
+            self.action_options = None
+
+        def column(self, *_args, **_kwargs):
+            return _Element()
+
+        row = column
+        card = column
+        label = column
+        badge = column
+        switch = lambda self, *_args, **kwargs: _Element(kwargs.get("value"))
+        textarea = switch
+        button = column
+
+        def select(self, options, **kwargs):
+            self.action_options = options
+            return _Element(kwargs.get("value"))
+
+    fake_ui = _FakeUI()
+    monkeypatch.setattr(canary_detection, "ui", fake_ui)
+    monkeypatch.setattr(
+        canary_detection, "create_sidebar", lambda *args, **kwargs: None
+    )
+    monkeypatch.setattr(canary_detection, "create_header", lambda *args, **kwargs: None)
+    monkeypatch.setattr(canary_detection, "add_help_button", lambda *args: None)
+    monkeypatch.setattr(canary_detection, "field_help_icon", lambda *args: None)
+    monkeypatch.setattr(
+        canary_detection,
+        "load_web_config",
+        lambda: {
+            "canary_detection": {
+                "enabled": False,
+                "action": "ask:block",
+                "tokens": [],
+            }
+        },
+    )
+    monkeypatch.setattr(canary_detection, "_load_canary_violations", lambda: 0)
+
+    canary_detection.create_canary_detection_page(None, "test-daemon")
+
+    assert fake_ui.action_options == [
+        "block",
+        "ask:block",
+        "warn",
+        "log-only",
+        "ask",
+        "ask:warn",
+        "ask:log-only",
+    ]
+
+
 @pytest.mark.parametrize(
     ("page_module", "page_factory"),
     [
