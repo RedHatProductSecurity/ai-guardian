@@ -25,6 +25,7 @@ def _make_ctx(**overrides):
         hook_event="PreToolUse",
         hook_session_id="sess-1",
         hook_tool_use_id="tu-1",
+        correlation_id="run-1",
         tool_name="Read",
         ide_type_value="claude_code",
         violation_logger=MagicMock(),
@@ -516,6 +517,12 @@ class TestApplyPostScanPipeline:
         call_kwargs = ctx.log_ask_decision.call_args[1]
         assert call_kwargs["file_path"] == "/f.py"
         assert call_kwargs["dialog_wait_ms"] == 50.0
+        assert call_kwargs["session_id"] == "sess-1"
+        assert call_kwargs["tool_use_id"] == "tu-1"
+        assert call_kwargs["correlation_id"] == "run-1"
+        assert call_kwargs["hook_event"] == "PreToolUse"
+        assert call_kwargs["tool_name"] == "Read"
+        assert call_kwargs["finding_id"] == result.id
 
     def test_post_scan_decision_dataclass(self):
         d = PostScanDecision(should_block=True, error_message="err")

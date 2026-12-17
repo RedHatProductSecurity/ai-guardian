@@ -238,6 +238,7 @@ class ViolationLogger:
         action_taken: Any = None,
         redaction_status: Any = None,
         allow_reason: Any = None,
+        context: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Persist a minimal audit envelope plus a verified source locator."""
         if violation_type not in _SENSITIVE_FINDING_FILTER_ALIASES:
@@ -314,6 +315,23 @@ class ViolationLogger:
                     allow_reason,
                 ),
             }
+            safe_context = {
+                key: value
+                for key, value in (context or {}).items()
+                if key
+                in {
+                    "session_id",
+                    "tool_use_id",
+                    "correlation_id",
+                    "hook_event",
+                    "tool_name",
+                    "finding_id",
+                    "ask_decision",
+                }
+                and isinstance(value, (str, int, float, bool))
+            }
+            if safe_context:
+                entry["context"] = safe_context
             if safe_blocked:
                 entry["blocked"] = safe_blocked
             serialized_line = json.dumps(entry) + "\n"

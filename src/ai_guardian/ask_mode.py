@@ -577,6 +577,11 @@ def _log_ask_decision(
     invocation_allowed_findings=None,
     ide_type="unknown",
     source_context=None,
+    tool_use_id=None,
+    correlation_id=None,
+    hook_event=None,
+    tool_name=None,
+    finding_id=None,
 ):
     """Log an ask-mode decision (allow or block) to violations.jsonl.
 
@@ -643,6 +648,19 @@ def _log_ask_decision(
                 action_taken=action_taken,
                 redaction_status="not_redacted",
                 allow_reason=decision_str,
+                context={
+                    key: value
+                    for key, value in {
+                        "session_id": session_id,
+                        "tool_use_id": tool_use_id,
+                        "correlation_id": correlation_id,
+                        "hook_event": source_context or hook_event,
+                        "tool_name": tool_name,
+                        "finding_id": finding_id,
+                        "ask_decision": decision_str,
+                    }.items()
+                    if value is not None
+                },
             )
         else:
             blocked_info = {
@@ -665,6 +683,16 @@ def _log_ask_decision(
             }
             if dialog_wait_ms > 0:
                 ctx["dialog_wait_ms"] = round(dialog_wait_ms, 1)
+            for key, value in {
+                "session_id": session_id,
+                "tool_use_id": tool_use_id,
+                "correlation_id": correlation_id,
+                "hook_event": source_context or hook_event,
+                "tool_name": tool_name,
+                "finding_id": finding_id,
+            }.items():
+                if value is not None:
+                    ctx[key] = value
             from ai_guardian.scanners.scan_result import generate_violation_id
 
             vlogger.log_violation(

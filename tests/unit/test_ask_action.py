@@ -2837,6 +2837,35 @@ class TestLogAskDecision:
         assert call_kwargs["blocked"]["file_path"] == "/etc/passwd"
 
     @patch("ai_guardian.ask_mode.ViolationLogger")
+    def test_allow_once_audit_includes_safe_invocation_correlation(self, mock_vl_cls):
+        from ai_guardian.ask_mode import _log_ask_decision
+        from ai_guardian.ui.ask_dialog import AskDecision
+
+        mock_vl = MagicMock()
+        mock_vl_cls.return_value = mock_vl
+        _log_ask_decision(
+            "secret_detected",
+            AskDecision.ALLOW_ONCE,
+            session_id="sess-1",
+            tool_use_id="tool-1",
+            correlation_id="run-1",
+            source_context="PreToolUse",
+            tool_name="Read",
+            finding_id="finding-1",
+        )
+
+        context = mock_vl.log_sensitive_finding.call_args.kwargs["context"]
+        assert context == {
+            "session_id": "sess-1",
+            "tool_use_id": "tool-1",
+            "correlation_id": "run-1",
+            "hook_event": "PreToolUse",
+            "tool_name": "Read",
+            "finding_id": "finding-1",
+            "ask_decision": "allow_once",
+        }
+
+    @patch("ai_guardian.ask_mode.ViolationLogger")
     def test_no_file_path_omits_key(self, mock_vl_cls):
         from ai_guardian.ask_mode import _log_ask_decision
         from ai_guardian.ui.ask_dialog import AskDecision
