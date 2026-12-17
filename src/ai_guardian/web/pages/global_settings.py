@@ -195,7 +195,14 @@ FEATURE_ACTIONS = {
         "warn": "Warn",
         "log-only": "Log Only",
     },
-    "ssrf_protection": {"block": "Block", "warn": "Warn", "log-only": "Log Only"},
+    "ssrf_protection": {
+        "block": "Block",
+        "ask": "Ask (block if headless)",
+        "ask:warn": "Ask (warn if headless)",
+        "ask:log-only": "Ask (log-only if headless)",
+        "warn": "Warn",
+        "log-only": "Log Only",
+    },
     "config_file_scanning": {
         "block": "Block",
         "ask": "Ask (block if headless)",
@@ -206,9 +213,7 @@ FEATURE_ACTIONS = {
     },
     "scan_pii": {
         "block": "Block",
-        "ask": "Ask (block if headless)",
-        "ask:warn": "Ask (warn if headless)",
-        "ask:log-only": "Ask (log-only if headless)",
+        "ask:block": "Ask (block if headless)",
         "redact": "Redact",
         "warn": "Warn",
         "log-only": "Log Only",
