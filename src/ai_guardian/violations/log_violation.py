@@ -238,11 +238,7 @@ def log_violation(
                     redaction_status if redaction_status is not None else "not_redacted"
                 ),
                 allow_reason=allow_reason,
-                **(
-                    {"source_url": context.source_url}
-                    if context.source_url is not None
-                    else {}
-                ),
+                source_url=context.source_url,
             )
             return
 

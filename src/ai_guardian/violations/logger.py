@@ -315,7 +315,7 @@ class ViolationLogger:
                     allow_reason,
                 ),
             }
-            safe_context = {
+            safe_metadata = {
                 key: value
                 for key, value in (context or {}).items()
                 if key
@@ -330,8 +330,8 @@ class ViolationLogger:
                 }
                 and isinstance(value, (str, int, float, bool))
             }
-            if safe_context:
-                entry["context"] = safe_context
+            if safe_metadata:
+                entry["context"] = safe_metadata
             if safe_blocked:
                 entry["blocked"] = safe_blocked
             serialized_line = json.dumps(entry) + "\n"
