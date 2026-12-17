@@ -1,10 +1,13 @@
 """Tests for the configuration and CLI protection Web settings."""
 
+import inspect
+
 import pytest
 
 pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
 
 from ai_guardian.web.pages.global_settings import (
+    FEATURE_ACTIONS,
     _get_minimum_notification_severity,
     _get_agent_config_protection_enabled,
     _get_developer_session_enabled,
@@ -16,6 +19,43 @@ from ai_guardian.web.pages.global_settings import (
     _set_host_agent_cli_protection_enabled,
     _save_minimum_notification_severity,
 )
+
+
+def test_ssrf_global_action_options_match_supported_modes():
+    assert FEATURE_ACTIONS["ssrf_protection"] == {
+        "block": "Block",
+        "ask": "Ask (block if headless)",
+        "ask:warn": "Ask (warn if headless)",
+        "ask:log-only": "Ask (log-only if headless)",
+        "warn": "Warn",
+        "log-only": "Log Only",
+    }
+
+
+def test_ssrf_page_schedules_initial_refresh():
+    from ai_guardian.web.pages.ssrf import create_ssrf_page
+
+    assert "ui.timer(0.1, refresh, once=True)" in inspect.getsource(create_ssrf_page)
+
+
+@pytest.mark.parametrize(
+    "action",
+    ["block", "ask", "ask:warn", "ask:log-only", "warn", "log-only"],
+)
+def test_ssrf_action_selection_persists_value(monkeypatch, action):
+    from ai_guardian.web.pages import global_settings
+
+    config = {"ssrf_protection": {"enabled": True}}
+    saved = []
+    monkeypatch.setattr(global_settings, "load_web_config", lambda: config)
+    monkeypatch.setattr(
+        global_settings, "save_web_config", lambda value: saved.append(value)
+    )
+
+    global_settings._set_feature_action("ssrf_protection", action)
+
+    assert config["ssrf_protection"]["action"] == action
+    assert saved == [config]
 
 
 def test_developer_session_defaults_to_disabled():
