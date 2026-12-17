@@ -58,6 +58,45 @@ def test_ssrf_action_selection_persists_value(monkeypatch, action):
     assert saved == [config]
 
 
+def test_scan_pii_global_action_options_restrict_ask_fallbacks():
+    from ai_guardian.web.pages.global_settings import FEATURE_ACTIONS
+
+    assert FEATURE_ACTIONS["scan_pii"] == {
+        "block": "Block",
+        "ask:block": "Ask (block if headless)",
+        "redact": "Redact",
+        "warn": "Warn",
+        "log-only": "Log Only",
+    }
+
+
+@pytest.mark.parametrize(
+    ("page_module", "page_factory"),
+    [
+        ("config_scanner", "create_config_scanner_page"),
+        ("scan_pii", "create_scan_pii_page"),
+        ("exfil_detection", "create_exfil_detection_page"),
+    ],
+)
+def test_feature_pages_render_action_mode_controls(page_module, page_factory):
+    import importlib
+
+    page = importlib.import_module(f"ai_guardian.web.pages.{page_module}")
+    source = inspect.getsource(getattr(page, page_factory))
+
+    assert 'ui.label("Action Mode")' in source
+    assert "act_sel = ui.select" in source
+    for action in ("ask", "ask:warn", "ask:log-only", "warn", "log-only"):
+        if page_module == "scan_pii" and action in {
+            "ask",
+            "ask:warn",
+            "ask:log-only",
+        }:
+            assert f'"{action}"' not in source
+        else:
+            assert f'"{action}"' in source
+
+
 def test_developer_session_defaults_to_disabled():
     assert _get_developer_session_enabled({}) is False
 

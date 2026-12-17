@@ -213,9 +213,7 @@ FEATURE_ACTIONS = {
     },
     "scan_pii": {
         "block": "Block",
-        "ask": "Ask (block if headless)",
-        "ask:warn": "Ask (warn if headless)",
-        "ask:log-only": "Ask (log-only if headless)",
+        "ask:block": "Ask (block if headless)",
         "redact": "Redact",
         "warn": "Warn",
         "log-only": "Log Only",
