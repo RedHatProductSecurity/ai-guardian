@@ -29,6 +29,12 @@ def _get_port_file():
     return get_state_dir() / "web-console.port"
 
 
+def _get_tray_pid_file():
+    from ai_guardian.config.utils import get_state_dir
+
+    return get_state_dir() / "web-console.tray.pid"
+
+
 def _cleanup_port_file():
     try:
         port_file = _get_port_file()
@@ -38,6 +44,12 @@ def _cleanup_port_file():
             port_file.unlink(missing_ok=True)
     except OSError:
         pass  # intentionally silent — cleanup best-effort
+
+    if os.environ.get("AI_GUARDIAN_TRAY_CONSOLE") == "1":
+        try:
+            _get_tray_pid_file().unlink(missing_ok=True)
+        except OSError:
+            pass  # intentionally silent — cleanup best-effort
 
 
 def _write_port(port: int):
@@ -103,6 +115,12 @@ class WebConsole:
 
         self._register_pages()
         atexit.register(_cleanup_port_file)
+        if os.environ.get("AI_GUARDIAN_TRAY_CONSOLE") == "1":
+            try:
+                _get_tray_pid_file().parent.mkdir(parents=True, exist_ok=True)
+                _get_tray_pid_file().write_text(str(os.getpid()), encoding="utf-8")
+            except OSError:
+                logger.debug("Failed to write tray Web Console PID file")
         _write_port(port)
 
         pkg_dir = Path(__file__).resolve().parent.parent

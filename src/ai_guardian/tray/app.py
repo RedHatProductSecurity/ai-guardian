@@ -448,6 +448,12 @@ class DaemonTray:
                 port_file.unlink(missing_ok=True)
         except OSError:
             pass  # intentionally silent — cleanup best-effort
+        try:
+            from ai_guardian.web.app import _get_tray_pid_file
+
+            _get_tray_pid_file().unlink(missing_ok=True)
+        except OSError:
+            pass  # intentionally silent — cleanup best-effort
 
     from ai_guardian.tray.menu import AUTOSTART_COOLDOWN as _AUTOSTART_COOLDOWN
 
@@ -808,11 +814,14 @@ class DaemonTray:
         try:
             cmd = tray_plugins.resolve_cli_cmd("console") + ["--web", "--no-open"]
             logger.debug("Starting web console with command: %s", cmd)
+            env = os.environ.copy()
+            env["AI_GUARDIAN_TRAY_CONSOLE"] = "1"
             self._web_proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                env=env,
             )
             logger.info(
                 "Web console started (pid %d, cmd: %s)", self._web_proc.pid, cmd[0]

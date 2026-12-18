@@ -7975,6 +7975,7 @@ class TestWebConsoleNoAutoOpen:
             tray._start_web_console()
             cmd = mock_popen.call_args[0][0]
             assert "--no-open" in cmd
+            assert mock_popen.call_args.kwargs["env"]["AI_GUARDIAN_TRAY_CONSOLE"] == "1"
 
     def test_reuses_existing_console(self, tmp_path):
         """When console is already alive, should not start a new one."""
