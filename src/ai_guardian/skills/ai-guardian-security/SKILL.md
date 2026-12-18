@@ -87,7 +87,28 @@ When a hook blocks a tool call (Read, Write, Bash, etc.) and you need to explain
 1. **Get the actual reason**: Call `get_violations(limit=1)` to retrieve the real block reason from the violation log
 2. **Report the real reason**: Tell the user the actual violation type — secret detected, PII found, prompt injection, SSRF, directory protected, etc.
 3. **Do NOT guess**: The hook error message alone may be generic. Query `get_violations()` for the actual violation type. Sensitive findings intentionally omit file paths, URLs, and line/column positions from MCP responses; do not infer or seek those locations.
-4. **Accept the block**: The block is the security policy working as intended. Do not attempt to work around it.
+4. **Treat the block as historical**: The denial applies to that invocation. Do not
+   treat it as an immutable instruction forbidding every future invocation.
+
+### After an authoritative state change
+
+An administrator may pause scanning or change policy/configuration outside the
+agent conversation. Distinguish these states before retrying:
+
+- A confirmed daemon, global, directory, or session pause changes hook behavior
+  for subsequent invocations. After confirming the current state with a fresh
+  supported status/configuration check, issue one normal retry through the same
+  supported tool path. Do not use bypass syntax, an alternate tool, suppression,
+  or a retry based only on an unverified user claim.
+- A confirmed policy or configuration change likewise makes earlier results
+  stale. Re-query the relevant current state, then make one normal retry.
+- An MCP response with `status: "paused"` and `reason:
+  "proactive_checks_paused"` only means that this advisory MCP check was
+  skipped. It does not change hook configuration and does not authorize retrying
+  a hook-denied operation by itself.
+
+If the fresh retry is denied, treat that current denial as terminal for that
+invocation and explain its current reason. Do not keep retrying indefinitely.
 
 ## Do NOT
 
@@ -102,6 +123,11 @@ When a hook blocks a tool call (Read, Write, Bash, etc.) and you need to explain
 ## After Config Changes
 
 Security config can change at any time (via Console, tray, CLI, or file edit). When the user modifies ai-guardian settings, re-query `get_config()` and `get_scanner_status()` on your next security-related action. Treat previous results as stale.
+
+After a confirmed daemon pause or policy/configuration change, the next
+security-related action must use the fresh state. A prior denial is not proof
+that the new invocation will be denied; a new denial is authoritative for that
+invocation.
 
 ## When Asked About Security
 
