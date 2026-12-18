@@ -92,7 +92,8 @@ SCANNER_HELP: Dict[str, Dict[str, Any]] = {
         "config_summary": (
             "secret_scanning.enabled — toggle on/off\n"
             "secret_scanning.action — block (default) | ask:block (pre-exposure, operation-scoped Allow Once / Block only)\n"
-            "secret_scanning.allowlist_patterns — regex allowlist for false positives"
+            "secret_scanning.allowlist_patterns — regex allowlist for false positives\n"
+            "History records use sensitive_finding; action_taken is the completed outcome."
         ),
         "doc_url": f"{_GITHUB_DOCS}/security/SECRET_SCANNING.md",
     },
@@ -513,7 +514,10 @@ _FIELD_HELP_SUPPLEMENT: dict = {
         "warn, log-only, ask (interactive prompt; block if unavailable), or "
         "ask:block, ask:warn, and ask:log-only for explicit fallbacks. "
         "sensitive_finding is the consolidated history category for secret/PII "
-        "events, not a configurable action."
+        "events, not a configurable action or config key. Configure secrets with "
+        "secret_scanning.action and PII with scan_pii.action; action_taken "
+        "in history is the completed outcome. secret_redaction.action only "
+        "controls PostToolUse output redaction."
     ),
     "ssrf_protection.action": (
         "Action on SSRF detection: block (default, recommended), warn "
@@ -549,7 +553,8 @@ _FIELD_HELP_SUPPLEMENT: dict = {
     ),
     "secret_redaction.action": (
         "Action after redacting a secret: warn (default — notify with warning) "
-        "or log-only (silent redaction)."
+        "or log-only (silent redaction). This is separate from "
+        "secret_scanning.action and scan_pii.action."
     ),
     "annotations.action": (
         "Annotations mode. Set enabled: false to disable inline suppression "

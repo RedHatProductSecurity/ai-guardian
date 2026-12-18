@@ -117,6 +117,28 @@ A project-level config that merges on top of the global config. Discovered via g
 
 **Global-only sections** (cannot be overridden): `daemon`, `mcp_server`, `support`, `security_instructions`, `on_scan_error`, `remote_configs`, `update_checking`, `developer_session`, `agent_config_protection`, `self_protection`, `password_likelihood`, `command_credential_scanning`, `http_request_credential_scanning`, `violation_notifications`.
 
+### Sensitive Finding Action Modes
+
+`sensitive_finding` is the privacy-safe history category for secret and PII
+events. It is not a configuration key and is not an action mode. Configure the
+source scanner instead:
+
+- Secret findings: `secret_scanning.action` (default `block`; also supports
+  `ask:block` for the documented pre-exposure approval flow).
+- PII findings: `scan_pii.action` (the default depends on the selected profile;
+  supported values include `block`, `redact`, `warn`, `log-only`, `ask`, and
+  explicit `ask:*` fallbacks).
+
+The history field `action_taken` reports the effective completed outcome for
+the event, such as `block`, `warn`, `log`, or `allow`. It does not identify a
+different configuration section. `secret_redaction.action` is separate: it
+controls the warning or log-only behavior after a secret is redacted from
+PostToolUse output and does not replace either scanner action setting.
+
+The Console Violations view links to both scanner settings because privacy-safe
+history intentionally cannot recover the original secret-versus-PII subtype for
+legacy records. Do not infer a subtype from `sensitive_finding` alone.
+
 ### Daemon REST TLS
 
 **Trying HTTPS on a single Linux PC?** Start with
