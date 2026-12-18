@@ -1234,6 +1234,8 @@ def _handle_tray_stop():
             except ProcessLookupError:
                 pass  # intentionally silent — process may have exited
 
+        _stop_tray_web_console(signal, time)
+
         lock_path.unlink(missing_ok=True)
         print(f"ai-guardian tray stopped (pid {pid})")
         return 0
@@ -1244,6 +1246,35 @@ def _handle_tray_stop():
     except (ValueError, OSError) as e:
         print(f"Failed to stop tray: {e}", file=sys.stderr)
         return 1
+
+
+def _stop_tray_web_console(signal, time):
+    """Stop the console owned by the tray being shut down, if any."""
+    from ai_guardian.daemon import is_pid_alive
+    from ai_guardian.web.app import _get_tray_pid_file
+
+    pid_file = _get_tray_pid_file()
+    try:
+        console_pid = int(pid_file.read_text().strip())
+    except (OSError, ValueError):
+        return
+    if console_pid <= 0:
+        return
+    try:
+        os.kill(console_pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pid_file.unlink(missing_ok=True)
+        return
+    for _ in range(30):
+        if not is_pid_alive(console_pid):
+            pid_file.unlink(missing_ok=True)
+            return
+        time.sleep(0.1)
+    try:
+        os.kill(console_pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+    except ProcessLookupError:
+        pass  # intentionally silent — process exited during shutdown
+    pid_file.unlink(missing_ok=True)
 
 
 def _handle_tray_start(args):
