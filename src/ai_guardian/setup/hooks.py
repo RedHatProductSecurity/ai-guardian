@@ -1893,6 +1893,13 @@ class IDESetup:
             ide_type, scope=scope, project_dir=project_dir
         )
 
+        # Pi's managed extension verifier includes the extension and its
+        # global identity state.  Do not merge it through the generic MCP
+        # config path, which turns an identity-only condition into a false
+        # "needs setup" result for an otherwise healthy extension.
+        if ide_type == "pi":
+            return verification
+
         if ide_type == "cursor":
             from ai_guardian.setup.mcp import verify_cursor_mcp_config
 

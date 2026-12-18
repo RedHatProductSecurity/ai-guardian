@@ -292,6 +292,32 @@ def test_pi_managed_mcp_health_is_healthy_with_native_registration(
     assert verification["mcp_installed"] is True
 
 
+def test_pi_identity_drift_does_not_mark_managed_extension_unconfigured(
+    tmp_path, monkeypatch
+):
+    agent_home = tmp_path / "pi-agent"
+    config_home = tmp_path / "guardian-config"
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent_home))
+    monkeypatch.setenv("AI_GUARDIAN_CONFIG_DIR", str(config_home))
+    setup = IDESetup()
+
+    with mock.patch.object(
+        setup, "verify_gitleaks_installed", return_value=(True, "ok")
+    ):
+        assert setup.setup_ide_hooks("pi", force=True)[0] is True
+
+    # Simulate a restart where the extension remains current but the global
+    # identity record is unavailable to the health check.
+    (config_home / "mcp-identity.json").unlink()
+    (config_home / "mcp-identity.key").unlink()
+
+    verification = setup.verify_ide_setup("pi")
+
+    assert verification["mcp_status"] == "identity_missing"
+    assert verification["mcp_installed"] is False
+    assert verification["healthy"] is True
+
+
 def test_pi_setup_creates_native_mcp_without_npm(tmp_path, monkeypatch):
     agent_home = tmp_path / "pi-agent"
     monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent_home))
