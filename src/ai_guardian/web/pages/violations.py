@@ -386,6 +386,19 @@ def _violation_detail_items(violation: dict) -> list[tuple[str, str]]:
     return items
 
 
+def _sensitive_policy_guidance(violation: dict) -> str | None:
+    """Explain where sensitive-finding action modes are configured."""
+    violation_type = violation.get("violation_type", violation.get("type", ""))
+    if violation_type != "sensitive_finding":
+        return None
+    return (
+        "Source policy unavailable in this privacy-safe history record. "
+        "Secret findings use secret_scanning.action; PII findings use "
+        "scan_pii.action. secret_redaction.action only controls PostToolUse "
+        "output redaction."
+    )
+
+
 def _violation_outcome_items(violation: dict) -> list[tuple[str, str]]:
     """Return validated action/redaction labels for Console display and copy."""
     if "action_taken" not in violation and "redaction_status" not in violation:
@@ -629,6 +642,9 @@ def _format_violation_markdown(v: dict) -> str:
     timestamp = v.get("timestamp", "")
     lines = [f"**Type:** {vtype}"]
     lines.append(f"**Severity:** {severity}")
+    policy_guidance = _sensitive_policy_guidance(v)
+    if policy_guidance:
+        lines.append(f"**Source Policy:** {policy_guidance}")
     for label, value in _violation_outcome_items(v):
         lines.append(f"**{label}:** {value}")
 
@@ -1176,6 +1192,15 @@ def _render_violation_card(v: dict, service=None, daemon_name: str = ""):
             ui.label("Resolution guidance: open Details").classes(
                 "text-xs text-grey-6 mt-1"
             )
+
+        policy_guidance = _sensitive_policy_guidance(v)
+        if policy_guidance:
+            with ui.card().classes("w-full bg-blue-1"):
+                ui.label("Source policy").classes("text-sm font-bold")
+                ui.label(policy_guidance).classes("text-sm mt-1")
+                with ui.row().classes("gap-3 mt-1"):
+                    ui.link("Secret scanning settings", f"/{daemon_name}/secrets")
+                    ui.link("PII scanning settings", f"/{daemon_name}/scan-pii")
 
         tool_use_id = context.get("tool_use_id")
         hook_event = context.get("hook_event", "")

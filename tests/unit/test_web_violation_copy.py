@@ -10,6 +10,7 @@ from ai_guardian.web.pages.violations import (
     DETAIL_FIELDS,
     _format_violation_markdown,
     _render_violation_outcome_badges,
+    _sensitive_policy_guidance,
 )
 
 
@@ -111,6 +112,22 @@ class TestFormatViolationMarkdown:
         assert "**Action Taken:** Allowed" in md
         assert "**Redaction Status:** Redacted" in md
         assert "**Protection:** Applied (content redacted)" in md
+
+    def test_sensitive_finding_copy_explains_source_policy_mapping(self):
+        md = _format_violation_markdown(
+            {"violation_type": "sensitive_finding", "blocked": {}}
+        )
+
+        assert "**Source Policy:**" in md
+        assert "secret_scanning.action" in md
+        assert "scan_pii.action" in md
+        assert "secret_redaction.action" in md
+        assert "private-value" not in md
+
+    def test_non_sensitive_finding_has_no_source_policy_guidance(self):
+        assert (
+            _sensitive_policy_guidance({"violation_type": "prompt_injection"}) is None
+        )
 
     def test_invalid_outcome_values_are_not_copied(self):
         md = _format_violation_markdown(

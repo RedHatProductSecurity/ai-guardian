@@ -58,6 +58,24 @@ def test_every_violation_type_has_user_facing_resolution_guidance(violation_type
         assert snippet == ""
 
 
+def test_sensitive_history_maps_to_source_policies_without_revealing_subtype():
+    """
+    USER EXPERIENCE: consolidated sensitive history → safe policy guidance.
+
+    The record must explain both possible configuration locations without
+    guessing whether the privacy-safe event originated from secrets or PII.
+    """
+    pytest.importorskip("nicegui", reason="NiceGUI requires Python >= 3.10")
+    from ai_guardian.web.pages.violations import _sensitive_policy_guidance
+
+    guidance = _sensitive_policy_guidance({"violation_type": "sensitive_finding"})
+    assert guidance is not None
+    assert "secret_scanning.action" in guidance
+    assert "scan_pii.action" in guidance
+    assert "secret_redaction.action" in guidance
+    assert "subtype" not in guidance.lower()
+
+
 def test_http_request_credential_guidance_is_private_and_non_persistent():
     """USER EXPERIENCE: private source finding → review without a reusable exception."""
     instructions, snippet = get_resolution_instructions(
