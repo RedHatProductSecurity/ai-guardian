@@ -207,6 +207,11 @@ def log_violation(
                 safe_source_context = normalize_sensitive_source_context(
                     context.hook_event
                 )
+            source_url_kwargs: Dict[str, Any] = (
+                {"source_url": context.source_url}
+                if context.source_url is not None
+                else {}
+            )
             violation_logger.log_sensitive_finding(
                 violation_type=sensitive_type,
                 severity=result.severity,
@@ -238,7 +243,7 @@ def log_violation(
                     redaction_status if redaction_status is not None else "not_redacted"
                 ),
                 allow_reason=allow_reason,
-                source_url=context.source_url,
+                **source_url_kwargs,
             )
             return
 
