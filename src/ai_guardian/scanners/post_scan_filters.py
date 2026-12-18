@@ -357,6 +357,8 @@ def apply_post_scan_pipeline(
             latency_timer=ctx.latency_timer,
             hook_context={
                 "session_id": ctx.hook_session_id,
+                "tool_use_id": ctx.hook_tool_use_id,
+                "correlation_id": ctx.correlation_id,
                 "project_path": get_project_dir(),
                 "hook_event": ctx.hook_event,
                 "tool_name": ctx.tool_name,
@@ -395,6 +397,12 @@ def apply_post_scan_pipeline(
                 ide_type=ctx.ide_type_value,
                 invocation_allowed_findings=ctx.invocation_allowed_findings,
                 finding_fingerprints=finding_fingerprints,
+                session_id=ctx.hook_session_id,
+                tool_use_id=ctx.hook_tool_use_id,
+                correlation_id=ctx.correlation_id,
+                hook_event=ctx.hook_event,
+                tool_name=ctx.tool_name,
+                finding_id=result.id,
             )
 
             canonical_decision = PolicyDecision.from_scan_result(

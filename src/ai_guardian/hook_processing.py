@@ -2578,6 +2578,8 @@ def _process_hook_data(hook_data, daemon_state=None):
                                 config=policy_checker.config,
                                 hook_context={
                                     "session_id": hook_session_id,
+                                    "tool_use_id": hook_tool_use_id,
+                                    "correlation_id": _latency_correlation_id,
                                     "project_path": get_project_dir(),
                                     "hook_event": hook_event,
                                     "tool_name": tool_name,
@@ -2680,6 +2682,11 @@ def _process_hook_data(hook_data, daemon_state=None):
                                         error_msg=error_message or "",
                                         dialog_wait_ms=perm_ask_result.dialog_wait_ms,
                                         ide_type=agent_type,
+                                        session_id=hook_session_id,
+                                        tool_use_id=hook_tool_use_id,
+                                        correlation_id=_latency_correlation_id,
+                                        hook_event=hook_event,
+                                        tool_name=tool_name,
                                     )
 
                         if not perm_ask_allowed:
