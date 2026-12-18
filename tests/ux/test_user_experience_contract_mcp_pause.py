@@ -1,5 +1,6 @@
 """UX contracts for pause-aware MCP action-gating checks."""
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -83,3 +84,30 @@ class TestMCPPauseUX:
         assert violations_result == {"violations": [], "count": 0}
         mock_config.assert_called_once()
         mock_paused.assert_called_once_with(cwd=str(project_dir.resolve()))
+
+    def test_retry_guidance_distinguishes_authoritative_pause_from_mcp_pause(self):
+        """
+        USER EXPERIENCE: historical denial -> one fresh retry only after an
+        authoritative state change.
+
+        Daemon/global/directory/session pause or a confirmed policy change may
+        make a prior denial stale. An MCP-only proactive pause does not change
+        hook behavior, and a fresh denial remains terminal.
+        """
+        skill_path = (
+            Path(__file__).resolve().parents[2]
+            / "src"
+            / "ai_guardian"
+            / "skills"
+            / "ai-guardian-security"
+            / "SKILL.md"
+        )
+        skill = skill_path.read_text(encoding="utf-8")
+
+        assert "Treat the block as historical" in skill
+        assert "one normal retry through the same" in skill
+        assert "unverified user claim" in skill
+        assert 'status: "paused"' in skill
+        assert "does not change hook configuration" in skill
+        assert "fresh retry is denied" in skill
+        assert "Do not keep retrying indefinitely" in skill
