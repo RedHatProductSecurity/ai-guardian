@@ -14,6 +14,9 @@ def isolated_console(tmp_path, monkeypatch):
     monkeypatch.setattr(
         console, "_get_port_file", lambda: tmp_path / "web-console.port"
     )
+    monkeypatch.setattr(
+        console, "_get_tray_pid_file", lambda: tmp_path / "web-console.tray.pid"
+    )
     monkeypatch.setattr(console, "_published_port", None)
     monkeypatch.setenv("NICEGUI_STORAGE_PATH", str(tmp_path / "nicegui"))
 
@@ -43,6 +46,15 @@ def test_exiting_server_does_not_remove_a_newer_console_publication(tmp_path):
     port.write_text("43124", encoding="utf-8")
     console._cleanup_port_file()
     assert port.read_text(encoding="utf-8") == "43124"
+
+
+def test_tray_console_records_ownership_pid(monkeypatch, tmp_path):
+    monkeypatch.setenv("AI_GUARDIAN_TRAY_CONSOLE", "1")
+    console._get_tray_pid_file().write_text("old", encoding="utf-8")
+    console._cleanup_port_file()
+    console._get_tray_pid_file().write_text("4321", encoding="utf-8")
+    console._cleanup_port_file()
+    assert not console._get_tray_pid_file().exists()
 
 
 @pytest.mark.parametrize("show", [True, False])
