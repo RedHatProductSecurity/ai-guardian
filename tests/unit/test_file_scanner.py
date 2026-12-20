@@ -8,7 +8,7 @@ PII, prompt injection).
 from pathlib import Path
 from unittest import mock
 
-from ai_guardian.scanners.file_scanner import FileScanner
+from ai_guardian.scanners.file_scanner import FileScanner, run_directory_scan
 
 
 class TestFileScannerSecretScanning:
@@ -1029,6 +1029,21 @@ class TestDiscoverFilesSkipHidden:
             scanned_paths = [str(call[0][0]) for call in mock_scan.call_args_list]
             assert any(".data" in p for p in scanned_paths)
 
+    def test_scan_directory_non_recursive_only_scans_root_files(self, tmp_path):
+        root_file = tmp_path / "root.txt"
+        nested_file = tmp_path / "nested" / "child.txt"
+        nested_file.parent.mkdir()
+        root_file.write_text("root")
+        nested_file.write_text("nested")
+
+        scanner = FileScanner(config={})
+        with mock.patch.object(scanner, "_scan_file") as mock_scan:
+            scanner.scan_directory(str(tmp_path), recursive=False)
+
+        scanned_paths = {Path(call.args[0]) for call in mock_scan.call_args_list}
+        assert scanned_paths == {root_file}
+        assert scanner.scanned_files == 1
+
     def test_include_patterns_with_os_walk(self, tmp_path):
         """include_patterns work correctly with os.walk traversal."""
         py_file = tmp_path / "src" / "app.py"
@@ -1099,3 +1114,35 @@ class TestFileScannerPerScannerIgnore:
             scanner.scan_directory(str(tmp_path), finding_filter=finding_filter)
 
         assert seen_batches == [["a.py"], ["b.py"]]
+
+
+class TestCanonicalDirectoryScan:
+    def test_runner_binds_target_project_context(self, tmp_path, monkeypatch):
+        project = tmp_path / "target"
+        other = tmp_path / "other"
+        project.mkdir()
+        other.mkdir()
+        config_path = project / ".ai-guardian" / "ai-guardian.json"
+        config_path.parent.mkdir()
+        config_path.write_text('{"secret_scanning": {"enabled": false}}')
+        (project / ".aiguardignore.toml").write_text(
+            '[allowlist]\npaths = ["ignored.py"]\n'
+        )
+
+        from ai_guardian.config.loaders import _clear_config_cache
+        from ai_guardian.config.utils import clear_project_dir_override, get_project_dir
+
+        monkeypatch.chdir(other)
+        clear_project_dir_override()
+        with mock.patch(
+            "ai_guardian.config.loaders.get_config_dir",
+            return_value=tmp_path / "global",
+        ):
+            _clear_config_cache()
+            result = run_directory_scan(str(project))
+            _clear_config_cache()
+
+        assert result.scanner.config["secret_scanning"]["enabled"] is False
+        assert "ignored.py" in result.scanner.config["secret_scanning"]["ignore_files"]
+        assert get_project_dir() == str(other)
+        clear_project_dir_override()

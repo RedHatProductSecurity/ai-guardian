@@ -167,8 +167,8 @@ When `doctor()` returns checks with `"warn"` or `"fail"` status, explain the iss
 
 When the user asks to check the project for security issues:
 
-1. Call `scan_directory()` — get a summary (counts, file paths, violation types — no secret values)
-2. Report the summary to the user: "Found X violations in Y files"
+1. Call `scan_directory()` — get an aggregate summary (counts and violation types only; no finding locations or content)
+2. Report the summary to the user: "Found X violations across Y scanned files"
 3. Ask: "Want me to generate a detailed report for review?"
 4. If yes — call `scan_directory_report()` — tell user the report file path
 5. **NEVER read the report file yourself** — it contains actual secret/PII values

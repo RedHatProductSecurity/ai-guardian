@@ -318,8 +318,8 @@ also be returned. An MCP startup failure reports `startup_failure` or
 | Tool signature | Returns | Side effects |
 |----------------|---------|--------------|
 | `sanitize_directory(path, output_path=None, redact_strategy=None)` | Output path, processed/skipped file counts, redaction counts/details, errors | Writes sanitized text/image copies, preserving directory structure |
-| `scan_directory(path=".", recursive=True)` | `scanned_files`, `violations`, `by_type`, `scan_time_ms`; no matched secret/PII values | Returns an aggregate summary |
-| `scan_directory_report(path=".", format="json")` | `report_path`, `violations`, `format`, review message | Writes a detailed JSON or SARIF report in a protected temporary directory |
+| `scan_directory(path=".", recursive=True)` | `scanned_files`, `violations`, `by_type`, `scan_time_ms`; no finding locations or content | Runs the same canonical directory scanner as the CLI and returns an aggregate summary |
+| `scan_directory_report(path=".", format="json", recursive=True)` | `report_path`, `violations`, `format`, review message | Runs the canonical scanner and writes a detailed JSON or SARIF report in a protected temporary directory |
 
 `path` is a string; `output_path` and `redact_strategy` are optional strings.
 Sanitization defaults to a protected temporary output directory when
@@ -328,9 +328,10 @@ source directory. Image strategies are `blur`, `blackout`, or `pixelate`, with
 `blackout` used when omitted or unrecognized. Sanitization is not a guarantee
 that all sensitive content has been removed.
 
-`recursive` is a boolean accepted by `scan_directory`, but the current MCP
-implementation does not forward it to the scanner; do not rely on
-`recursive=False` to limit traversal. Report `format` accepts only `json` or
+`recursive` is a boolean. `True` scans nested directories; `False` scans only
+files directly in the requested directory. CLI and MCP directory scans use the
+same discovery defaults, scanner enablement, project configuration, and
+`.aiguardignore.toml` resolution. Report `format` accepts only `json` or
 `sarif`.
 
 Use the summary scan first. Detailed reports may contain actual secret/PII
@@ -338,6 +339,9 @@ values and are for **human review only**. The report directory is protected by
 `.ai-read-deny`; return the report path and counts to the user, never read or
 quote the report through an agent. The default temporary sanitization output
 is also protected and must be reviewed by the user, not opened by the agent.
+Summary responses contain aggregate counts and rule-type counts only. They do
+not include finding file paths, coordinates, URLs, snippets, matched values, or
+detector details.
 
 ### Information (Query)
 

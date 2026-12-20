@@ -15,8 +15,9 @@ import os
 import re
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Set
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 import fnmatch
 
 # Import Phase 1-4 scanners
@@ -149,6 +150,16 @@ from ai_guardian.utils.path_matching import matches_ignore_files
 
 logger = logging.getLogger(__name__)
 
+
+@dataclass
+class DirectoryScanResult:
+    """Result of the canonical directory scan runner."""
+
+    findings: List[Dict[str, Any]]
+    scanned_files: int
+    scanner: "FileScanner"
+
+
 _FILE_ANNOTATION_SCANNER_TYPES = (
     "config_file_scanning",
     "ssrf_protection",
@@ -232,6 +243,7 @@ class FileScanner:
         self.verbose = verbose
         self.findings: List[Dict[str, Any]] = []
         self._finding_paths: List[str] = []
+        self.scanned_files = 0
 
         # Initialize scanners with feature-specific sub-configs.
         # Force action to "block" — scanner must never trigger interactive
@@ -301,6 +313,7 @@ class FileScanner:
         progress_callback=None,
         cancel_event=None,
         skip_hidden: bool = True,
+        recursive: bool = True,
         finding_filter=None,
     ) -> List[Dict[str, Any]]:
         """
@@ -314,6 +327,7 @@ class FileScanner:
             progress_callback: Optional callable(file_path, index, total)
             cancel_event: Optional threading.Event — set to stop scan early
             skip_hidden: Skip directories starting with '.' (default True)
+            recursive: Traverse nested directories (default True)
             finding_filter: Optional callable(new_findings) -> filtered_list,
                 called after each file's scan with only that file's findings.
                 Can remove findings in-place for progressive suppression.
@@ -323,6 +337,7 @@ class FileScanner:
         """
         self.findings = []
         self._finding_paths = []
+        self.scanned_files = 0
         scan_path = Path(path).resolve()
 
         if not scan_path.exists():
@@ -330,6 +345,7 @@ class FileScanner:
             return self.findings
 
         if scan_path.is_file():
+            self.scanned_files = 1
             if progress_callback:
                 progress_callback(str(scan_path), 1, 1)
             findings_before = len(self.findings)
@@ -345,7 +361,9 @@ class FileScanner:
                 exclude_patterns,
                 config_only,
                 skip_hidden=skip_hidden,
+                recursive=recursive,
             )
+            self.scanned_files = len(files_to_scan)
 
             if self.verbose:
                 print(f"Scanning {len(files_to_scan)} files...")
@@ -502,6 +520,7 @@ class FileScanner:
         exclude_patterns: Optional[List[str]],
         config_only: bool,
         skip_hidden: bool = True,
+        recursive: bool = True,
     ) -> List[Path]:
         """
         Discover files to scan.
@@ -515,6 +534,7 @@ class FileScanner:
             exclude_patterns: File patterns to exclude
             config_only: Only include config files
             skip_hidden: Skip directories starting with '.'
+            recursive: Traverse nested directories
 
         Returns:
             List of file paths to scan
@@ -537,7 +557,26 @@ class FileScanner:
             "venv",
         }
 
-        for dirpath, dirnames, filenames in os.walk(base_path):
+        walk_entries: Iterable[Tuple[str, List[str], List[str]]]
+        if recursive:
+            walk_entries = os.walk(base_path)
+        else:
+            try:
+                walk_entries = [
+                    (
+                        str(base_path),
+                        [],
+                        [
+                            entry.name
+                            for entry in base_path.iterdir()
+                            if entry.is_file()
+                        ],
+                    )
+                ]
+            except OSError:
+                walk_entries = []
+
+        for dirpath, dirnames, filenames in walk_entries:
             dirnames[:] = [
                 d
                 for d in dirnames
@@ -1417,6 +1456,56 @@ class FileScanner:
                     logger.warning(f"Could not read {fpath}: {e}")
 
 
+def _scan_project_root(path: str) -> Path:
+    """Resolve the project root used for a directory or file scan."""
+    scan_path = Path(path).expanduser().resolve()
+    return scan_path if scan_path.is_dir() else scan_path.parent
+
+
+def run_directory_scan(
+    path: str,
+    *,
+    config: Optional[Dict[str, Any]] = None,
+    project_root: Optional[str] = None,
+    include_patterns: Optional[List[str]] = None,
+    exclude_patterns: Optional[List[str]] = None,
+    config_only: bool = False,
+    verbose: bool = False,
+    recursive: bool = True,
+    skip_hidden: bool = True,
+) -> DirectoryScanResult:
+    """Run the canonical configured directory scan used by CLI and MCP."""
+    scan_path = Path(path).expanduser().resolve()
+    root = (
+        Path(project_root).expanduser().resolve()
+        if project_root
+        else _scan_project_root(path)
+    )
+
+    from ai_guardian.config.utils import project_dir_context
+
+    with project_dir_context(root):
+        if config is None:
+            from ai_guardian.config.loaders import load_scanner_config
+
+            config = load_scanner_config(project_root=root)
+        scanner = FileScanner(config=config, verbose=verbose)
+        findings = scanner.scan_directory(
+            path=str(scan_path),
+            include_patterns=include_patterns,
+            exclude_patterns=exclude_patterns,
+            config_only=config_only,
+            skip_hidden=skip_hidden,
+            recursive=recursive,
+        )
+
+    return DirectoryScanResult(
+        findings=findings,
+        scanned_files=scanner.scanned_files,
+        scanner=scanner,
+    )
+
+
 def scan_command(args) -> int:
     """
     Handle the scan command.
@@ -1435,7 +1524,9 @@ def scan_command(args) -> int:
             ):
                 handler.setLevel(logging.CRITICAL + 1)
 
-    # Load configuration
+    # Load an explicitly supplied configuration. Directory scans load the
+    # default configuration after their target project root is known.
+    config: Optional[Dict[str, Any]] = None
     if hasattr(args, "config") and args.config:
         config = {}
         try:
@@ -1443,13 +1534,8 @@ def scan_command(args) -> int:
                 config = json.load(f)
         except Exception as e:
             print(f"Warning: Could not load config file: {e}", file=sys.stderr)
-    else:
-        from ai_guardian.config.loaders import load_scanner_config
 
-        config = load_scanner_config()
-
-    # Initialize scanner
-    scanner = FileScanner(config=config, verbose=args.verbose)
+    scanner = None
 
     # Handle --text flag or stdin pipe
     text_input = getattr(args, "text", None)
@@ -1462,6 +1548,12 @@ def scan_command(args) -> int:
         or getattr(args, "stdin_diff", False)
     )
     if text_input is not None:
+        if config is None:
+            from ai_guardian.config.loaders import load_scanner_config
+
+            config = load_scanner_config(project_root=Path.cwd())
+        scanner = FileScanner(config=config, verbose=args.verbose)
+        assert scanner is not None
         findings = scanner.scan_text(text_input, source_label="inline")
         text_mode = True
     elif not has_diff_flag and (
@@ -1471,6 +1563,12 @@ def scan_command(args) -> int:
         if not stdin_text.strip():
             print("No input received from stdin", file=sys.stderr)
             return 1
+        if config is None:
+            from ai_guardian.config.loaders import load_scanner_config
+
+            config = load_scanner_config(project_root=Path.cwd())
+        scanner = FileScanner(config=config, verbose=args.verbose)
+        assert scanner is not None
         findings = scanner.scan_text(stdin_text, source_label="stdin")
         text_mode = True
 
@@ -1521,10 +1619,18 @@ def scan_command(args) -> int:
             return 1
 
         agent_configs = getattr(args, "agent_configs", False)
+        if agent_configs or any(diff_flags):
+            if config is None:
+                from ai_guardian.config.loaders import load_scanner_config
+
+                config = load_scanner_config(project_root=_scan_project_root(args.path))
+            scanner = FileScanner(config=config, verbose=args.verbose)
+            assert scanner is not None
         if agent_configs:
             if not HAS_SUPPLY_CHAIN:
                 print("Error: Supply chain scanner not available", file=sys.stderr)
                 return 1
+            assert scanner is not None
             scanner.scan_agent_configs()
             findings = scanner.findings
         if not agent_configs and any(diff_flags):
@@ -1589,6 +1695,7 @@ def scan_command(args) -> int:
                                 f"PR/MR scanning: {len(file_paths)} changed file(s) from remote diff"
                             )
 
+                        assert scanner is not None
                         findings = scanner.scan_files(
                             file_paths=file_paths, base_path=tmp_base
                         )
@@ -1603,6 +1710,7 @@ def scan_command(args) -> int:
                     if args.verbose:
                         print(f"Diff scanning: {len(file_paths)} changed file(s)")
 
+                    assert scanner is not None
                     findings = scanner.scan_files(file_paths=file_paths, base_path=base)
 
                 if changed_lines_only and changed_lines:
@@ -1613,12 +1721,16 @@ def scan_command(args) -> int:
                 return 1
         elif not agent_configs:
             # Standard directory scanning
-            findings = scanner.scan_directory(
+            scan_result = run_directory_scan(
                 path=args.path,
+                config=config,
                 include_patterns=args.include if hasattr(args, "include") else None,
                 exclude_patterns=args.exclude if hasattr(args, "exclude") else None,
                 config_only=args.config_only if hasattr(args, "config_only") else False,
+                verbose=args.verbose,
             )
+            scanner = scan_result.scanner
+            findings = scan_result.findings
 
     # Output results
     if args.sarif_output and HAS_SARIF:

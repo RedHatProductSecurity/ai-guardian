@@ -9,6 +9,7 @@ import asyncio
 import json
 import sys
 import time
+from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
 from unittest.mock import MagicMock, patch
@@ -1946,6 +1947,70 @@ class TestScanDirectory:
         assert "config.py" not in result_str
         assert "files_with_violations" not in result_str
 
+    @patch("ai_guardian.scanners.file_scanner.run_directory_scan")
+    def test_recursive_and_project_root_are_forwarded(self, mock_runner, tmp_path):
+        mock_runner.return_value = SimpleNamespace(
+            findings=[{"rule_id": "TEST-001"}], scanned_files=1
+        )
+
+        server = create_server()
+        tool = server._tool_manager._tools["scan_directory"]
+        result = tool.fn(path=str(tmp_path), recursive=False)
+
+        resolved = str(tmp_path.resolve())
+        mock_runner.assert_called_once_with(
+            path=resolved,
+            project_root=resolved,
+            recursive=False,
+        )
+        assert result["scanned_files"] == 1
+        assert result["violations"] == 1
+        assert result["by_type"] == {"TEST-001": 1}
+
+    @patch("ai_guardian.scanners.file_scanner.run_directory_scan")
+    def test_summary_omits_all_finding_metadata(self, mock_runner, tmp_path):
+        mock_runner.return_value = SimpleNamespace(
+            findings=[
+                {
+                    "rule_id": "SECRET-001",
+                    "file_path": "private/config.py",
+                    "line_number": 7,
+                    "start_column": 2,
+                    "end_column": 20,
+                    "source_url": "https://internal.example/secret",
+                    "snippet": "token = 'sensitive'",
+                    "matched_text": "sensitive",
+                    "details": {"detector": "private-detector"},
+                }
+            ],
+            scanned_files=1,
+        )
+
+        server = create_server()
+        tool = server._tool_manager._tools["scan_directory"]
+        result = tool.fn(path=str(tmp_path))
+        result_str = json.dumps(result)
+
+        assert result["by_type"] == {"SECRET-001": 1}
+        for value in (
+            "private/config.py",
+            "https://internal.example/secret",
+            "sensitive",
+            "private-detector",
+        ):
+            assert value not in result_str
+        for field in (
+            "file_path",
+            "line_number",
+            "start_column",
+            "end_column",
+            "source_url",
+            "snippet",
+            "matched_text",
+            "details",
+        ):
+            assert field not in result
+
     @pytest.mark.skipif(
         sys.platform == "win32", reason="/etc does not exist on Windows"
     )
@@ -2020,6 +2085,22 @@ class TestScanDirectoryReport:
         assert "supersecret123" not in result_str
         assert "snippet" not in result_str
         assert "report_path" in result
+
+    @patch("ai_guardian.scanners.file_scanner.run_directory_scan")
+    def test_report_uses_canonical_runner(self, mock_runner, tmp_path):
+        mock_runner.return_value = SimpleNamespace(findings=[], scanned_files=0)
+
+        server = create_server()
+        tool = server._tool_manager._tools["scan_directory_report"]
+        result = tool.fn(path=str(tmp_path), format="json", recursive=False)
+
+        resolved = str(tmp_path.resolve())
+        mock_runner.assert_called_once_with(
+            path=resolved,
+            project_root=resolved,
+            recursive=False,
+        )
+        assert result["violations"] == 0
 
     @pytest.mark.skipif(
         sys.platform == "win32", reason="/etc does not exist on Windows"

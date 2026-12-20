@@ -1111,36 +1111,30 @@ def create_server(*, identity_verified: bool = False) -> "MCPServer":
     @server.tool()
     def scan_directory(path: str = ".", recursive: bool = True) -> Dict[str, Any]:
         """Scan a directory for secrets, PII, and security issues.
-        Returns summary only — no actual secret/PII values."""
+        Returns aggregate counts only — no finding locations or content."""
         try:
             valid, err, resolved = _validate_scan_path(path)
             if not valid or resolved is None:
                 return {"status": "error", "message": err}
 
-            from ai_guardian.scanners.file_scanner import FileScanner
-            from ai_guardian.config.loaders import load_scanner_config
-
-            config = load_scanner_config()
-            scanner = FileScanner(config=config)
+            from ai_guardian.scanners.file_scanner import run_directory_scan
 
             start_ms = time.monotonic_ns() // 1_000_000
-            findings = scanner.scan_directory(path=str(resolved))
+            scan_result = run_directory_scan(
+                path=str(resolved),
+                project_root=str(resolved),
+                recursive=recursive,
+            )
             elapsed_ms = (time.monotonic_ns() // 1_000_000) - start_ms
 
             by_type: Dict[str, int] = {}
-            for f in findings:
+            for f in scan_result.findings:
                 rule = f.get("rule_id", "unknown")
                 by_type[rule] = by_type.get(rule, 0) + 1
 
-            file_count = (
-                len(scanner._discover_files(resolved, None, None, False))
-                if resolved.is_dir()
-                else 1
-            )
-
             return {
-                "scanned_files": file_count,
-                "violations": len(findings),
+                "scanned_files": scan_result.scanned_files,
+                "violations": len(scan_result.findings),
                 "by_type": by_type,
                 "scan_time_ms": elapsed_ms,
             }
@@ -1149,19 +1143,22 @@ def create_server(*, identity_verified: bool = False) -> "MCPServer":
             return {"status": "error", "message": "Unable to scan directory"}
 
     @server.tool()
-    def scan_directory_report(path: str = ".", format: str = "json") -> Dict[str, Any]:
+    def scan_directory_report(
+        path: str = ".", format: str = "json", recursive: bool = True
+    ) -> Dict[str, Any]:
         """Generate a detailed scan report in a temp directory for user review.
 
         Args:
             path: Directory to scan
             format: json or sarif
+            recursive: Traverse nested directories (default True)
 
         Returns:
             Path to report file (user reviews directly — AI doesn't see content)
         """
         try:
             valid, err, resolved = _validate_scan_path(path)
-            if not valid:
+            if not valid or resolved is None:
                 return {"status": "error", "message": err}
 
             if format not in ("json", "sarif"):
@@ -1170,12 +1167,14 @@ def create_server(*, identity_verified: bool = False) -> "MCPServer":
                     "message": f"Unsupported format: {format}. Use 'json' or 'sarif'.",
                 }
 
-            from ai_guardian.scanners.file_scanner import FileScanner
-            from ai_guardian.config.loaders import load_scanner_config
+            from ai_guardian.scanners.file_scanner import run_directory_scan
 
-            config = load_scanner_config()
-            scanner = FileScanner(config=config)
-            findings = scanner.scan_directory(path=str(resolved))
+            scan_result = run_directory_scan(
+                path=str(resolved),
+                project_root=str(resolved),
+                recursive=recursive,
+            )
+            findings = scan_result.findings
 
             report_dir = tempfile.mkdtemp(prefix="ai-guardian-scan-report-")
             (Path(report_dir) / ".ai-read-deny").touch()
