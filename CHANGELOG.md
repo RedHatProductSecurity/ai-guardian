@@ -171,6 +171,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation field semantics.
 
 ### Fixed
+- **CLI/MCP directory scan parity (#3099):** Route CLI directory scans, MCP
+  summaries, and detailed reports through one canonical runner. Bind config and
+  ignore-file resolution to the requested project root, honor MCP recursive
+  traversal, and keep summary responses aggregate-only without finding metadata.
 - **Bifrost runtime fallback contracts:** Inspect provider errors without
   re-processing AI Guardian's own terminal denials, preserving the original
   security-policy result while keeping provider-error coverage.

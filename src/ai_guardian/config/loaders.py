@@ -20,6 +20,7 @@ from ai_guardian.config.utils import (
     get_config_dir,
     get_project_config_path,
     get_project_dir,
+    project_dir_context,
     _clear_project_config_cache,
     _dedup_list,
     deep_merge,
@@ -259,10 +260,11 @@ def _load_config_file():
 
         project_path = get_project_config_path()
 
-        # Legacy fallback: if no global AND no project config, try CWD/.ai-guardian.json
+        # Legacy fallback: if no global AND no project config, try the project root
+        # .ai-guardian.json file.
         # DEPRECATED: will be removed in v2.0.0 — use .ai-guardian/ai-guardian.json instead
         if global_path is None and project_path is None:
-            legacy_path = Path.cwd() / ".ai-guardian.json"
+            legacy_path = Path(get_project_dir()) / ".ai-guardian.json"
             if legacy_path.exists():
                 logger.warning(
                     "DEPRECATED: Using legacy '.ai-guardian.json' in project root. "
@@ -271,8 +273,13 @@ def _load_config_file():
                 )
                 global_path = legacy_path
 
-        # Cache key: per-project path or global-only sentinel
-        cache_key = str(project_path) if project_path else "__global__"
+        # Cache key: project config path, legacy fallback path, or global-only
+        # sentinel. The fallback path matters when scans target separate roots.
+        cache_key = (
+            str(project_path)
+            if project_path
+            else str(global_path) if global_path else "__global__"
+        )
 
         # Resolve overlay state for cache comparison
         overlay_env_path = os.environ.get("AI_GUARDIAN_CONFIG_OVERLAY")
@@ -841,20 +848,29 @@ def load_scanner_config(project_root=None):
     Logs a warning on config loading errors but always returns a usable dict.
 
     Args:
-        project_root: Project root for .aiguardignore.toml lookup.
-            Defaults to get_project_dir().
+        project_root: Project/scan root for project config and
+            .aiguardignore.toml lookup. Defaults to get_project_dir().
 
     Returns:
         dict: Merged config (empty on failure).
     """
-    config, error_msg = _load_config_file()
+    # The caller deliberately selects the project root to scan; it is used only
+    # for configuration discovery and ignore matching, never as an executable
+    # path.  Keep the original Path form for platform-neutral callers/tests.
+    root = (
+        Path(project_root) if project_root else Path(get_project_dir())
+    )  # lgtm[py/path-injection]
+    if project_root:
+        with project_dir_context(root):  # lgtm[py/path-injection]
+            config, error_msg = _load_config_file()
+    else:
+        config, error_msg = _load_config_file()
     if error_msg:
         logger.warning("Config loading issue: %s", error_msg)
         return {}
     if config is None:
         config = {}
 
-    root = Path(project_root) if project_root else Path(get_project_dir())
     for section_key in _SCANNER_MERGE_SECTIONS:
         section = config.get(section_key)
         merged = _merge_aiguardignore(section, section_key, root)

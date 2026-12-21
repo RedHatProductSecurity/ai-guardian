@@ -7,6 +7,7 @@ into scanner sections.
 
 from unittest.mock import patch, MagicMock
 import json
+from types import SimpleNamespace
 
 from ai_guardian.config.loaders import load_scanner_config
 
@@ -134,6 +135,16 @@ class TestScanCommandConfigLoading:
         args.mr = None
         args.stdin_diff = False
         args.changed_lines_only = False
+        args.base = None
+        args.staged = False
+        args.agent_configs = False
+        args.include = None
+        args.exclude = None
+        args.config_only = False
+        args.sarif_output = None
+        args.json_output = None
+        args.exit_code = False
+        args.log_violations = False
         for k, v in overrides.items():
             setattr(args, k, v)
         return args
@@ -154,7 +165,7 @@ class TestScanCommandConfigLoading:
                 mock_scanner_cls.return_value.scan_directory.return_value = []
                 scan_command(args)
 
-        mock_load.assert_called_once()
+        mock_load.assert_called_once_with(project_root=tmp_path)
         mock_scanner_cls.assert_called_once_with(config=test_config, verbose=False)
 
     def test_scan_command_config_flag_uses_user_file(self, tmp_path):
@@ -171,3 +182,77 @@ class TestScanCommandConfigLoading:
 
         actual_config = mock_scanner_cls.call_args.kwargs["config"]
         assert actual_config["scan_pii"]["enabled"] is True
+
+    def test_scan_command_uses_canonical_directory_runner(self, tmp_path):
+        from ai_guardian.scanners.file_scanner import scan_command
+
+        args = self._make_scan_args(tmp_path)
+        scanner = MagicMock()
+        with patch(
+            "ai_guardian.scanners.file_scanner.run_directory_scan",
+            return_value=SimpleNamespace(findings=[], scanner=scanner),
+        ) as mock_runner:
+            assert scan_command(args) == 0
+
+        mock_runner.assert_called_once_with(
+            path=str(tmp_path),
+            config=None,
+            include_patterns=None,
+            exclude_patterns=None,
+            config_only=False,
+            verbose=False,
+        )
+
+    def test_cli_and_mcp_share_target_config_and_ignore_rules(
+        self, tmp_path, monkeypatch
+    ):
+        from ai_guardian.mcp.server import create_server
+        from ai_guardian.scanners.file_scanner import FileScanner, scan_command
+        from ai_guardian.config.loaders import _clear_config_cache
+
+        project = tmp_path / "target"
+        other = tmp_path / "other"
+        project.mkdir()
+        other.mkdir()
+        config_path = project / ".ai-guardian" / "ai-guardian.json"
+        config_path.parent.mkdir()
+        config_path.write_text('{"secret_scanning": {"enabled": true}}')
+        (project / ".aiguardignore.toml").write_text(
+            '[allowlist]\npaths = ["ignored.py"]\n'
+        )
+        (project / "hit.py").write_text("hit")
+        (project / "ignored.py").write_text("ignored")
+
+        def fake_scan_file(scanner, file_path, _base_path):
+            assert scanner.config["secret_scanning"]["enabled"] is True
+            assert "ignored.py" in scanner.config["secret_scanning"]["ignore_files"]
+            if file_path.name == "hit.py":
+                scanner.findings.append(
+                    {"rule_id": "TEST-001", "file_path": str(file_path)}
+                )
+
+        monkeypatch.chdir(other)
+        output_path = project / "cli-results.json"
+        args = self._make_scan_args(project, json_output=str(output_path))
+        with (
+            patch(
+                "ai_guardian.config.loaders.get_config_dir",
+                return_value=tmp_path / "global",
+            ),
+            patch.object(
+                FileScanner, "_scan_file", autospec=True, side_effect=fake_scan_file
+            ),
+        ):
+            _clear_config_cache()
+            assert scan_command(args) == 0
+            cli_findings = json.loads(output_path.read_text())
+
+            server = create_server()
+            tool = server._tool_manager._tools["scan_directory"]
+            mcp_result = tool.fn(path=str(project))
+            _clear_config_cache()
+
+        assert len(cli_findings) == 1
+        assert cli_findings[0]["rule_id"] == "TEST-001"
+        assert mcp_result["violations"] == 1
+        assert mcp_result["by_type"] == {"TEST-001": 1}

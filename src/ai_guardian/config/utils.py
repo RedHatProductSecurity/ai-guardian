@@ -13,6 +13,7 @@ import platform
 import re
 import subprocess
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, FrozenSet, List, Optional
@@ -116,6 +117,20 @@ def set_project_dir_override(project_dir):
 def clear_project_dir_override():
     """Clear per-thread project directory override."""
     _thread_local.project_dir = None
+
+
+@contextmanager
+def project_dir_context(project_dir):
+    """Temporarily bind project-relative configuration lookups to a directory."""
+    previous = getattr(_thread_local, "project_dir", None)
+    set_project_dir_override(str(project_dir))
+    try:
+        yield
+    finally:
+        if previous is None:
+            clear_project_dir_override()
+        else:
+            set_project_dir_override(previous)
 
 
 def get_project_dir() -> str:
