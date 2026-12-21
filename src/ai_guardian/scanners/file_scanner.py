@@ -338,7 +338,9 @@ class FileScanner:
         self.findings = []
         self._finding_paths = []
         self.scanned_files = 0
-        scan_path = Path(path).resolve()
+        # The CLI/MCP contract intentionally scans the caller-selected path;
+        # this path is read-only input, not an executable or write destination.
+        scan_path = Path(path).resolve()  # lgtm[py/path-injection]
 
         if not scan_path.exists():
             logger.error(f"Path does not exist: {path}")
