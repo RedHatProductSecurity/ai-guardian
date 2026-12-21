@@ -340,7 +340,8 @@ class FileScanner:
         self.scanned_files = 0
         # The CLI/MCP contract intentionally scans the caller-selected path;
         # this path is read-only input, not an executable or write destination.
-        scan_path = Path(path).resolve()  # lgtm[py/path-injection]
+        # lgtm[py/path-injection]
+        scan_path = Path(path).resolve()
 
         if not scan_path.exists():
             logger.error(f"Path does not exist: {path}")
@@ -562,7 +563,8 @@ class FileScanner:
         walk_entries: Iterable[Tuple[str, List[str], List[str]]]
         if recursive:
             # The selected directory is an intentional read-only scan root.
-            walk_entries = os.walk(base_path)  # lgtm[py/path-injection]
+            # lgtm[py/path-injection]
+            walk_entries = os.walk(base_path)
         else:
             try:
                 walk_entries = [
