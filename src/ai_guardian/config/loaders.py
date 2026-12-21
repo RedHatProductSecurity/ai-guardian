@@ -854,13 +854,14 @@ def load_scanner_config(project_root=None):
     Returns:
         dict: Merged config (empty on failure).
     """
+    # The caller deliberately selects the project root to scan; it is used only
+    # for configuration discovery and ignore matching, never as an executable
+    # path.  Keep the original Path form for platform-neutral callers/tests.
     root = (
-        Path(project_root).expanduser().resolve()
-        if project_root
-        else Path(get_project_dir()).expanduser().resolve()
-    )
+        Path(project_root) if project_root else Path(get_project_dir())
+    )  # lgtm[py/path-injection]
     if project_root:
-        with project_dir_context(root):
+        with project_dir_context(root):  # lgtm[py/path-injection]
             config, error_msg = _load_config_file()
     else:
         config, error_msg = _load_config_file()

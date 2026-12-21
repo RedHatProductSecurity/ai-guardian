@@ -559,7 +559,8 @@ class FileScanner:
 
         walk_entries: Iterable[Tuple[str, List[str], List[str]]]
         if recursive:
-            walk_entries = os.walk(base_path)
+            # The selected directory is an intentional read-only scan root.
+            walk_entries = os.walk(base_path)  # lgtm[py/path-injection]
         else:
             try:
                 walk_entries = [
