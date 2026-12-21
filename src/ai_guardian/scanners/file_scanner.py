@@ -17,7 +17,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 import fnmatch
 
 # Import Phase 1-4 scanners
@@ -560,28 +560,10 @@ class FileScanner:
             "venv",
         }
 
-        walk_entries: Iterable[Tuple[str, List[str], List[str]]]
-        if recursive:
-            # The selected directory is an intentional read-only scan root.
-            # lgtm[py/path-injection]
-            walk_entries = os.walk(base_path)
-        else:
-            try:
-                walk_entries = [
-                    (
-                        str(base_path),
-                        [],
-                        [
-                            entry.name
-                            for entry in base_path.iterdir()
-                            if entry.is_file()
-                        ],
-                    )
-                ]
-            except OSError:
-                walk_entries = []
-
-        for dirpath, dirnames, filenames in walk_entries:
+        # The selected directory is an intentional read-only scan root.
+        for dirpath, dirnames, filenames in os.walk(base_path):
+            if not recursive:
+                dirnames[:] = []
             dirnames[:] = [
                 d
                 for d in dirnames
