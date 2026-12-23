@@ -117,10 +117,16 @@ keeps the host plugin free of duplicated process and response handling.
 For OpenCode, it sets the child process's `cwd` to the hook's workspace. This
 binds direct checks and the daemon client's existing CWD forwarding to the same
 project without changing the shared OpenCode process's working directory.
-Missing/unusable workspaces and checker process failures fail closed; they do
-not silently fall back to the plugin or server startup directory. A failure
-before the checker starts may have no backend violation record. Fixed,
-stage-specific OpenCode refusal notices still withhold private bridge errors.
+Missing/unusable workspaces never fall back to the plugin or server startup
+directory. The daemon gets one pause-state opportunity first, using the active
+session's last known project when available. Global, project, and session pauses
+therefore pass prompts and tool stages through without scanning or refusal.
+Outside a pause, checker, daemon, timeout, malformed-output, and workspace
+failures follow `on_scan_error`: `allow` passes through with a warning, while
+`block` returns a safe process-failure refusal. These failures carry only a
+stable category and sanitized correlation ID; private checker output is never
+forwarded. MCP responses remain advisory (`source: mcp`) and are not hook
+refusals.
 
 If Check hooks/MCP finds a healthy OpenCode plugin but missing MCP registration,
 the tray's explicit setup action can repair MCP without forcing replacement of

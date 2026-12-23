@@ -836,6 +836,98 @@ class TestDaemonServerPausedHook:
 
         assert "exit_code" in result
 
+    @pytest.mark.parametrize(
+        "event",
+        ["UserPromptSubmit", "PreToolUse", "PostToolUse"],
+    )
+    def test_opencode_paused_hooks_never_scan_or_refuse(
+        self, short_state_dir, tmp_path, event
+    ):
+        server = DaemonServer(idle_timeout=30, enable_rest_api=False)
+        project = str(tmp_path / "opencode-project")
+        server.state.pause_dir(project)
+        hook = {
+            "_ide_type": "opencode",
+            "hook_source": "opencode",
+            "hook_event_name": event,
+            "session_id": "opencode-session",
+            "_daemon_cwd": project,
+        }
+        if event == "UserPromptSubmit":
+            hook["prompt"] = "hello"
+        else:
+            hook.update(
+                {
+                    "tool_name": "Bash",
+                    "tool_input": {"command": "ls"},
+                    "tool_response": {"output": "clean"},
+                }
+            )
+
+        with mock.patch("ai_guardian.process_hook_data") as scan:
+            result = server._handle_hook_request(hook)
+
+        assert result["exit_code"] == 0
+        assert "_blocked" not in result
+        assert isinstance(json.loads(result["output"]), dict)
+        scan.assert_not_called()
+
+    def test_opencode_unknown_workspace_uses_known_session_pause_scope(
+        self, short_state_dir, tmp_path
+    ):
+        server = DaemonServer(idle_timeout=30, enable_rest_api=False)
+        project = str(tmp_path / "opencode-project")
+        session_id = "opencode-session"
+        initial = {
+            "_ide_type": "opencode",
+            "hook_source": "opencode",
+            "hook_event_name": "PreToolUse",
+            "session_id": session_id,
+            "tool_name": "Bash",
+            "_daemon_cwd": project,
+        }
+        with mock.patch(
+            "ai_guardian.process_hook_data",
+            return_value={"output": "checked", "exit_code": 0},
+        ) as scan:
+            server._handle_hook_request(initial)
+            session_key = server.state.get_active_sessions()[0]["session_key"]
+            assert server.state.pause_session(session_key)
+            paused = server._handle_hook_request(
+                {
+                    "_ide_type": "opencode",
+                    "hook_source": "opencode",
+                    "hook_event_name": "PreToolUse",
+                    "session_id": session_id,
+                    "tool_name": "Bash",
+                    "_ai_guardian_workspace_unavailable": True,
+                }
+            )
+
+        assert paused["output"] == "{}"
+        assert "_workspace_unavailable" not in paused
+        assert scan.call_count == 1
+
+    def test_opencode_unknown_workspace_returns_policy_marker_without_scan(
+        self, short_state_dir
+    ):
+        server = DaemonServer(idle_timeout=30, enable_rest_api=False)
+        with mock.patch("ai_guardian.process_hook_data") as scan:
+            result = server._handle_hook_request(
+                {
+                    "_ide_type": "opencode",
+                    "hook_source": "opencode",
+                    "hook_event_name": "PreToolUse",
+                    "session_id": "new-session",
+                    "tool_name": "Bash",
+                    "_ai_guardian_workspace_unavailable": True,
+                }
+            )
+
+        assert result["_workspace_unavailable"] is True
+        assert result["exit_code"] == 0
+        scan.assert_not_called()
+
     def test_session_pause_only_skips_the_selected_session_in_shared_directory(
         self, short_state_dir, tmp_path
     ):

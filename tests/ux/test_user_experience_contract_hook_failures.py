@@ -196,6 +196,58 @@ def test_accepted_ask_timeout_blocks_without_direct_replay(monkeypatch, capsys):
     assert "sensitive-content" not in json.dumps(response)
 
 
+@pytest.mark.parametrize("action,blocked", [("allow", False), ("block", True)])
+def test_opencode_accepted_failure_uses_policy_without_direct_replay(
+    monkeypatch, capsys, action, blocked
+):
+    """USER EXPERIENCE: accepted OpenCode failure is warned or safely refused once."""
+    import builtins
+
+    hook_data = {
+        "_ide_type": "opencode",
+        "hook_event_name": "tool.execute.before",
+        "session_id": "session-3101",
+    }
+    real_import = builtins.__import__
+
+    def fail_cli_import(name, *args, **kwargs):
+        if name == "ai_guardian.cli":
+            raise AssertionError("accepted OpenCode failures must not replay directly")
+        return real_import(name, *args, **kwargs)
+
+    error = TimeoutError("private transport detail")
+    error.request_accepted = True
+    monkeypatch.setattr("sys.argv", ["ai-guardian"])
+    monkeypatch.setattr("sys.stdin", StringIO(json.dumps(hook_data)))
+    monkeypatch.setenv(
+        "AI_GUARDIAN_CONFIG_INLINE",
+        json.dumps({"on_scan_error": action}),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_send_hook_request",
+        Mock(side_effect=error),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_is_daemon_running",
+        lambda: (_ for _ in ()).throw(AssertionError("no liveness retry")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_start_daemon_background",
+        lambda: (_ for _ in ()).throw(AssertionError("no daemon restart")),
+    )
+    monkeypatch.setattr(
+        "ai_guardian_hook_runtime._bootstrap_stop_requested", lambda: False
+    )
+    monkeypatch.setattr("builtins.__import__", fail_cli_import)
+
+    assert runtime_main() == 0
+    response = json.loads(capsys.readouterr().out)
+    assert response["failureCategory"] == "daemon_hook_failure"
+    assert response["correlationId"] == "session-3101"
+    assert (response.get("decision") == "block") is blocked
+    assert "private transport detail" not in json.dumps(response)
+
+
 def test_cli_preserves_accepted_ask_failure_when_global_policy_allows(
     monkeypatch, capsys
 ):

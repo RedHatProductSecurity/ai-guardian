@@ -429,7 +429,8 @@ def _send_remote(path: str, data, timeout: float = 5.0, *, method: str = "POST")
 
 def _hook_payload(hook_data):
     data = dict(hook_data)
-    data["_daemon_cwd"] = os.getcwd()
+    if not data.get("_ai_guardian_workspace_unavailable"):
+        data["_daemon_cwd"] = os.getcwd()
     run_id = os.environ.get("AI_GUARDIAN_RUN_ID")
     if run_id:
         data["_ai_guardian_run_id"] = run_id

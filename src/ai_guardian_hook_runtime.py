@@ -9,6 +9,7 @@ process from reading stdin or applying its configured failure policy.
 import json
 import os
 import platform
+import re
 import socket
 import sys
 from dataclasses import dataclass
@@ -44,7 +45,47 @@ HOOK_FAILURE_MESSAGE = (
     "AI Guardian hook process failed; operation blocked by " "on_scan_error=block."
 )
 HOOK_FAILURE_REASON = "Operation blocked by ai-guardian: hook process failure"
+HOOK_FAILURE_WARNING = (
+    "AI Guardian hook process failed; operation allowed by on_scan_error=allow."
+)
+HOOK_FAILURE_CATEGORY = "hook_process_failure"
 ASK_APPROVAL_TIMEOUT_SECONDS = 310.0
+
+
+def _safe_correlation_id(hook_data: Optional[Dict[str, Any]]) -> Optional[str]:
+    """Return a bounded, display-safe identifier for a hook invocation."""
+    if not isinstance(hook_data, dict):
+        return None
+    for key in (
+        "_ai_guardian_run_id",
+        "run_id",
+        "session_id",
+        "tool_use_id",
+        "message_id",
+    ):
+        value = hook_data.get(key)
+        if (
+            not isinstance(value, str)
+            or not value
+            or len(value) > 256
+            or "\x00" in value
+        ):
+            continue
+        safe = re.sub(r"[^A-Za-z0-9_.:-]", "_", value)[:128]
+        if safe:
+            return safe
+    return None
+
+
+def _failure_metadata(
+    hook_data: Optional[Dict[str, Any]],
+    failure_category: str = HOOK_FAILURE_CATEGORY,
+) -> Dict[str, str]:
+    metadata = {"failureCategory": failure_category}
+    correlation_id = _safe_correlation_id(hook_data)
+    if correlation_id:
+        metadata["correlationId"] = correlation_id
+    return metadata
 
 
 @dataclass(frozen=True)
@@ -80,6 +121,7 @@ def attempt_daemon_hook_request(
     timeout: float,
     ask_configured: bool = False,
     ask_fallback_action: Optional[str] = None,
+    on_scan_error_action: Optional[str] = None,
 ) -> HookDaemonAttempt:
     """Try the daemon once, returning a safe reason when direct mode is needed.
 
@@ -93,7 +135,7 @@ def attempt_daemon_hook_request(
         request_accepted: bool,
         retryable_start: bool = False,
     ) -> HookDaemonAttempt:
-        if not request_accepted or not ask_configured:
+        if not request_accepted:
             return HookDaemonAttempt(
                 None,
                 diagnostic,
@@ -103,11 +145,29 @@ def attempt_daemon_hook_request(
 
         # A request which may already be running in the daemon must never be
         # replayed in-process.  Resolve it once at this boundary instead.
-        failure_action = (
-            "block" if ask_fallback_action not in {"warn", "log-only"} else "allow"
-        )
+        if _protocol_for_hook(hook_data) == "opencode":
+            failure_action = (
+                on_scan_error_action
+                if on_scan_error_action in {"allow", "block"}
+                else get_on_scan_error_action()
+            )
+        elif ask_configured:
+            failure_action = (
+                "block" if ask_fallback_action not in {"warn", "log-only"} else "allow"
+            )
+        else:
+            return HookDaemonAttempt(
+                None,
+                diagnostic,
+                retryable_start=retryable_start,
+                request_accepted=request_accepted,
+            )
         return HookDaemonAttempt(
-            build_failure_response(hook_data, failure_action),
+            build_failure_response(
+                hook_data,
+                failure_action,
+                failure_category="daemon_hook_failure",
+            ),
             diagnostic,
             request_accepted=True,
         )
@@ -667,7 +727,11 @@ def _json(value: Dict[str, Any]) -> str:
     return json.dumps(value, separators=(",", ":"))
 
 
-def _base_failure_response(kind: str, blocked: bool) -> Tuple[Optional[str], int]:
+def _base_failure_response(
+    kind: str,
+    blocked: bool,
+    metadata: Optional[Dict[str, str]] = None,
+) -> Tuple[Optional[str], int]:
     if not blocked:
         return None, 0
     event_name = _event_display_name(kind)
@@ -682,11 +746,16 @@ def _base_failure_response(kind: str, blocked: bool) -> Tuple[Optional[str], int
         }
     else:
         response = {"decision": "block", "reason": HOOK_FAILURE_REASON}
+    if metadata:
+        response.update(metadata)
     return _json(response), 0
 
 
 def build_failure_response(
-    hook_data: Optional[Dict[str, Any]], action: Optional[str] = None
+    hook_data: Optional[Dict[str, Any]],
+    action: Optional[str] = None,
+    *,
+    failure_category: str = HOOK_FAILURE_CATEGORY,
 ) -> Dict[str, Any]:
     """Build a protocol-safe result for an import, daemon, or pipeline failure."""
     action = action if action in ("allow", "block") else get_on_scan_error_action()
@@ -694,6 +763,10 @@ def build_failure_response(
     protocol = _protocol_for_hook(hook_data)
     kind = _event_kind(hook_data)
     result: Dict[str, Any] = {"output": None, "exit_code": 0, "_hook_failure": True}
+    metadata = _failure_metadata(hook_data, failure_category)
+    result["_failure_category"] = metadata["failureCategory"]
+    if "correlationId" in metadata:
+        result["_correlation_id"] = metadata["correlationId"]
 
     if protocol in {"goose", "qwen"}:
         # The installed Goose action promises fail-closed PreToolUse even when
@@ -732,7 +805,9 @@ def build_failure_response(
         result["output"] = _json(payload)
     elif protocol == "codex":
         if blocked:
-            result["output"], result["exit_code"] = _base_failure_response(kind, True)
+            result["output"], result["exit_code"] = _base_failure_response(
+                kind, True, metadata
+            )
         else:
             result["output"] = "{}"
     elif protocol == "copilot":
@@ -774,7 +849,25 @@ def build_failure_response(
         if blocked:
             result["exit_code"] = 2 if kind in ("pre", "read") else 1
             result["_failure_message"] = HOOK_FAILURE_MESSAGE
-    elif protocol in {"pi", "opencode", "augment", "crush"}:
+    elif protocol == "opencode":
+        if blocked:
+            result["output"], result["exit_code"] = _base_failure_response(
+                kind, True, metadata
+            )
+        else:
+            result["output"] = _json(
+                {
+                    "systemMessage": HOOK_FAILURE_WARNING,
+                    "hookSpecificOutput": {
+                        "hookEventName": _event_display_name(kind),
+                        "additionalContext": HOOK_FAILURE_REASON,
+                        **metadata,
+                    },
+                    **metadata,
+                }
+            )
+            result["_warning"] = True
+    elif protocol in {"pi", "augment", "crush"}:
         result["output"], result["exit_code"] = _base_failure_response(kind, blocked)
         if not blocked:
             result["output"] = "{}"
@@ -807,6 +900,13 @@ def ensure_hook_response(
 
     if protocol == "goose" and response.get("_hook_failure"):
         return build_failure_response(hook_data, action)
+
+    if protocol == "opencode" and (response.get("_hook_failure") or exit_code != 0):
+        return build_failure_response(
+            hook_data,
+            action,
+            failure_category="daemon_hook_failure",
+        )
 
     if protocol == "qwen":
         if response.get("_hook_failure") or exit_code != 0:
@@ -977,8 +1077,17 @@ def main():
             timeout=timeout,
             ask_configured=ask_configured,
             ask_fallback_action=get_ask_fallback_action(config),
+            on_scan_error_action=action,
         )
         if attempt.response is not None:
+            if attempt.response.get("_workspace_unavailable"):
+                return _emit_result(
+                    build_failure_response(
+                        hook_data,
+                        action,
+                        failure_category="workspace_unavailable",
+                    )
+                )
             return _emit_result(attempt.response)
 
     try:
@@ -992,12 +1101,20 @@ def main():
             daemon_diagnostic=diagnostic,
         )
     except Exception:
-        return _emit_result(build_failure_response(hook_data, action))
+        return _emit_result(
+            build_failure_response(
+                hook_data,
+                action,
+                failure_category="direct_fallback_failure",
+            )
+        )
 
 
 __all__ = [
     "ASK_APPROVAL_TIMEOUT_SECONDS",
     "HOOK_FAILURE_MESSAGE",
+    "HOOK_FAILURE_CATEGORY",
+    "HOOK_FAILURE_WARNING",
     "HookDaemonAttempt",
     "HookDaemonDiagnostic",
     "attempt_daemon_hook_request",

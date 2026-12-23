@@ -5,6 +5,7 @@ Contains the main() function with argparse setup and all subcommand handlers.
 """
 
 import argparse
+from contextlib import nullcontext
 import json
 import logging
 import os
@@ -148,6 +149,16 @@ def run_hook_direct(
             extra={"hook_daemon_diagnostic": daemon_diagnostic},
         )
 
+    hook_workspace = (
+        hook_data.get("cwd")
+        if isinstance(hook_data, dict)
+        and isinstance(hook_data.get("cwd"), str)
+        and hook_data.get("cwd")
+        and os.path.isabs(hook_data["cwd"])
+        and "\x00" not in hook_data["cwd"]
+        else os.getcwd()
+    )
+
     try:
         # Check persisted pause state before direct-mode fallback (#1319)
         from ai_guardian.daemon.state import DaemonState
@@ -155,14 +166,27 @@ def run_hook_direct(
             direct_hook_notification_handoff,
         )
 
-        with direct_hook_notification_handoff():
-            if DaemonState.is_paused_on_disk(cwd=os.getcwd()):
+        from ai_guardian.config.utils import project_dir_context
+
+        with (
+            direct_hook_notification_handoff(),
+            project_dir_context(hook_workspace) if hook_workspace else nullcontext(),
+        ):
+            if DaemonState.is_paused_on_disk(cwd=hook_workspace):
                 logger.info(
                     "Scanning paused (persisted state), skipping direct fallback"
                 )
                 response = process_paused_omp_identity(hook_data)
                 if response is None:
                     response = {"output": "{}", "exit_code": 0}
+            elif isinstance(hook_data, dict) and hook_data.get(
+                "_ai_guardian_workspace_unavailable"
+            ):
+                response = build_failure_response(
+                    hook_data,
+                    get_on_scan_error_action(config),
+                    failure_category="workspace_unavailable",
+                )
             elif hook_data is not None:
                 response = process_hook_data(hook_data)
             elif stdin_consumed:
@@ -176,6 +200,7 @@ def run_hook_direct(
         response = build_failure_response(
             hook_data if isinstance(hook_data, dict) else None,
             get_on_scan_error_action(config),
+            failure_category="direct_fallback_failure",
         )
 
     response = ensure_hook_response(
@@ -3237,6 +3262,7 @@ def main():
             timeout=timeout,
             ask_configured=ask_configured,
             ask_fallback_action=get_ask_fallback_action(_hook_config),
+            on_scan_error_action=get_on_scan_error_action(_hook_config),
         )
         response = attempt.response
         if response is not None:
@@ -3260,6 +3286,9 @@ def main():
                 hook_data,
                 stdin_consumed=stdin_consumed,
                 config=_hook_config,
+                daemon_diagnostic=(
+                    attempt.diagnostic.as_dict() if attempt is not None else None
+                ),
             )
         )
 

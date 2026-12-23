@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **OpenCode hook failure and pause semantics (#3101):** Keep global, project,
+  and active-session pauses authoritative across V1/V2 prompt and tool hooks.
+  Missing workspaces, checker crashes, daemon failures, timeouts, and malformed
+  output now follow `on_scan_error`, with warning pass-through for `allow`,
+  safe fail-closed refusals for `block`, and privacy-safe category/correlation
+  metadata without forwarding checker details.
 - **Safe allowed-finding reasons (#3075):** Persist and expose the fixed,
   privacy-safe `allow_reason` vocabulary for allowed findings across history,
   notifications, Console, CLI, SDK, REST, and MCP surfaces. Reasons identify
