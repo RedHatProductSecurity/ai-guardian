@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   output now follow `on_scan_error`, with warning pass-through for `allow`,
   safe fail-closed refusals for `block`, and privacy-safe category/correlation
   metadata without forwarding checker details.
+- **Generated integration freshness:** Fingerprint generated plugin and hook
+  templates so same-version source changes are detected. Tray health now offers
+  `Upgrade Now` for stale generated integrations and forces regeneration after
+  confirmation.
 - **Safe allowed-finding reasons (#3075):** Persist and expose the fixed,
   privacy-safe `allow_reason` vocabulary for allowed findings across history,
   notifications, Console, CLI, SDK, REST, and MCP surfaces. Reasons identify

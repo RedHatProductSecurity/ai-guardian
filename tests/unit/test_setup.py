@@ -1206,6 +1206,76 @@ class TestIDESetup:
         assert configured is False
         assert "not configured" in detail
 
+    def test_typescript_source_fingerprint_detects_same_version_template_drift(
+        self, tmp_path, monkeypatch
+    ):
+        from ai_guardian.setup.hooks import (
+            _AI_GUARDIAN_BRIDGE_TS,
+            _OPENCODE_PLUGIN_V2_TS,
+            _render_typescript_source,
+        )
+
+        setup = IDESetup()
+        plugins = tmp_path / "plugins"
+        plugins.mkdir()
+        bridge_dir = tmp_path / "ai-guardian"
+        bridge_dir.mkdir()
+        monkeypatch.setattr(
+            "ai_guardian.setup.mcp.detect_opencode_runtime",
+            lambda: {"generation": "v2"},
+        )
+        monkeypatch.setattr(
+            setup,
+            "get_config_path",
+            lambda *_args, **_kwargs: str(plugins),
+        )
+        plugin_path = plugins / "ai-guardian.ts"
+        bridge_path = bridge_dir / "ai-guardian-bridge.ts"
+        plugin_path.write_text(
+            _render_typescript_source(_OPENCODE_PLUGIN_V2_TS), encoding="utf-8"
+        )
+        bridge_path.write_text(
+            setup._render_guardian_bridge(_resolve_binary_path()), encoding="utf-8"
+        )
+
+        assert setup._typescript_integration_needs_upgrade("opencode") is False
+
+        plugin_path.write_text(
+            plugin_path.read_text(encoding="utf-8").replace(
+                "ai-guardian-generated-source-hash:",
+                "ai-guardian-generated-source-hash: stale-",
+            ),
+            encoding="utf-8",
+        )
+        assert setup._typescript_integration_needs_upgrade("opencode") is True
+
+    def test_verification_marks_stale_typescript_integration_for_upgrade(
+        self, tmp_path, monkeypatch
+    ):
+        setup = IDESetup()
+        plugins = tmp_path / "plugins"
+        plugins.mkdir()
+        (plugins / "ai-guardian.ts").write_text(
+            "// ai-guardian-generated-version: 1.25.0-dev\n" "export default {}\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            setup,
+            "get_config_path",
+            lambda *_args, **_kwargs: str(plugins),
+        )
+        monkeypatch.setattr(
+            setup,
+            "_typescript_integration_needs_upgrade",
+            lambda _ide: True,
+        )
+
+        result = setup.verify_hooks_for_ide("opencode")
+
+        assert result["healthy"] is False
+        assert result["upgrade_required"] is True
+        assert result["diagnostics"] == []
+
     # ── get_ide_for_mcp_client ──────────────────────────────────────────
 
     def test_get_ide_for_mcp_client_known(self):

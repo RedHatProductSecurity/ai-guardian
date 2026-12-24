@@ -128,6 +128,11 @@ stable category and sanitized correlation ID; private checker output is never
 forwarded. MCP responses remain advisory (`source: mcp`) and are not hook
 refusals.
 
+Generated plugin and bridge files include a source fingerprint in addition to
+the package version. The tray and daemon use it to detect same-version template
+changes; the tray offers `Upgrade Now` and regenerates stale OpenCode artifacts
+with a forced setup.
+
 If Check hooks/MCP finds a healthy OpenCode plugin but missing MCP registration,
 the tray's explicit setup action can repair MCP without forcing replacement of
 healthy hooks. Setup verifies the existing plugin before taking that path, and
