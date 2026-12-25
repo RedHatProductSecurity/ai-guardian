@@ -827,12 +827,16 @@ class DaemonServer:
             dict: Response with 'output' and 'exit_code'
         """
         cwd = hook_data.pop("_daemon_cwd", None)
+        workspace_unavailable = bool(
+            hook_data.pop("_ai_guardian_workspace_unavailable", False)
+        )
         try:
             self.state.check_project_config(cwd)
         except Exception:
             pass
 
         session_key = track_hook_session(self.state, hook_data, cwd)
+        pause_cwd = cwd or self.state.get_session_project_dir(session_key)
 
         if self.state.paused:
             return self._paused_hook_response(hook_data, cwd)
@@ -840,10 +844,16 @@ class DaemonServer:
         self.state.record_activity()
 
         # Per-directory pause (#958): skip scanning if this directory is paused
-        if cwd and self.state.is_dir_paused(cwd):
-            return self._paused_hook_response(hook_data, cwd)
+        if pause_cwd and self.state.is_dir_paused(pause_cwd):
+            return self._paused_hook_response(hook_data, pause_cwd)
         if session_key and self.state.is_session_paused(session_key):
-            return self._paused_hook_response(hook_data, cwd)
+            return self._paused_hook_response(hook_data, pause_cwd)
+        if workspace_unavailable:
+            return {
+                "output": "{}",
+                "exit_code": 0,
+                "_workspace_unavailable": True,
+            }
         if cwd:
             from ai_guardian.config.utils import (
                 set_project_dir_override,

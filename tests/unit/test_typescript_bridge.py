@@ -405,7 +405,20 @@ const mode = process.env.BRIDGE_CASE;
 if (mode === 'allow') {
   process.stdout.write(JSON.stringify({args: process.argv.slice(2), ide: process.env.AI_GUARDIAN_IDE_TYPE}));
 } else if (mode === 'cwd') {
-  process.stdout.write(JSON.stringify({cwd: process.cwd(), input: JSON.parse(readFileSync(0, 'utf8'))}));
+  const input = JSON.parse(readFileSync(0, 'utf8'));
+  if (input._ai_guardian_workspace_unavailable) {
+    const blocked = JSON.parse(process.env.AI_GUARDIAN_CONFIG_INLINE || '{}').on_scan_error === 'block';
+    const payload = {
+      ...(blocked
+        ? {decision: 'block', reason: 'AI Guardian hook process failed; operation blocked by on_scan_error=block.'}
+        : {systemMessage: 'AI Guardian hook process failed; operation allowed by on_scan_error=allow.'}),
+      failureCategory: 'workspace_unavailable',
+      correlationId: input.session_id,
+    };
+    process.stdout.write(JSON.stringify({output: JSON.stringify(payload)}));
+  } else {
+    process.stdout.write(JSON.stringify({cwd: process.cwd(), input}));
+  }
 } else if (mode === 'nested-block') {
   process.stdout.write(JSON.stringify({output: JSON.stringify({decision: 'block', reason: 'blocked response'})}));
 } else if (mode === 'redaction') {
@@ -419,6 +432,11 @@ if (mode === 'allow') {
   process.exit(2);
 } else if (mode === 'failed-process') {
   process.stderr.write('failed process');
+  process.exit(3);
+} else if (mode === 'malformed') {
+  process.stdout.write('not-json');
+} else if (mode === 'status-json') {
+  process.stdout.write(JSON.stringify({decision: 'block', reason: 'PRIVATE_FINDING'}));
   process.exit(3);
 } else if (mode === 'timeout') {
   setTimeout(() => process.stdout.write('{}'), 1000);
@@ -437,7 +455,12 @@ const bridge = createGuardianBridge({
   args: process.env.BRIDGE_ARGS ? JSON.parse(process.env.BRIDGE_ARGS) : undefined,
   timeoutMs: Number(process.env.BRIDGE_TIMEOUT || 30000),
 });
-console.log(JSON.stringify(bridge.run({ source: 'unit-test', ...(process.env.BRIDGE_CWD !== undefined ? { cwd: process.env.BRIDGE_CWD } : {}) })));
+console.log(JSON.stringify(bridge.run({
+  source: 'unit-test',
+  session_id: 'session-3101',
+  tool_use_id: 'call-3101',
+  ...(process.env.BRIDGE_CWD !== undefined ? { cwd: process.env.BRIDGE_CWD } : {}),
+})));
 """,
         encoding="utf-8",
     )
@@ -475,6 +498,7 @@ console.log(JSON.stringify(bridge.run({ source: 'unit-test', ...(process.env.BRI
         ),
         ("blocked-process", {"blocked": True, "error": "blocked process"}),
         ("failed-process", {"blocked": False}),
+        ("malformed", {"blocked": False}),
         ("timeout", {"blocked": False}),
     ],
 )
@@ -556,6 +580,114 @@ def _write_opencode_v1_plugin_runtime(tmp_path):
 """,
         encoding="utf-8",
     )
+
+
+@pytest.mark.skipif(
+    not _node_supports_type_stripping(),
+    reason="Node.js with TypeScript type stripping is required",
+)
+def test_opencode_v2_allowed_failures_warn_without_post_tool_refusal(tmp_path):
+    """V2 warning failures pass every hook stage without transforming/refusing."""
+    _write_opencode_plugin_runtime(tmp_path)
+    runner = tmp_path / "run-v2-failure-warnings.mjs"
+    runner.write_text(
+        """import assert from 'node:assert/strict';
+import plugin from './ai-guardian-plugin/index.ts';
+globalThis.guardianResponses = [
+  {blocked: false, error: 'AI Guardian checker process failed; operation allowed by on_scan_error=allow.', failureCategory: 'checker_process_failure', correlationId: 'session-3101'},
+  {blocked: false, error: 'AI Guardian checker process failed; operation allowed by on_scan_error=allow.', failureCategory: 'checker_process_failure', correlationId: 'session-3101'},
+  {blocked: false, error: 'AI Guardian checker process failed; operation allowed by on_scan_error=allow.', failureCategory: 'checker_process_failure', correlationId: 'session-3101'},
+];
+globalThis.guardianCalls = [];
+const hooks = {};
+const notices = [];
+const toasts = [];
+const cleanup = await plugin.setup({
+  location: {directory: process.cwd()}, app: {version: '2.0.24'},
+  client: {tui: {showToast: async (toast) => toasts.push(toast)}},
+  session: {
+    hook: async (name, handler) => { hooks[name] = handler; },
+    get: async () => ({location: {directory: process.cwd()}}),
+    synthetic: async (notice) => notices.push(notice),
+  },
+  tool: {hook: async (name, handler) => { hooks[name] = handler; }},
+  event: {async *subscribe() {}},
+});
+const prompt = {sessionID: 'session-3101', messageID: 'message-3101', prompt: {text: 'safe prompt'}};
+await hooks['prompt'](prompt);
+assert.equal(prompt.prompt.text, 'safe prompt');
+const before = {sessionID: 'session-3101', messageID: 'message-3101', id: 'call-3101', tool: 'read', input: {path: 'README.md'}};
+await hooks['execute.before'](before);
+const after = {sessionID: 'session-3101', messageID: 'message-3101', id: 'call-3101', tool: 'read', input: {path: 'README.md'}, status: 'completed', result: {content: [{type: 'text', text: 'clean'}]}};
+const originalResult = after.result;
+await hooks['execute.after'](after);
+assert.equal(after.result, originalResult);
+assert.equal(notices.length, 0);
+assert.equal(toasts.length, 3);
+assert.equal(JSON.stringify(toasts).includes('post-tool-refusal'), false);
+cleanup();
+console.log(JSON.stringify({toasts: toasts.length, notices: notices.length}));
+""",
+        encoding="utf-8",
+    )
+    completed = subprocess.run(
+        [NODE, "--experimental-strip-types", str(runner)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout) == {"toasts": 3, "notices": 0}
+
+
+@pytest.mark.skipif(
+    not _node_supports_type_stripping(),
+    reason="Node.js with TypeScript type stripping is required",
+)
+def test_opencode_v1_allowed_failures_warn_without_refusal(tmp_path):
+    """V1 warning failures preserve prompt/tool payloads and only toast."""
+    _write_opencode_v1_plugin_runtime(tmp_path)
+    runner = tmp_path / "run-v1-failure-warnings.mjs"
+    runner.write_text(
+        """import assert from 'node:assert/strict';
+import { AiGuardian } from './ai-guardian-plugin/index.ts';
+globalThis.guardianResponses = [
+  {blocked: false, error: 'AI Guardian checker process failed; operation allowed by on_scan_error=allow.', failureCategory: 'checker_process_failure', correlationId: 'session-3101'},
+  {blocked: false, error: 'AI Guardian checker process failed; operation allowed by on_scan_error=allow.', failureCategory: 'checker_process_failure', correlationId: 'session-3101'},
+  {blocked: false, error: 'AI Guardian checker process failed; operation allowed by on_scan_error=allow.', failureCategory: 'checker_process_failure', correlationId: 'session-3101'},
+];
+globalThis.guardianCalls = [];
+const toasts = [];
+const plugin = await AiGuardian({
+  directory: process.cwd(),
+  client: {tui: {showToast: async (toast) => toasts.push(toast)}},
+});
+const beforeOutput = {args: {path: 'README.md'}};
+await plugin['tool.execute.before']({sessionID: 'session-3101', callID: 'call-3101', tool: 'read'}, beforeOutput);
+const promptOutput = {parts: [{id: 'part-3101', sessionID: 'session-3101', messageID: 'message-3101', type: 'text', text: 'safe prompt'}]};
+await plugin['chat.message']({sessionID: 'session-3101'}, promptOutput);
+assert.equal(promptOutput.parts[0].text, 'safe prompt');
+const afterOutput = {output: 'clean'};
+await plugin['tool.execute.after']({sessionID: 'session-3101', callID: 'call-3101', tool: 'read', args: {}}, afterOutput);
+assert.equal(afterOutput.output, 'clean');
+assert.equal(toasts.length, 3);
+assert.equal(JSON.stringify(toasts).includes('post-tool-refusal'), false);
+console.log(JSON.stringify({toasts: toasts.length}));
+""",
+        encoding="utf-8",
+    )
+    completed = subprocess.run(
+        [NODE, "--experimental-strip-types", str(runner)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout) == {"toasts": 3}
 
 
 @pytest.mark.skipif(
@@ -1118,9 +1250,11 @@ def test_opencode_bridge_executes_in_hook_workspace(tmp_path):
 @pytest.mark.parametrize(
     "workspace", [None, "", "relative-PRIVATE_WORKSPACE", "missing-absolute"]
 )
-def test_opencode_bridge_unknown_or_unusable_workspace_fails_closed(
-    tmp_path, workspace
+@pytest.mark.parametrize("failure_action", ["allow", "block"])
+def test_opencode_bridge_unknown_or_unusable_workspace_honors_failure_policy(
+    tmp_path, workspace, failure_action
 ):
+    """Workspace failures warn/pass through or block per on_scan_error."""
     fake_guardian, runner = _write_bridge_runtime(tmp_path)
     env = {
         **os.environ,
@@ -1128,6 +1262,7 @@ def test_opencode_bridge_unknown_or_unusable_workspace_fails_closed(
         "BRIDGE_ARGS": json.dumps([str(fake_guardian)]),
         "BRIDGE_IDE": "opencode",
         "BRIDGE_CASE": "cwd",
+        "AI_GUARDIAN_CONFIG_INLINE": json.dumps({"on_scan_error": failure_action}),
     }
     if workspace is not None:
         env["BRIDGE_CWD"] = (
@@ -1146,10 +1281,70 @@ def test_opencode_bridge_unknown_or_unusable_workspace_fails_closed(
     )
     assert completed.returncode == 0, completed.stderr
     result = json.loads(completed.stdout)
-    assert result["blocked"] is True
-    assert "workspace" in result["error"]
+    assert result["blocked"] is (failure_action == "block")
+    assert result["failureCategory"] == "workspace_unavailable"
+    assert result["correlationId"] == "session-3101"
+    assert "on_scan_error" in result["error"]
     assert "PRIVATE_" not in result["error"]
-    assert not result.get("output")
+
+
+@pytest.mark.skipif(
+    not _node_supports_type_stripping(),
+    reason="Node.js with TypeScript type stripping is required",
+)
+@pytest.mark.parametrize(
+    "case_name",
+    [
+        "failed-process",
+        "blocked-process",
+        "status-json",
+        "malformed",
+        "timeout",
+    ],
+)
+@pytest.mark.parametrize("failure_action", ["allow", "block"])
+def test_opencode_bridge_checker_failures_honor_failure_policy(
+    tmp_path, case_name, failure_action
+):
+    """Checker crashes, malformed output, and timeouts do not fabricate findings."""
+    fake_guardian, runner = _write_bridge_runtime(tmp_path)
+    workspace = tmp_path / "session workspace"
+    workspace.mkdir()
+    env = {
+        **os.environ,
+        "BRIDGE_BINARY": str(NODE),
+        "BRIDGE_ARGS": json.dumps([str(fake_guardian)]),
+        "BRIDGE_IDE": "opencode",
+        "BRIDGE_CASE": case_name,
+        "BRIDGE_CWD": str(workspace),
+        "AI_GUARDIAN_CONFIG_INLINE": json.dumps({"on_scan_error": failure_action}),
+    }
+    if case_name == "timeout":
+        env["BRIDGE_TIMEOUT"] = "20"
+
+    completed = subprocess.run(
+        [NODE, "--experimental-strip-types", str(runner)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert completed.returncode == 0, completed.stderr
+    result = json.loads(completed.stdout)
+    assert result["blocked"] is (failure_action == "block")
+    expected_category = {
+        "failed-process": "checker_process_failure",
+        "blocked-process": "checker_process_failure",
+        "status-json": "checker_process_failure",
+        "malformed": "checker_malformed_output",
+        "timeout": "checker_timeout",
+    }[case_name]
+    assert result["failureCategory"] == expected_category
+    assert result["correlationId"] == "session-3101"
+    assert "on_scan_error" in result["error"]
+    assert "failed process" not in result["error"]
 
 
 @pytest.mark.skipif(

@@ -10,6 +10,7 @@ import pytest
 import ai_guardian
 from ai_guardian.setup.hooks import _OPENCODE_PLUGIN_TS, _OPENCODE_PLUGIN_V2_TS
 from ai_guardian.tools.policy import ToolPolicyChecker
+from ai_guardian_hook_runtime import build_failure_response
 
 
 def _run_opencode_hook(
@@ -105,6 +106,30 @@ def test_opencode_safe_file_read_remains_allowed():
 
     response = json.loads(result.get("output") or "{}")
     assert response.get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
+
+
+@pytest.mark.parametrize(
+    "hook_event_name", ["message.submit", "tool.execute.before", "tool.execute.after"]
+)
+def test_opencode_allowed_hook_failure_warns_without_refusal(hook_event_name):
+    """USER EXPERIENCE: checker failure + allow policy -> warning, no refusal."""
+    result = build_failure_response(
+        {
+            "_ide_type": "opencode",
+            "hook_event_name": hook_event_name,
+            "session_id": "session-3101",
+        },
+        "allow",
+    )
+    response = json.loads(result["output"])
+
+    assert result.get("_blocked") is not True
+    assert result.get("_warning") is True
+    assert response.get("hookSpecificOutput", {}).get("permissionDecision") != "deny"
+    assert response.get("decision") != "block"
+    assert response["failureCategory"] == "hook_process_failure"
+    assert response["correlationId"] == "session-3101"
+    assert "on_scan_error=allow" in response["systemMessage"]
 
 
 def test_opencode_v2_native_shell_tool_uses_bash_self_protection():
@@ -359,17 +384,10 @@ def test_opencode_v2_pre_and_post_tool_blocks_reach_transcript_and_model():
     assert "its result was withheld from the model." in _OPENCODE_PLUGIN_V2_TS
     assert "await recordSecurityNotice(" in before_hook
     assert "await recordSecurityNotice(" in after_hook
-    assert "AI Guardian blocked this tool call before execution" in before_hook
-    assert (
-        "AI Guardian blocked this tool result after execution; result withheld"
-        in after_hook
-    )
-    assert (
-        "await notify(result.error || PRE_TOOL_REFUSAL_NOTICE, 'error')" in before_hook
-    )
-    assert (
-        "await notify(result.error || POST_TOOL_REFUSAL_NOTICE, 'error')" in after_hook
-    )
+    assert "const refusalNotice = result.failureCategory" in before_hook
+    assert "const refusalNotice = result.failureCategory" in after_hook
+    assert "await notify(refusalNotice, 'error')" in before_hook
+    assert "await notify(refusalNotice, 'error')" in after_hook
     assert "event.result = resultWithReplacement(" in after_hook
     assert "resultWithReplacement(POST_TOOL_REFUSAL_NOTICE)" in after_hook
     replacement = _OPENCODE_PLUGIN_V2_TS.split(

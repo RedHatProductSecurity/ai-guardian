@@ -70,6 +70,15 @@ function resultWithReplacement(replacement: unknown): JsonRecord {
   return { content: [{ type: 'text', text: contentText(replacement) }] };
 }
 
+function failureNotice(
+  result: { error?: string; failureCategory?: string; correlationId?: string },
+  fallback: string,
+): string {
+  if (!result.failureCategory) return result.error || fallback;
+  const correlation = result.correlationId ? `; correlation ${result.correlationId}` : '';
+  return `${result.error || fallback} [${result.failureCategory}${correlation}]`;
+}
+
 export default {
   id: 'ai-guardian',
   async setup(ctx) {
@@ -186,7 +195,12 @@ export default {
           agents: [],
           skills: [],
         };
-        await notify(result.error || 'AI Guardian blocked this prompt.', 'error');
+        await notify(
+          failureNotice(result, 'AI Guardian blocked this prompt.'),
+          'error',
+        );
+      } else if (result.error) {
+        await notify(failureNotice(result, result.error), 'warning');
       }
     });
 
@@ -200,16 +214,23 @@ export default {
         message_id: event.messageID,
       }));
       if (result.blocked) {
+        const refusalNotice = result.failureCategory
+          ? failureNotice(result, PRE_TOOL_REFUSAL_NOTICE)
+          : PRE_TOOL_REFUSAL_NOTICE;
         await recordSecurityNotice(
           event.sessionID,
           event.id,
-          PRE_TOOL_REFUSAL_NOTICE,
+          refusalNotice,
           'pre-tool-refusal',
         );
-        await notify(result.error || PRE_TOOL_REFUSAL_NOTICE, 'error');
-        throw new Error('AI Guardian blocked this tool call before execution');
+        await notify(refusalNotice, 'error');
+        throw new Error(
+          result.failureCategory
+            ? refusalNotice
+            : 'AI Guardian blocked this tool call before execution',
+        );
       }
-      if (result.error) await notify(result.error, 'warning');
+      if (result.error) await notify(failureNotice(result, result.error), 'warning');
     });
 
     await ctx.tool.hook('execute.after', async (event) => {
@@ -231,6 +252,9 @@ export default {
         message_id: event.messageID,
       }));
       if (result.blocked) {
+        const refusalNotice = result.failureCategory
+          ? failureNotice(result, POST_TOOL_REFUSAL_NOTICE)
+          : POST_TOOL_REFUSAL_NOTICE;
         if (event.status === 'completed') {
           // Clear the owned result before any notification or exception path.
           event.result = resultWithReplacement(POST_TOOL_REFUSAL_NOTICE) as typeof event.result;
@@ -238,12 +262,14 @@ export default {
         await recordSecurityNotice(
           event.sessionID,
           event.id,
-          POST_TOOL_REFUSAL_NOTICE,
+          refusalNotice,
           'post-tool-refusal',
         );
-        await notify(result.error || POST_TOOL_REFUSAL_NOTICE, 'error');
+        await notify(refusalNotice, 'error');
         throw new Error(
-          'AI Guardian blocked this tool result after execution; result withheld',
+          result.failureCategory
+            ? refusalNotice
+            : 'AI Guardian blocked this tool result after execution; result withheld',
         );
       }
       if (event.status === 'completed' && result.updatedOutput !== undefined) {
@@ -251,7 +277,7 @@ export default {
           result.updatedOutput,
         ) as typeof event.result;
       }
-      if (result.error) await notify(result.error, 'warning');
+      if (result.error) await notify(failureNotice(result, result.error), 'warning');
     });
 
     const controller = new AbortController();
