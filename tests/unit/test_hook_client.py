@@ -113,6 +113,17 @@ def test_local_unix_socket_uses_framed_hook_protocol(tmp_path, monkeypatch):
     assert response["request"]["data"]["_daemon_cwd"]
 
 
+def test_unknown_workspace_does_not_forward_plugin_cwd():
+    payload = hook_client._hook_payload(
+        {
+            "_ide_type": "opencode",
+            "_ai_guardian_workspace_unavailable": True,
+        }
+    )
+
+    assert "_daemon_cwd" not in payload
+
+
 def test_local_tcp_daemon_is_supported_on_windows(tmp_path, monkeypatch):
     state_dir = tmp_path / "state"
     state_dir.mkdir()

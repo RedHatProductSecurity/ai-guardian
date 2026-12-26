@@ -348,6 +348,7 @@ def test_v2_plugin_template_uses_domain_hooks():
     )
     assert "'message' in error" in _OPENCODE_PLUGIN_V2_TS
     assert "event.result =" in _OPENCODE_PLUGIN_V2_TS
+    assert "else if (result.error)" in _OPENCODE_PLUGIN_V2_TS
 
 
 def test_v1_blocked_prompt_is_replaced_with_a_safe_nonempty_message():
@@ -368,6 +369,7 @@ def test_v1_blocked_prompt_is_replaced_with_a_safe_nonempty_message():
     assert "result.blocked = true" in prompt_hook
     assert "AI Guardian prompt findings remain blocking" in prompt_hook
     assert "message: `${result.error ||" not in prompt_hook
+    assert "ctx.directory || process.cwd()" not in _OPENCODE_PLUGIN_TS
 
 
 def test_v2_prompt_blocks_replace_all_input_with_a_fixed_safe_notice():
@@ -408,7 +410,7 @@ def test_v2_tool_blocks_add_safe_pre_and_post_refusal_notices():
     assert "await recordSecurityNotice(" in before_hook
     assert "PRE_TOOL_REFUSAL_NOTICE" in before_hook
     assert "event.id" in before_hook
-    assert "AI Guardian blocked this tool call before execution" in before_hook
+    assert "const refusalNotice = result.failureCategory" in before_hook
     assert "await recordSecurityNotice(" in after_hook
     assert "POST_TOOL_REFUSAL_NOTICE" in after_hook
     assert "event.id" in after_hook
@@ -416,12 +418,8 @@ def test_v2_tool_blocks_add_safe_pre_and_post_refusal_notices():
         "AI Guardian blocked this tool result after execution; result withheld"
         in after_hook
     )
-    assert (
-        "await notify(result.error || PRE_TOOL_REFUSAL_NOTICE, 'error')" in before_hook
-    )
-    assert (
-        "await notify(result.error || POST_TOOL_REFUSAL_NOTICE, 'error')" in after_hook
-    )
+    assert "await notify(refusalNotice, 'error')" in before_hook
+    assert "await notify(refusalNotice, 'error')" in after_hook
     assert "resume: false" in _OPENCODE_PLUGIN_V2_TS
 
 

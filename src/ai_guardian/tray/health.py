@@ -617,6 +617,10 @@ class TrayHealthMonitor:
             return "verification unavailable"
 
         attention: List[str] = []
+        if verification.get("upgrade_required") is True:
+            attention.append(
+                "generated plugin or hook is out of date; upgrade required"
+            )
         events = verification.get("events", {})
         if isinstance(events, dict):
             attention.extend(
@@ -1181,6 +1185,11 @@ class TrayHealthMonitor:
                 if not self._verification_is_healthy(status)
                 else ""
             )
+        upgrade_ides = {
+            ide_type
+            for ide_type, status in statuses.items()
+            if isinstance(status, dict) and status.get("upgrade_required") is True
+        }
         opencode_mcp_only = (
             len(unconfigured) == 1
             and unconfigured[0] == "opencode"
@@ -1245,7 +1254,14 @@ class TrayHealthMonitor:
         def _show_prompt():
             try:
                 if len(names) == 1:
-                    if codex_mcp_only:
+                    if unconfigured[0] in upgrade_ides:
+                        message = (
+                            f"{names[0]} has an outdated AI Guardian plugin or hook.\n\n"
+                            f"Current hook status: {attention.get(unconfigured[0], 'out of date')}\n\n"
+                            "Upgrade its AI Guardian integration now?"
+                        )
+                        action_label = "Upgrade Now"
+                    elif codex_mcp_only:
                         codex_status = statuses["codex"]
                         message = (
                             f"{TrayHealthMonitor._ide_display_name('codex')} hooks are "
@@ -1306,14 +1322,25 @@ class TrayHealthMonitor:
                         message += "Set up its security hooks now?"
                         action_label = "Set Up Now"
                 else:
-                    message = (
-                        "These installed IDEs have incomplete AI Guardian hooks:\n"
-                        + "\n".join(
-                            f"• {name}: {attention.get(ide, 'unknown')}"
-                            for ide, name in zip(unconfigured, names)
+                    if upgrade_ides:
+                        message = (
+                            "These installed IDEs have outdated or incomplete AI Guardian "
+                            "integrations:\n"
+                            + "\n".join(
+                                f"• {name}: {attention.get(ide, 'unknown')}"
+                                for ide, name in zip(unconfigured, names)
+                            )
+                            + "\n\nUpgrade their AI Guardian integrations now?"
                         )
-                        + "\n\n"
-                    )
+                    else:
+                        message = (
+                            "These installed IDEs have incomplete AI Guardian hooks:\n"
+                            + "\n".join(
+                                f"• {name}: {attention.get(ide, 'unknown')}"
+                                for ide, name in zip(unconfigured, names)
+                            )
+                            + "\n\n"
+                        )
                     if "codex" in unconfigured:
                         message += f"{CODEX_COVERAGE_NOTE}\n\n"
                     if profile_choices:
@@ -1322,7 +1349,8 @@ class TrayHealthMonitor:
                             "below; @standard is recommended, or skip configuration "
                             "for now.\n\n"
                         )
-                    message += "Set up their security hooks now?"
+                    if not upgrade_ides:
+                        message += "Set up their security hooks now?"
                 dialog_kwargs: Dict[str, Any] = {
                     "title": "Set Up AI Guardian",
                     "message": message,
@@ -1457,9 +1485,18 @@ class TrayHealthMonitor:
                         if isinstance(setup_status, dict)
                         else []
                     )
-                    needs_force = bool(setup_obsolete) or (
-                        isinstance(setup_events, dict)
-                        and any(status == "changed" for status in setup_events.values())
+                    needs_force = (
+                        bool(setup_obsolete)
+                        or (
+                            isinstance(setup_events, dict)
+                            and any(
+                                status == "changed" for status in setup_events.values()
+                            )
+                        )
+                        or (
+                            isinstance(setup_status, dict)
+                            and setup_status.get("upgrade_required") is True
+                        )
                     )
                     setup_output = io.StringIO()
                     try:

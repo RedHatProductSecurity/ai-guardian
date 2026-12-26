@@ -7,12 +7,21 @@ const guardian = createGuardianBridge({ ideType: 'opencode' });
 const PROMPT_REFUSAL_NOTICE =
   'AI Guardian refused the previous prompt. The original prompt was not sent to the model. Do not answer or continue that request. Ask the user to provide a new prompt without the sensitive or blocked content.';
 
+function failureNotice(
+  result: { error?: string; failureCategory?: string; correlationId?: string },
+  fallback: string,
+): string {
+  if (!result.failureCategory) return result.error || fallback;
+  const correlation = result.correlationId ? `; correlation ${result.correlationId}` : '';
+  return `${result.error || fallback} [${result.failureCategory}${correlation}]`;
+}
+
 export const AiGuardian: Plugin = async (ctx) => {
-  const cwd = ctx.directory || process.cwd();
+  const cwd = typeof ctx.directory === 'string' && ctx.directory ? ctx.directory : undefined;
   const notify = async (message: string, variant: 'info' | 'warning' | 'error') => {
     try {
       await ctx.client.tui.showToast({
-        query: { directory: cwd },
+        ...(cwd ? { query: { directory: cwd } } : {}),
         body: { title: 'AI Guardian', message, variant, duration: 8000 },
       });
     } catch {
@@ -35,10 +44,11 @@ export const AiGuardian: Plugin = async (ctx) => {
       };
       const result = guardian.run(hookData);
       if (result.blocked) {
-        await notify(result.error || 'AI Guardian blocked this tool call.', 'error');
-        throw new Error(result.error || 'Blocked by ai-guardian');
+        const message = failureNotice(result, 'AI Guardian blocked this tool call.');
+        await notify(message, 'error');
+        throw new Error(message);
       }
-      if (result.error) await notify(result.error, 'warning');
+      if (result.error) await notify(failureNotice(result, result.error), 'warning');
     },
 
     async 'chat.message'(input, output) {
@@ -74,11 +84,17 @@ export const AiGuardian: Plugin = async (ctx) => {
           synthetic: true,
         });
         try {
+          const message = result.failureCategory
+            ? failureNotice(
+              result,
+              'AI Guardian blocked your message because it contained protected content.',
+            )
+            : '🛡️ AI Guardian blocked your message because it contained content identified as a secret. The original content was removed before model submission. A fixed refusal notice was substituted so this OpenCode session stays active. Resend without credentials, tokens, or other sensitive values.';
           await ctx.client.tui.showToast({
             query: { directory: cwd },
             body: {
               title: 'AI Guardian',
-              message: '🛡️ AI Guardian blocked your message because it contained content identified as a secret. The original content was removed before model submission. A fixed refusal notice was substituted so this OpenCode session stays active. Resend without credentials, tokens, or other sensitive values.',
+              message,
               variant: 'error',
               duration: 8000,
             },
@@ -88,7 +104,7 @@ export const AiGuardian: Plugin = async (ctx) => {
           return;
         }
       }
-      if (result.error) await notify(result.error, 'warning');
+      if (result.error) await notify(failureNotice(result, result.error), 'warning');
     },
 
     async 'tool.execute.after'(input, output) {
@@ -106,10 +122,11 @@ export const AiGuardian: Plugin = async (ctx) => {
       };
       const result = guardian.run(hookData);
       if (result.blocked) {
-        await notify(result.error || 'AI Guardian blocked this tool result.', 'error');
-        throw new Error(result.error || 'Blocked by ai-guardian');
+        const message = failureNotice(result, 'AI Guardian blocked this tool result.');
+        await notify(message, 'error');
+        throw new Error(message);
       }
-      if (result.error) await notify(result.error, 'warning');
+      if (result.error) await notify(failureNotice(result, result.error), 'warning');
       if (result.updatedOutput !== undefined) {
         output.output = result.updatedOutput;
       }

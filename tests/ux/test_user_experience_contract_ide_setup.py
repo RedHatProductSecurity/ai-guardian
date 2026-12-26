@@ -835,6 +835,46 @@ def test_local_daemon_prompts_for_installed_unconfigured_ide():
     )
 
 
+def test_tray_suggests_upgrade_for_stale_generated_integration():
+    """
+    USER EXPERIENCE: Generated plugin revision is stale -> offer upgrade.
+
+    The tray must distinguish an outdated generated artifact from a first-time
+    setup and force regeneration when the user accepts the upgrade.
+    """
+    tray = SimpleNamespace(_standalone=True, _targets=[])
+    monitor = TrayHealthMonitor(tray)
+    verification = {
+        "healthy": False,
+        "upgrade_required": True,
+        "events": {"plugin": "healthy"},
+        "obsolete": [],
+        "diagnostics": ["generated plugin or hook is out of date; upgrade required"],
+    }
+
+    with (
+        patch.object(monitor, "_has_user_config", return_value=True),
+        patch.object(monitor, "_get_unconfigured_ides", return_value=["opencode"]),
+        patch.object(monitor, "_verify_ide_setup", return_value=verification),
+        patch.object(monitor, "_refresh_ide_setup_state"),
+        patch.object(monitor, "_notify_ide_setup_result"),
+        patch("ai_guardian.tray.proactive_prompt.ProactivePromptDialog") as dialog,
+        patch("ai_guardian.tray.health.threading.Thread") as thread,
+        patch("ai_guardian.setup.setup_hooks", return_value=True) as setup_hooks,
+    ):
+        dialog.return_value.show.return_value = "action"
+        thread.return_value.start.side_effect = lambda: thread.call_args.kwargs[
+            "target"
+        ]()
+        monitor._check_ide_setup_notification(manual=True)
+
+    assert dialog.call_args.kwargs["action_label"] == "Upgrade Now"
+    assert "outdated AI Guardian plugin or hook" in dialog.call_args.kwargs["message"]
+    setup_hooks.assert_called_once_with(
+        ide_type="opencode", interactive=False, force=True
+    )
+
+
 def test_setup_modal_shows_cli_config_parse_error():
     """
     USER EXPERIENCE: Invalid CLI config -> setup modal shows the real error.

@@ -454,6 +454,61 @@ def test_daemon_attempt_distinguishes_timeout_and_malformed_response():
     assert malformed.diagnostic.reason == "malformed_response"
 
 
+@pytest.mark.parametrize("failure_action", ["allow", "block"])
+def test_opencode_accepted_daemon_failure_applies_policy_without_replay(failure_action):
+    """An accepted OpenCode request never replays through direct scanning."""
+    request_error = TimeoutError("private transport detail")
+    request_error.request_accepted = True
+    request = Mock(side_effect=request_error)
+    direct = Mock(side_effect=AssertionError("direct fallback must not run"))
+
+    result = attempt_daemon_hook_request(
+        {
+            "_ide_type": "opencode",
+            "hook_event_name": "tool.execute.before",
+            "session_id": "session-3101",
+        },
+        remote_configured=False,
+        stop_requested=False,
+        is_running=lambda: True,
+        start=lambda: pytest.fail("already running"),
+        request=request,
+        normalize=lambda *_args: {},
+        timeout=2.0,
+        on_scan_error_action=failure_action,
+    )
+
+    assert result.response["_hook_failure"] is True
+    assert result.response["_failure_category"] == "daemon_hook_failure"
+    assert (result.response.get("_blocked") is True) is (failure_action == "block")
+    direct.assert_not_called()
+
+
+def test_opencode_failure_policy_precedes_ask_fallback():
+    """OpenCode transport failure follows on_scan_error, not an ask timeout block."""
+    request_error = TimeoutError()
+    request_error.request_accepted = True
+    result = attempt_daemon_hook_request(
+        {
+            "_ide_type": "opencode",
+            "hook_event_name": "tool.execute.before",
+            "session_id": "session-3101",
+        },
+        remote_configured=False,
+        stop_requested=False,
+        is_running=lambda: True,
+        start=lambda: pytest.fail("already running"),
+        request=Mock(side_effect=request_error),
+        normalize=lambda *_args: {},
+        timeout=2.0,
+        ask_configured=True,
+        ask_fallback_action="block",
+        on_scan_error_action="allow",
+    )
+
+    assert result.response.get("_blocked") is not True
+
+
 def test_daemon_attempt_uses_one_request_on_healthy_local_daemon():
     """A healthy local daemon does not receive a redundant liveness ping."""
     request = Mock(return_value={"output": "{}", "exit_code": 0})
@@ -704,6 +759,68 @@ def test_stream_protocol_failure_uses_nonzero_block_exit(
     assert result["output"] is None
     assert result["_blocked"] is True
     assert result["_failure_message"] == HOOK_FAILURE_MESSAGE
+
+
+@pytest.mark.parametrize("event", ["PreToolUse", "PostToolUse", "UserPromptSubmit"])
+def test_opencode_failure_response_is_policy_aware_and_correlated(event):
+    """OpenCode receives a warning on allow and a safe block on block."""
+    hook_data = {
+        "_ide_type": "opencode",
+        "hook_event_name": event,
+        "session_id": "session-3101/private",
+    }
+
+    allowed = build_failure_response(hook_data, "allow")
+    allowed_body = _json_output(allowed)
+    assert allowed.get("_blocked") is not True
+    assert allowed["_warning"] is True
+    assert allowed["_failure_category"] == "hook_process_failure"
+    assert allowed["_correlation_id"] == "session-3101_private"
+    assert "permissionDecision" not in allowed_body.get("hookSpecificOutput", {})
+    assert "on_scan_error=allow" in allowed_body["systemMessage"]
+    assert allowed_body["failureCategory"] == "hook_process_failure"
+    assert allowed_body["correlationId"] == "session-3101_private"
+
+    blocked = build_failure_response(hook_data, "block")
+    blocked_body = _json_output(blocked)
+    assert blocked["_blocked"] is True
+    assert (
+        blocked_body.get("decision") == "block"
+        or blocked_body.get("hookSpecificOutput", {}).get("permissionDecision")
+        == "deny"
+    )
+    assert blocked_body["failureCategory"] == "hook_process_failure"
+    assert blocked_body["correlationId"] == "session-3101_private"
+    assert (
+        "hook process"
+        in blocked_body.get("systemMessage", blocked_body.get("reason", "")).lower()
+    )
+
+
+def test_direct_fallback_pause_uses_hook_workspace(monkeypatch, tmp_path, capsys):
+    """Direct fallback checks pause state for the active hook workspace."""
+    from ai_guardian import cli
+
+    workspace = tmp_path / "project"
+    workspace.mkdir()
+    hook_data = {
+        "_ide_type": "opencode",
+        "hook_event_name": "PreToolUse",
+        "cwd": str(workspace),
+    }
+    with (
+        patch(
+            "ai_guardian.daemon.state.DaemonState.is_paused_on_disk",
+            return_value=True,
+        ) as paused,
+        patch.object(cli, "process_hook_data") as process,
+    ):
+        exit_code = cli.run_hook_direct(hook_data, config={"on_scan_error": "block"})
+
+    assert exit_code == 0
+    paused.assert_called_once_with(cwd=str(workspace))
+    process.assert_not_called()
+    assert json.loads(capsys.readouterr().out) == {}
 
 
 def test_unexpected_pipeline_failure_honors_policy_for_cursor():

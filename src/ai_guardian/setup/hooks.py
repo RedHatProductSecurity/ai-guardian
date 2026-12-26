@@ -1,6 +1,7 @@
 """IDE hook setup and pre-commit hook management for ai-guardian."""
 
 import json
+import hashlib
 import logging
 import os
 import platform
@@ -78,6 +79,7 @@ def _tag_antigravity_events(template_hooks: Dict) -> Dict:
 ANTIGRAVITY_HOOK_NAME = "ai-guardian"
 _TYPESCRIPT_VERSION_TOKEN = "__AI_GUARDIAN_VERSION__"
 _TYPESCRIPT_VERSION_MARKER = "// ai-guardian-generated-version:"
+_TYPESCRIPT_SOURCE_HASH_MARKER = "// ai-guardian-generated-source-hash:"
 _OPENCODE_GENERATION_MARKER = "// ai-guardian-opencode-generation:"
 _KILO_GENERATION_MARKER = "// ai-guardian-kilo-generation:"
 _PI_MCP_ENABLED_TOKEN = "__AI_GUARDIAN_PI_MCP_ENABLED__"
@@ -244,10 +246,12 @@ def _opencode_setup_diagnostic(config_path: Path) -> Optional[str]:
 
 
 def _render_typescript_source(source: str) -> str:
-    """Stamp a generated TypeScript artifact with the installed package version."""
+    """Stamp a generated TypeScript artifact with version and source identity."""
     from ai_guardian import __version__
 
-    return source.replace(_TYPESCRIPT_VERSION_TOKEN, __version__)
+    source_hash = _typescript_source_fingerprint(source)
+    rendered = source.replace(_TYPESCRIPT_VERSION_TOKEN, __version__)
+    return f"{_TYPESCRIPT_SOURCE_HASH_MARKER} {source_hash}\n{rendered}"
 
 
 def _load_typescript_template(filename: str) -> str:
@@ -298,6 +302,19 @@ def _typescript_source_version(source: str) -> Optional[str]:
         if line.startswith(_TYPESCRIPT_VERSION_MARKER):
             return line.split(":", 1)[1].strip()
     return None
+
+
+def _typescript_source_hash(source: str) -> Optional[str]:
+    """Read the generated template fingerprint from a TypeScript artifact."""
+    for line in source.splitlines()[:8]:
+        if line.startswith(_TYPESCRIPT_SOURCE_HASH_MARKER):
+            return line.split(":", 1)[1].strip()
+    return None
+
+
+def _typescript_source_fingerprint(source: str) -> str:
+    """Return the stable fingerprint used for generated template identity."""
+    return hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
 
 
 def _opencode_plugin_generation(source: str) -> str:
@@ -1435,7 +1452,21 @@ class IDESetup:
             "events": {},
             "obsolete": [],
             "diagnostics": [],
+            "upgrade_required": False,
         }
+        if (
+            config.get("plugin_file")
+            or config.get("extension_file")
+            or config.get("extension_based")
+        ):
+            try:
+                result["upgrade_required"] = self._typescript_integration_needs_upgrade(
+                    ide_type
+                )
+            except Exception:
+                result["upgrade_required"] = False
+            if result["upgrade_required"]:
+                result["healthy"] = False
         if ide_type == "codex":
             result["config_layers"] = self.get_codex_config_layers()
             result["diagnostics"] = [
@@ -2078,6 +2109,43 @@ class IDESetup:
             paths.append(config_path / bridge_file)
         return paths
 
+    def _expected_typescript_source_hashes(
+        self, ide_type: str, config_path: Path
+    ) -> List[str]:
+        """Return fingerprints for the generated artifacts owned by an IDE."""
+        binary_path = _resolve_binary_path()
+        if ide_type == "opencode":
+            generation = self._opencode_generation(config_path / "ai-guardian.ts")
+            plugin_template = (
+                _OPENCODE_PLUGIN_V2_TS if generation == "v2" else _OPENCODE_PLUGIN_TS
+            )
+            templates = [
+                plugin_template,
+                _render_guardian_command(_AI_GUARDIAN_BRIDGE_TS, binary_path),
+            ]
+        elif ide_type == "kilo":
+            templates = [
+                _KILO_PLUGIN_TS,
+                _render_guardian_command(_AI_GUARDIAN_BRIDGE_TS, binary_path),
+            ]
+        elif ide_type == "aiderdesk":
+            templates = [
+                _AIDERDESK_EXTENSION_TS,
+                _render_guardian_command(_AI_GUARDIAN_BRIDGE_TS, binary_path),
+            ]
+        elif ide_type == "openclaw":
+            templates = [
+                _OPENCLAW_PLUGIN_TS,
+                _render_guardian_command(_AI_GUARDIAN_BRIDGE_TS, binary_path),
+            ]
+        elif ide_type == "pi":
+            templates = [_PI_EXTENSION_TS]
+        elif ide_type == "omp":
+            templates = [_OMP_HOOK_TS]
+        else:
+            return []
+        return [_typescript_source_fingerprint(template) for template in templates]
+
     def _typescript_integration_needs_upgrade(self, ide_type: str) -> bool:
         """Return whether an existing TypeScript integration needs regeneration."""
         config = self.IDE_CONFIGS.get(ide_type, {})
@@ -2110,6 +2178,8 @@ class IDESetup:
             if (
                 legacy_path.is_file()
                 or _typescript_source_version(current_source) != __version__
+                or _typescript_source_hash(current_source)
+                != self._expected_typescript_source_hashes(ide_type, config_path)[0]
                 or not (config_path / "ai-guardian" / "package.json").is_file()
             ):
                 return True
@@ -2142,12 +2212,19 @@ class IDESetup:
 
         from ai_guardian import __version__
 
-        for artifact_path in self._typescript_artifact_paths(ide_type, config_path):
+        artifact_paths = self._typescript_artifact_paths(ide_type, config_path)
+        expected_hashes = self._expected_typescript_source_hashes(ide_type, config_path)
+        for index, artifact_path in enumerate(artifact_paths):
             try:
                 content = artifact_path.read_text(encoding="utf-8")
             except OSError:
                 return True
             if _typescript_source_version(content) != __version__:
+                return True
+            if (
+                index >= len(expected_hashes)
+                or _typescript_source_hash(content) != expected_hashes[index]
+            ):
                 return True
         return False
 

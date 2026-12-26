@@ -762,7 +762,12 @@ def artifact_owned(artifact: Artifact, data: bytes) -> bool:
         }:
             return False
         return owned_command(lines[1])
-    return text.startswith(GENERATED)
+    return generated_typescript(text)
+
+
+def generated_typescript(text: str) -> bool:
+    """Recognize generated TypeScript headers with optional source metadata."""
+    return any(line.startswith(GENERATED) for line in text.splitlines()[:8])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -819,7 +824,7 @@ def main(argv: list[str] | None = None) -> int:
                 index = artifact.path.parent / "index.ts"
                 if index.exists():
                     index_data, _ = safe_read(index)
-                    if not index_data.decode("utf-8-sig").startswith(GENERATED):
+                    if not generated_typescript(index_data.decode("utf-8-sig")):
                         raise ValueError("unrecognized package source retained")
             changes[artifact.path] = Change(artifact.path, data, None, info.st_mode)
             if (

@@ -1218,10 +1218,19 @@ class DaemonState:
                 # an already-known title. Display names never affect pause keys.
                 "session_title": title or previous.get("session_title", ""),
                 "agent": str(agent or "Unknown agent"),
-                "project_dir": normalized_dir,
+                "project_dir": normalized_dir or previous.get("project_dir"),
                 "last_activity": now,
             }
         return True
+
+    def get_session_project_dir(self, session_key: str) -> Optional[str]:
+        """Return the last known project for a live hook session."""
+        if not isinstance(session_key, str) or not session_key:
+            return None
+        with self._lock:
+            self._cleanup_stale_sessions_locked(time.monotonic())
+            session = self._active_sessions.get(session_key)
+            return session.get("project_dir") if session else None
 
     def end_session(self, session_key):
         """Forget a hook session and any pause when its lifecycle ends."""
