@@ -540,6 +540,7 @@ class SecretPatternLoader(PatternLoader):
                                 "redaction_strategy", "preserve_prefix_suffix"
                             ),
                             "secret_type": r.get("description", ""),
+                            "validation": r.get("validation"),
                         }
                         for r in raw_rules
                         if r.get("match_type", "regex") == "regex"

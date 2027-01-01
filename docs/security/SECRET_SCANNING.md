@@ -189,6 +189,9 @@ When the ai-guardian daemon is running and LeakTK (v0.3.3+) is installed, secret
 **Bundled service credentials** — the built-in engine recognizes standalone
 Baseten (`b10_`), Labelbox (`lbx_`), Recursion (`rma_`), Supabase secret
 (`sb_secret_`), and typed Tailscale API, auth, OAuth-client, and webhook keys.
+It also recognizes StackRadar API tokens (`sr_api_` plus 43 base62 characters)
+and verifies their documented local CRC32/base62 checksum before detection or
+redaction. Invalid checksum mutations are ignored without live validation.
 It also recognizes Cal.com (`cal_live_` plus 32 lowercase hexadecimal
 characters), Jina AI (`jina_` plus 60 ASCII token characters), Daytona
 (`dtn_` plus 64 lowercase hexadecimal characters), and Tavily (`tvly-` plus
@@ -204,6 +207,8 @@ and [MIT-licensed Betterleaks rules](https://github.com/betterleaks/betterleaks/
 [Tavily](https://github.com/betterleaks/betterleaks/pull/520). The latter four
 rules are independently expressed and retain the upstream MIT attribution in
 the bundled TOML source.
+StackRadar follows its [public token documentation](https://stackradar.com/docs/api-tokens/#what-a-token-looks-like)
+and uses a local checksum validator; no StackRadar API request is made.
 These bundled rules perform format matching, not live credential validation; the
 Tailscale SCIM format remains excluded because its key-ID layout is undocumented.
 

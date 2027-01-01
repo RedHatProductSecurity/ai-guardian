@@ -12,6 +12,7 @@ import logging
 import math
 import re
 import sys
+import zlib
 from collections import Counter
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -395,6 +396,44 @@ def token_not_placeholder(matched_text: str) -> bool:
     return True
 
 
+_STACKRADAR_PREFIX = "sr_api_"
+_STACKRADAR_BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_STACKRADAR_BODY_LENGTH = 43
+_STACKRADAR_CHECKSUM_LENGTH = 6
+
+
+def _base62_encode(value: int) -> str:
+    """Encode a non-negative integer using StackRadar's base62 alphabet."""
+    if value == 0:
+        return _STACKRADAR_BASE62[0]
+
+    encoded = []
+    while value:
+        value, remainder = divmod(value, len(_STACKRADAR_BASE62))
+        encoded.append(_STACKRADAR_BASE62[remainder])
+    return "".join(reversed(encoded))
+
+
+def stackradar_checksum(matched_text: str) -> bool:
+    """Validate the public CRC32 checksum used by StackRadar API tokens."""
+    expected_length = len(_STACKRADAR_PREFIX) + _STACKRADAR_BODY_LENGTH
+    if (
+        not matched_text.startswith(_STACKRADAR_PREFIX)
+        or len(matched_text) != expected_length
+    ):
+        return False
+
+    body = matched_text[len(_STACKRADAR_PREFIX) :]
+    if any(character not in _STACKRADAR_BASE62 for character in body):
+        return False
+
+    payload = body[:-_STACKRADAR_CHECKSUM_LENGTH]
+    checksum = body[-_STACKRADAR_CHECKSUM_LENGTH:]
+    crc32 = zlib.crc32(payload.encode("ascii")) & 0xFFFFFFFF
+    expected_checksum = _base62_encode(crc32).rjust(_STACKRADAR_CHECKSUM_LENGTH, "0")
+    return checksum == expected_checksum
+
+
 def load_stopwords(config: Optional[Dict] = None) -> List[str]:
     """Load bundled stopwords and merge with user-configured stopwords.
 
@@ -662,6 +701,7 @@ VALIDATOR_REGISTRY: dict = {
     "base64_not_file_path": base64_not_file_path,
     "connection_not_placeholder": connection_not_placeholder,
     "token_not_placeholder": token_not_placeholder,
+    "stackradar_checksum": stackradar_checksum,
 }
 
 

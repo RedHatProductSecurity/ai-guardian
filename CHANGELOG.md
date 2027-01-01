@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Betterleaks credential coverage (#3076):** Add bundled detection for
   Firecrawl API keys, E2B API keys, and Discord webhook URLs with deterministic
   synthetic boundary coverage and release-readiness/smoke-test verification.
+- **StackRadar credential coverage (#3106):** Add bundled detection for
+  StackRadar API tokens with local CRC32/base62 checksum validation, redaction
+  coverage, synthetic boundary fixtures, and release-readiness/smoke-test
+  verification. No live validation requests are performed.
 - **Dependency-light daemon-first hooks (#3033):** Healthy local Unix/TCP and
   authenticated remote HTTP/TLS hook requests now use the stdlib-only bootstrap
   without importing the scanner CLI. Unavailable, stopped, timed-out, or

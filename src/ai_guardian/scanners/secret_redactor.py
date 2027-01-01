@@ -20,7 +20,12 @@ from typing import List, Dict, Tuple, Optional
 from ai_guardian.config.utils import validate_regex_pattern, is_feature_enabled
 from ai_guardian import allowlist_utils
 from ai_guardian.patterns import load_bundled_rules
-from ai_guardian.patterns.validators import luhn_check, iban_check, VALID_CC_PREFIXES
+from ai_guardian.patterns.validators import (
+    VALID_CC_PREFIXES,
+    get_validator,
+    iban_check,
+    luhn_check,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -95,10 +100,13 @@ class SecretRedactor:
 
         # Compile all patterns for performance
         self.compiled_patterns = []
+        self._compiled_validators = {}
         for pattern_info in patterns_to_use:
+            secret_type = "Unknown Secret"
             try:
                 # Handle both tuple format (hardcoded) and dict format (TOML/pattern server)
                 flags: int
+                validator = None
                 if isinstance(pattern_info, tuple):
                     pattern, strategy, secret_type = pattern_info
                     flags = re.IGNORECASE | re.MULTILINE
@@ -107,6 +115,9 @@ class SecretRedactor:
                     strategy = pattern_info.get("strategy", "preserve_prefix_suffix")
                     secret_type = pattern_info.get("secret_type", "Unknown Secret")
                     flags = self._extract_regex_flags(pattern_info)
+                    validation_name = pattern_info.get("validation")
+                    if validation_name == "stackradar_checksum":
+                        validator = get_validator(validation_name)
 
                 # Validate pattern before compilation (protects against ReDoS from pattern server)
                 if not validate_regex_pattern(pattern):
@@ -117,6 +128,8 @@ class SecretRedactor:
 
                 compiled = re.compile(pattern, flags)
                 self.compiled_patterns.append((compiled, strategy, secret_type))
+                if validator is not None:
+                    self._compiled_validators[compiled] = validator
             except (re.error, KeyError, TypeError) as e:
                 logger.warning(
                     f"Failed to compile pattern for {secret_type if isinstance(pattern_info, tuple) else pattern_info.get('secret_type', 'unknown')}: {e}"
@@ -205,6 +218,7 @@ class SecretRedactor:
                     "case_insensitive": raw.get("case_insensitive", False),
                     "multiline": raw.get("multiline", False),
                     "dotall": raw.get("dotall", False),
+                    "validation": raw.get("validation"),
                 }
                 for raw in raw_rules
                 if raw.get("match_type", "regex") == "regex"
@@ -356,6 +370,12 @@ class SecretRedactor:
                     continue
 
                 original = match.group(0)
+
+                validator = getattr(self, "_compiled_validators", {}).get(
+                    compiled_pattern
+                )
+                if validator is not None and not validator(original):
+                    continue
 
                 if self._compiled_pii_allowlist and allowlist_utils.check_allowlist(
                     original, self._compiled_pii_allowlist

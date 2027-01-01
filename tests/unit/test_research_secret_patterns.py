@@ -10,6 +10,7 @@ from tests.fixtures.research_secret_tokens import (
     CREDENTIAL_CASES,
     ISSUE_2943_CASES,
     ISSUE_3076_CASES,
+    ISSUE_3106_CASES,
     LOW_ENTROPY_CASES,
 )
 
@@ -80,7 +81,12 @@ def test_ci_workflows_verify_standalone_research_credentials(filename, job):
     assert "assert len(ISSUE_2943_CASES) == 5" in script
     assert "ISSUE_3076_CASES" in script
     assert "assert len(ISSUE_3076_CASES) == 3" in script
-    assert "CREDENTIAL_CASES + ISSUE_2943_CASES + ISSUE_3076_CASES" in script
+    assert "ISSUE_3106_CASES" in script
+    assert "assert len(ISSUE_3106_CASES) == 1" in script
+    assert (
+        "CREDENTIAL_CASES + ISSUE_2943_CASES + ISSUE_3076_CASES + ISSUE_3106_CASES"
+        in script
+    )
     assert "finding.rule_id == rule_id" in script
     assert "finding.description == description" in script
     assert "finding.matched_text == token[:100]" in script
@@ -122,4 +128,25 @@ def test_issue_3076_candidates_reject_boundary_mutations(
         malformed = token.replace("discord.com", "evil.example", 1)
     else:
         malformed = token[:-1] + "!"
+    assert not any(finding.rule_id == rule_id for finding in scanner.scan(malformed))
+
+
+@pytest.mark.parametrize(
+    "rule_id,description,token",
+    ISSUE_3106_CASES,
+    ids=[case[0] for case in ISSUE_3106_CASES],
+)
+def test_issue_3106_checksum_tokens_are_detected(scanner, rule_id, description, token):
+    findings = [
+        finding for finding in scanner.scan(token) if finding.rule_id == rule_id
+    ]
+    assert len(findings) == 1
+    assert findings[0].matched_text == token
+    assert findings[0].description == description
+
+
+@pytest.mark.parametrize("rule_id,description,token", ISSUE_3106_CASES)
+def test_issue_3106_checksum_mutation_is_rejected(scanner, rule_id, description, token):
+    replacement = "0" if token[-1] != "0" else "1"
+    malformed = token[:-1] + replacement
     assert not any(finding.rule_id == rule_id for finding in scanner.scan(malformed))
