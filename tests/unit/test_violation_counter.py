@@ -143,7 +143,8 @@ class TestViolationCounterReset:
 
         since_str = result["since"]
         assert since_str != ""
-        assert "2026" in since_str
+        since = datetime.fromisoformat(since_str.replace("Z", "+00:00"))
+        assert before <= since <= after
 
     def test_reset_with_empty_log(self, _isolate_config_dir):
         state_dir = os.environ["AI_GUARDIAN_STATE_DIR"]
