@@ -147,11 +147,12 @@ def _openshell_env_values(args: list[str]) -> list[str]:
 
 def test_container_images_match_project_rapidocr_pin():
     project = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert '"rapidocr==3.10.0"' in project
+    assert '"rapidocr==3.10.1"' in project
 
     for dockerfile in (DOCKERFILE, OPENSHELL_DOCKERFILE):
         contents = dockerfile.read_text(encoding="utf-8")
-        assert "rapidocr==3.10.0" in contents
+        assert "rapidocr==3.10.1" in contents
+        assert "rapidocr==3.10.0" not in contents
         assert "rapidocr==3.9.2" not in contents
 
 

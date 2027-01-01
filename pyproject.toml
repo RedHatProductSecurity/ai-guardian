@@ -81,7 +81,7 @@ openai = [
   "openai>=1.0.0",
 ]
 litellm = [
-  "litellm==1.115.1",
+  "litellm==1.113.0",
 ]
 all-providers = [
   "anthropic>=0.30.0",
