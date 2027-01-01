@@ -132,7 +132,8 @@ class SecretRedactor:
                     self._compiled_validators[compiled] = validator
             except (re.error, KeyError, TypeError) as e:
                 logger.warning(
-                    f"Failed to compile pattern for {secret_type if isinstance(pattern_info, tuple) else pattern_info.get('secret_type', 'unknown')}: {e}"
+                    "Failed to compile secret redaction pattern (%s)",
+                    type(e).__name__,
                 )
 
         # Metadata verification must distinguish a clean scan from missing or
@@ -356,6 +357,7 @@ class SecretRedactor:
         # Phase 1: Collect ALL matches from original text across all patterns.
         # Always search the original text so positions are in original coordinates.
         all_pending = []
+        compiled_validators = getattr(self, "_compiled_validators", {})
 
         for compiled_pattern, strategy, secret_type in self.compiled_patterns:
             matches = list(compiled_pattern.finditer(text))
@@ -371,11 +373,10 @@ class SecretRedactor:
 
                 original = match.group(0)
 
-                validator = getattr(self, "_compiled_validators", {}).get(
-                    compiled_pattern
-                )
-                if validator is not None and not validator(original):
-                    continue
+                if compiled_validators:
+                    validator = compiled_validators.get(compiled_pattern)
+                    if validator is not None and not validator(original):
+                        continue
 
                 if self._compiled_pii_allowlist and allowlist_utils.check_allowlist(
                     original, self._compiled_pii_allowlist
