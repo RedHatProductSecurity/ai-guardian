@@ -1,10 +1,12 @@
 """Synthetic, unissued credential-shaped values for issue #2632 coverage."""
 
 import base64
+import zlib
 from hashlib import sha256, sha512
-from string import ascii_letters, digits
+from string import ascii_letters, ascii_lowercase, ascii_uppercase, digits
 
 _ALPHANUMERIC = ascii_letters + digits
+_STACKRADAR_BASE62 = digits + ascii_uppercase + ascii_lowercase
 
 
 def _alphanumeric(seed, length):
@@ -19,6 +21,21 @@ def _tailscale_token(kind):
     key_id = _alphanumeric(f"synthetic-tailscale-id:{kind}", 12)
     secret = _alphanumeric(f"synthetic-tailscale-secret:{kind}", 32)
     return f"tskey-{kind}-k{key_id}CNTRL-{secret}"
+
+
+def _base62_encode(value):
+    if value == 0:
+        return _STACKRADAR_BASE62[0]
+    encoded = []
+    while value:
+        value, remainder = divmod(value, 62)
+        encoded.append(_STACKRADAR_BASE62[remainder])
+    return "".join(reversed(encoded))
+
+
+def _stackradar_token(payload):
+    checksum = _base62_encode(zlib.crc32(payload.encode("ascii")) & 0xFFFFFFFF)
+    return "sr_api_" + payload + checksum.rjust(6, "0")
 
 
 _labelbox_body = base64.urlsafe_b64encode(sha256(b"synthetic-labelbox-key").digest())
@@ -128,5 +145,15 @@ ISSUE_3076_CASES = (
         "Discord Webhook URL",
         "https://discord.com/api/v10/webhooks/123456789012345678/"
         + _discord_webhook_token,
+    ),
+)
+
+# Distinct from the earlier review inventories; the checksum is computed from
+# the synthetic payload and is never an issued credential.
+ISSUE_3106_CASES = (
+    (
+        "stackradar-api-token",
+        "StackRadar API Token",
+        _stackradar_token(_alphanumeric("synthetic-stackradar-token", 37)),
     ),
 )

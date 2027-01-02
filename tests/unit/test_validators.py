@@ -20,6 +20,7 @@ from ai_guardian.patterns.validators import (
     _is_file_path,
     _is_placeholder,
     _is_token_placeholder,
+    stackradar_checksum,
 )
 
 
@@ -522,6 +523,28 @@ class TestTokenNotPlaceholder:
     def test_registry_lookup(self):
         validator = get_validator("token_not_placeholder")
         assert validator is token_not_placeholder
+
+
+class TestStackRadarChecksum:
+    """Tests for the local StackRadar checksum validator (#3106)."""
+
+    def test_documented_vector(self):
+        token = "sr_api_" + "0123456789abcdefghijklmnopqrstuvwxyzA" + "4dthEH"
+        assert stackradar_checksum(token) is True
+
+    def test_documented_padding_vector(self):
+        token = "sr_api_" + "StackRadarChecksumPaddingVector000242" + "00sep1"
+        assert stackradar_checksum(token) is True
+
+    def test_wrong_checksum_rejected(self):
+        token = "sr_api_" + "0123456789abcdefghijklmnopqrstuvwxyzA" + "4dthEJ"
+        assert stackradar_checksum(token) is False
+
+    def test_wrong_shape_rejected(self):
+        assert stackradar_checksum("sr_api_" + "A" * 43) is False
+
+    def test_registry_lookup(self):
+        assert get_validator("stackradar_checksum") is stackradar_checksum
 
 
 class TestTokenPrefixReSync:

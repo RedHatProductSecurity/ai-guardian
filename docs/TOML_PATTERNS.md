@@ -68,6 +68,23 @@ when loaded; the source files below are TOML, not precompiled artifacts.
 secret-detection engine. Use `ai-guardian patterns list` to inspect the current
 pattern inventory instead of relying on a fixed total in this guide.
 
+### StackRadar API tokens
+
+The bundled secret engine recognizes StackRadar API tokens (`sr_api_` followed
+by 43 base62 characters). The last six characters are the left-padded base62
+encoding of the unsigned IEEE CRC32 of the first 37 body characters. The
+`stackradar_checksum` post-match validator verifies that checksum locally, so
+invalid checksum mutations are ignored without sending a token to StackRadar.
+The same rule is used by normal PostToolUse redaction.
+
+| Rule ID | Credential |
+|---------|------------|
+| `stackradar-api-token` | StackRadar API token |
+
+**Source:** [StackRadar API token documentation](https://stackradar.com/docs/api-tokens/#what-a-token-looks-like).
+The detection logic is independently authored; no live validation requests are
+performed.
+
 ### NuGet V4 and prefixed Sonar credentials
 
 The bundled secret engine recognizes standalone NuGet V4 API keys and Sonar
@@ -150,7 +167,7 @@ keywords = ["sk-"]
 | `description` | No | Human-readable description |
 | `tier` | No | `immutable` or `overridable` (for pattern server merge) |
 | `redaction_strategy` | No | How to mask matched text (secrets/PII only) |
-| `validation` | No | Post-match validator: `luhn` or `iban` |
+| `validation` | No | Post-match validator, such as `luhn`, `iban`, `token_not_placeholder`, or `stackradar_checksum` |
 | `keywords` | No | Keyword pre-filter — rule only runs if content contains a keyword |
 | `entropy` | No | Minimum Shannon entropy for matched text (rejects low-entropy matches) |
 | `pii_type` | No | PII category for `scan_pii.types` filtering |

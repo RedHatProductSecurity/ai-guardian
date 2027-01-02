@@ -7,6 +7,7 @@ Tests the SecretRedactor class and its integration with PostToolUse hook.
 import re
 import pytest
 from ai_guardian.scanners.secret_redactor import SecretRedactor
+from tests.fixtures.research_secret_tokens import ISSUE_3106_CASES
 
 
 class TestSecretRedactor:
@@ -56,6 +57,23 @@ class TestSecretRedactor:
         assert "1234567890abcdefghijk" not in result["redacted_text"]
         assert len(result["redactions"]) == 1
         assert result["redactions"][0]["type"] == "GitHub Personal Token"
+
+    def test_stackradar_redaction_honors_checksum(self):
+        token = ISSUE_3106_CASES[0][2]
+        redactor = SecretRedactor()
+
+        result = redactor.redact(f"StackRadar: {token}")
+
+        assert token not in result["redacted_text"]
+        assert any(
+            redaction["type"] == "StackRadar API Token"
+            for redaction in result["redactions"]
+        )
+
+        replacement = "0" if token[-1] != "0" else "1"
+        malformed = token[:-1] + replacement
+        invalid_result = redactor.redact(f"StackRadar: {malformed}")
+        assert malformed in invalid_result["redacted_text"]
 
     def test_cypress_record_key_redaction_preserves_assignment_context(self):
         redactor = SecretRedactor()
