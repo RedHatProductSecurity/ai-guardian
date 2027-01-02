@@ -39,7 +39,7 @@ def test_packaged_compatibility_metadata_matches_runtime_boundary():
     assert metadata["contract_version"] == 1
     assert metadata["runtime_version"] == PINNED_VERSION
     assert metadata["supported_runtime_versions"] == list(SUPPORTED_LITELLM_VERSIONS)
-    assert metadata["optional_extras"] == {"litellm": "1.113.0"}
+    assert metadata["optional_extras"] == {"litellm": PINNED_VERSION}
     assert (
         metadata["guardrail_class"]
         == "ai_guardian.middleware.litellm.guardrail.AIGuardianGuardrail"
@@ -74,6 +74,7 @@ def test_release_matrix_exercises_pinned_native_probe():
     assert runtime_job["strategy"]["matrix"]["litellm_version"] == [
         "1.112.2",
         "1.113.0",
+        "1.116.0",
     ]
     commands = "\n".join(step.get("run", "") for step in runtime_job["steps"])
     assert '"litellm[proxy]==${LITELLM_VERSION}"' in commands

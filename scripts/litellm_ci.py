@@ -20,8 +20,8 @@ from email.parser import BytesParser
 from pathlib import Path
 from typing import Any
 
-PIN = "1.113.0"
-SUPPORTED_PINS = ("1.112.2", "1.113.0")
+PIN = "1.116.0"
+SUPPORTED_PINS = ("1.112.2", "1.113.0", "1.116.0")
 OPTIONAL_EXTRA_PINS = {"litellm": PIN}
 TESTS = (
     "tests/unit/test_middleware_contract.py",

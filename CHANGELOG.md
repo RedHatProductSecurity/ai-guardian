@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **LiteLLM 1.116.0 compatibility qualification (#3105):** Promote the optional
+  exact default pin and retain 1.112.2 and 1.113.0 in the qualified support set.
+  The installed wheel passed 289 focused tests and the 16-case native probe;
+  local real-daemon HTTP and rootless-container synthetic-provider matrices also
+  passed, while external CI and cluster deployment remain separate gates.
 - **OpenCode hook failure and pause semantics (#3101):** Keep global, project,
   and active-session pauses authoritative across V1/V2 prompt and tool hooks.
   Missing workspaces, checker crashes, daemon failures, timeouts, and malformed

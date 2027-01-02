@@ -2,8 +2,8 @@
 
 from typing import Any
 
-DEFAULT_LITELLM_VERSION = "1.113.0"
-SUPPORTED_LITELLM_VERSIONS = ("1.112.2", "1.113.0")
+DEFAULT_LITELLM_VERSION = "1.116.0"
+SUPPORTED_LITELLM_VERSIONS = ("1.112.2", "1.113.0", "1.116.0")
 # Retain the historical name as the default selected version for internal callers.
 PINNED_VERSION = DEFAULT_LITELLM_VERSION
 SUPPORTED_CALL_TYPES = (

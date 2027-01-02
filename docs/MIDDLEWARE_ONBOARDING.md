@@ -154,13 +154,14 @@ guardrail:
 python -m pip install 'ai-guardian[litellm]'
 ```
 
-The default extra pins the reviewed LiteLLM runtime to `1.113.0`. To select the
+The default extra pins the reviewed LiteLLM runtime to `1.116.0`. To select an
 older independently qualified runtime, install AI Guardian without the optional
 LiteLLM extra and install the exact LiteLLM proxy dependency explicitly:
 
 ```bash
 python -m pip install ai-guardian 'litellm[proxy]==1.112.2'
-python -m pip install 'ai-guardian[litellm]'  # LiteLLM 1.113.0 default
+python -m pip install ai-guardian 'litellm[proxy]==1.113.0'
+python -m pip install 'ai-guardian[litellm]'  # LiteLLM 1.116.0 default
 ```
 
 Choose exactly one qualified LiteLLM runtime in an environment. These installs do not start
@@ -300,9 +301,11 @@ process runs with permission to reach the selected socket or HTTPS endpoint.
 - **LiteLLM:** Install the exact optional pin, run the focused middleware and
   LiteLLM unit/UX contracts, and run the credential-free
   [`litellm_compatibility_probe.py`](../scripts/litellm_compatibility_probe.py)
-  with mock providers. The probe is native synthetic evidence, not proof of a
-  deployed HTTP proxy or a real-daemon network path. The adapter guide and
-  `litellm-runtime-contract.yml` define the installed-wheel matrix.
+  with mock providers. The native probe is synthetic evidence; local HTTP and
+  rootless-container qualification additionally require a real isolated daemon
+  and credential-free provider. The adapter guide and
+  `litellm-runtime-contract.yml` define the installed-wheel matrix; Kubernetes,
+  OpenShift, and external deployment require separate evidence.
 - **OpenShell:** Run
   [`check_openshell_compatibility.py`](../scripts/check_openshell_compatibility.py)
   and `cargo test --manifest-path rust/openshell-middleware/Cargo.toml`, then

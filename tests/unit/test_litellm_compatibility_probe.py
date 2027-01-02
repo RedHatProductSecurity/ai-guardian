@@ -20,7 +20,11 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.mark.asyncio
 async def test_qualified_router_and_pre_delivery_probe():
-    assert installed in {"1.112.2", "1.113.0"}, "unqualified LiteLLM runtime installed"
+    assert installed in {
+        "1.112.2",
+        "1.113.0",
+        "1.116.0",
+    }, "unqualified LiteLLM runtime installed"
     path = Path(__file__).parents[2] / "scripts" / "litellm_compatibility_probe.py"
     spec = importlib.util.spec_from_file_location("litellm_compatibility_probe", path)
     assert spec is not None and spec.loader is not None
