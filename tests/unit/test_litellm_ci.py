@@ -44,7 +44,7 @@ def wheel(tmp_path):
                 metadata
                 or "Name: ai-guardian\nVersion: 1.0.0\n"
                 "Provides-Extra: litellm\n"
-                'Requires-Dist: litellm==1.113.0; extra == "litellm"\n',
+                f'Requires-Dist: litellm=={ci.PIN}; extra == "litellm"\n',
             )
             archive.writestr(
                 "ai_guardian/middleware/litellm/compatibility.json",
@@ -142,7 +142,7 @@ def test_build_metadata_does_not_accept_arbitrary_source_prefixes(wheel, commit)
             {
                 "metadata": "Name: ai-guardian\nVersion: 1.0\n"
                 "Provides-Extra: litellm\n"
-                'Requires-Dist: litellm>=1.113.0; extra == "litellm"\n'
+                f'Requires-Dist: litellm>={ci.PIN}; extra == "litellm"\n'
             },
             "wrong_extra_pin",
         ),

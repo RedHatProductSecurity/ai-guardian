@@ -9,8 +9,8 @@
 
 Issue #2985 adds an optional native LiteLLM guardrail against the shared
 [`ai-guardian.middleware` v1 contract](MIDDLEWARE_CONTRACT.md). The default target
-is **LiteLLM 1.113.0**, and the qualified support set is LiteLLM
-**1.112.2** and **1.113.0**, recorded in
+is **LiteLLM 1.116.0**, and the qualified support set is LiteLLM
+**1.112.2**, **1.113.0**, and **1.116.0**, recorded in
 `src/ai_guardian/middleware/litellm/compatibility.json`. A compatibility file or
 configuration example is not a certificate that a running proxy is protected.
 Focused tests and credential-free native probes against each qualified version provide
@@ -30,18 +30,18 @@ does it replace IDE hooks, sandbox isolation, or network policy.
 Follow [Middleware Onboarding](MIDDLEWARE_ONBOARDING.md#configure-litellm) for
 the optional installation, intended `ai-guardian setup --middleware litellm
 install` entry point, separate YAML/environment configuration, and credential
-placement. The default extra pins `litellm==1.113.0`; to select the qualified
+placement. The default extra pins `litellm==1.116.0`; to select a qualified
 older runtime, install base `ai-guardian` and the exact
-`litellm[proxy]==1.112.2` dependency explicitly. The base `ai-guardian`
+`litellm[proxy]==1.112.2` or `litellm[proxy]==1.113.0` dependency explicitly. The base `ai-guardian`
 installation does not depend on LiteLLM and must remain usable without it.
 Choose one exact version per environment. Installing an extra does not register
 a proxy guardrail, start a daemon, configure provider credentials, or install
 all optional dependencies needed to operate a LiteLLM proxy. The operator owns
 the proxy environment and its startup configuration.
 
-The [pinned upstream LICENSE](https://github.com/BerriAI/litellm/blob/v1.113.0/LICENSE)
+The [pinned upstream LICENSE](https://github.com/BerriAI/litellm/blob/v1.116.0/LICENSE)
 licenses content outside `litellm/enterprise/` under MIT. The
-[`litellm/enterprise/` directory](https://github.com/BerriAI/litellm/tree/v1.113.0/litellm/enterprise)
+[`litellm/enterprise/` directory](https://github.com/BerriAI/litellm/tree/v1.116.0/litellm/enterprise)
 has a separate commercial `LICENSE.md`. This integration targets the
 non-enterprise guardrail API; it does not grant enterprise rights, import
 enterprise modules, or redistribute enterprise code. A proxy installation using
@@ -70,9 +70,10 @@ checks intentionally do not reuse a proxy-prechecked marker.
 
 The adapter overrides stock deployment selection/deduplication: caller guardrail
 lists and proxy-prechecked markers do not suppress its per-attempt input checks.
-Pinned synthetic Router probes and the isolated HTTP qualification establish
-retry/fallback re-entry and terminal denials for the qualified nonstream routes
-below. The isolated run is not proof of an external deployment. There is no
+Pinned synthetic Router probes establish retry/fallback re-entry and terminal
+denials for the qualified nonstream routes below. Installed-wheel HTTP and
+rootless-container qualification add real-daemon request/response and stream
+evidence for LiteLLM 1.116.0; those local runs are not proof of an external deployment. There is no
 request-level disable switch, including through
 purported admin fields. Operator disablement means removing trusted host
 registration, not setting caller metadata. Project context, daemon address,
@@ -198,9 +199,9 @@ the inspection payload limit and defaults to four times that limit. A final
 daemon control-plane error follows the configured failure mode; a daemon denial
 or required redaction always terminates. Source iterators are closed on exit.
 Pinned synthetic iterator evidence is distinct from an HTTP client's final
-framing, disconnect, cancellation, and no-leak behavior. The isolated HTTP run
-covered the supported final framing and no-leak cases; external deployment
-behavior remains a separate gate.
+framing, disconnect, cancellation, and no-leak behavior. The local host and
+rootless-container HTTP runs covered supported final framing and no-leak cases;
+external deployment behavior remains a separate gate.
 
 The following are explicitly excluded from protection claims: Responses and
 Anthropic streaming, embedding streaming/nontext inputs, tool streams, multiple
@@ -221,8 +222,8 @@ transport fields from model tool schemas does not protect an MCP transaction.
 
 | Deployment | Operator responsibilities | Qualification |
 |---|---|---|
-| Local process | Same-environment installation, protected configuration, socket ownership, daemon lifecycle, project mapping | Isolated real-daemon HTTP request/response and streaming matrix recorded for #2998; operator deployment remains separate |
-| Container | Install optional extra in proxy image; mount socket or use verified HTTPS; non-root credential/config ownership; explicit egress and provider routing | Pending built-image and runtime proof |
+| Local process | Same-environment installation, protected configuration, socket ownership, daemon lifecycle, project mapping | Installed-wheel real-daemon HTTP request/response and streaming matrix passed for LiteLLM 1.116.0; operator deployment remains separate |
+| Container | Install optional extra in proxy image; mount socket or use verified HTTPS; non-root credential/config ownership; explicit egress and provider routing | Rootless Podman image/runtime proof passed for LiteLLM 1.116.0; Kubernetes/OpenShift and external deployment remain separate |
 | Kubernetes | Secret-backed token/CA mounts, service identity and DNS, network policy, readiness, daemon availability and policy context | Pending cluster run |
 | OpenShift | Kubernetes requirements plus restricted security context, allowed UID/file permissions, mounted-secret access and service TLS trust | Pending cluster run |
 
@@ -275,23 +276,23 @@ archive is added. Qualification reports are CI artifacts, not extra release asse
 that change immutable release inventories.
 
 The runtime matrix certifies only its executed Linux/Python/native-mock scope.
-The 2026-12-09 local HTTP runs add evidence for both exact exercised proxy and
-isolated-daemon versions, but workflow definitions and local runs do not establish
-an external deployed HTTP proxy, container, Kubernetes, OpenShift, Windows, or
-macOS qualification.
+The 2027-01-02 local HTTP and rootless-container runs add evidence for LiteLLM
+1.116.0 with an installed wheel, synthetic provider, and isolated daemon, but
+workflow definitions and local runs do not establish an external deployed HTTP
+proxy, Kubernetes, OpenShift, Windows, or macOS qualification.
 
 ## Release Qualification
 
 Implementation, focused local validation, native synthetic runtime evidence, and
-deployed HTTP evidence are separate gates. On 2026-12-09 one wheel built from
-source HEAD `14cdc3ce38ee4103827401f60c467fc5327ce06d` plus the working tree was
-installed and qualified independently with LiteLLM 1.112.2 and 1.113.0. Each
-runtime passed 288 installed-wheel tests with zero skips and all 16 fixed native
-probe cases. The isolated HTTP qualification also exercised a synthetic local
-provider and isolated daemon for each version, covering clean request/response,
-fallback, terminal pre/post denial, and buffered stream allow/deny behavior. The
-wheel SHA-256 was
-`df32ea6440531129f461de7377d6ef2632316fb479bfae2070f6432ceaafee16`. This is
+deployed HTTP evidence are separate gates. On 2027-01-02 one wheel built from
+source HEAD `7abf99f2f9cbd75e08606fdec538643c5d8488ae` plus the working tree was
+installed and qualified with LiteLLM 1.116.0. It passed 289 installed-wheel
+tests with zero skips and all 16 fixed native probe cases. Installed-wheel host
+HTTP and a rootless Podman image both exercised a synthetic local provider and
+isolated daemon, covering clean request/response, terminal pre/post denial,
+buffered stream allow/deny, and daemon-outage fail-closed behavior. The wheel
+SHA-256 was
+`12d1ad70c5efeaf0b9e6a30122f2c51f1c0ab7b07638eae934b46bc80117d91f`. This is
 local working-tree evidence, not a published or CI release artifact or an
 external deployment certificate. These counts are scoped evidence, not a
 deployment certificate. The credential-free
@@ -300,12 +301,14 @@ with mock providers and an in-process fake daemon; it is not an HTTP proxy or a
 real-daemon transport run. The fixed probe cases cover native chat/text,
 embedding, Responses, Anthropic registration, retry/fallback terminality,
 buffered streams, and forbidden network sends. The built wheel was installed in
-two isolated pinned environments; resource/native-import checks and the full
-probe passed outside the source tree for both versions.
+an isolated pinned environment; package identity, dependency checks,
+resource/native-import checks, the full probe, and the HTTP/container matrix
+passed outside the source tree for 1.116.0.
 
 Release Readiness invokes the reusable installed-wheel integration gate for Python
-3.10/3.12/3.14 against both qualified runtimes, `litellm[proxy]==1.112.2` and
-`litellm[proxy]==1.113.0`, and runs the related contracts/native harness for each.
+3.10/3.12/3.14 against all qualified runtimes, `litellm[proxy]==1.112.2`,
+`litellm[proxy]==1.113.0`, and `litellm[proxy]==1.116.0`, and runs the related
+contracts/native harness for each.
 The workflow and release-integration contracts are validated locally;
 matching-CI execution for this working-tree fix remains pending. Installing proxy
 dependencies does not mean the job has certified a deployed HTTP proxy.
@@ -313,14 +316,14 @@ Documentation validation does not run MkDocs or adapter tests.
 
 | Layer / case | Implemented / focused local evidence | Pinned native synthetic evidence | Pending deployed / CI qualification |
 |---|---|---|---|
-| Packaging | Optional default pin plus qualified exact-version support set, base-independent lazy package, compatibility metadata; wheel built successfully | Each qualified runtime has 288 installed-wheel tests, zero skips, and a passing 16-case native probe | Matching-CI Python/runtime matrix and immutable release artifact pending |
-| Daemon client | Unix/verified HTTPS, auth exclusion, trusted project, bounded payload/deadline; focused tests passed | Probe substitutes an in-process fake daemon | Isolated real-daemon allow/deny evidence passed; pause, timeout, TLS/auth, malformed-response and external deployment evidence pending |
+| Packaging | Optional default pin plus qualified exact-version support set, base-independent lazy package, compatibility metadata; wheel built successfully | LiteLLM 1.116.0 has 289 installed-wheel tests, zero skips, and a passing 16-case native probe | Matching-CI Python/runtime matrix and immutable release artifact pending |
+| Daemon client | Unix/verified HTTPS, auth exclusion, trusted project, bounded payload/deadline; focused tests passed | Probe substitutes an in-process fake daemon | Installed-wheel host and rootless-container real-daemon allow/deny evidence passed; pause, timeout, TLS/auth, malformed-response and external deployment evidence pending |
 | Neutral/shared semantics | Envelopes, buffered stream gate, shared verdict contract; 52 related tests passed | Optional native test skipped in base environment and passed in pinned environment | CI on optional pin pending; totals do not certify native routes |
-| Native registration | Default-on configured pre/post modes, independent deployment checks, no caller-disable flag; capabilities do not claim activation | Chat Router/default-on eligibility and mode-specific native probes passed | Isolated HTTP startup, trusted config loading, request selection and correlated output gates passed; external deployment pending |
-| Nonstream Router retries/fallbacks | Chat, text, text embeddings, Responses and Anthropic callback types implemented | Native probe covered each route, including primary retry then secondary, denial at retry prevents fallback, and post-denial terminality | Isolated HTTP primary-failure/secondary-success and pre/post denial cases passed for both versions; matching CI and external deployment pending |
-| Streaming | Single-channel chat/text, finish validation, replay cap, strict field qualification and cleanup implemented | Complete probe and actual native chat/text mock-stream allow/deny passed | Isolated HTTP clean and split-sensitive stream cases passed with no early release; external disconnect/cancellation deployment evidence pending |
+| Native registration | Default-on configured pre/post modes, independent deployment checks, no caller-disable flag; capabilities do not claim activation | Chat Router/default-on eligibility and mode-specific native probes passed | Installed-wheel host and rootless-container startup, trusted config loading, request selection and correlated output gates passed; external deployment pending |
+| Nonstream Router retries/fallbacks | Chat, text, text embeddings, Responses and Anthropic callback types implemented | Native probe covered each route, including primary retry then secondary, denial at retry prevents fallback, and post-denial terminality | Installed-wheel host and rootless-container clean and pre/post denial cases passed for 1.116.0; matching CI, HTTP fallback, and external deployment pending |
+| Streaming | Single-channel chat/text, finish validation, replay cap, strict field qualification and cleanup implemented | Complete probe and actual native chat/text mock-stream allow/deny passed | Installed-wheel host and rootless-container clean and denied stream cases passed with no early release; external disconnect/cancellation deployment evidence pending |
 | Async SDK helper | Public chat-only wrapper, outer response/cache/stream gates, no retries/fallbacks; complete adapter unit/UX files passed (88 tests across adapter scope) | Pinned helper probe passed | CI/helper lifecycle qualification pending; raw, unregistered and synchronous SDK excluded |
-| Container / Kubernetes / OpenShift | Operator-owned environment, Secrets, network and TLS boundary documented | No deployment evidence | Each deployment remains independently pending |
+| Container / Kubernetes / OpenShift | Operator-owned environment, Secrets, network and TLS boundary documented | Rootless Podman image/runtime proof passed for LiteLLM 1.116.0 | Kubernetes, OpenShift, and external deployment remain independently pending |
 | Unsupported surfaces | Explicit codec errors and constructor rejection of MCP modes | Not a supported-surface claim | Negative HTTP routing/rejection evidence pending; all MCP excluded |
 
 Before release qualification, attach the exact installed AI Guardian and LiteLLM
